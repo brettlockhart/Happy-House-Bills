@@ -1,8 +1,8 @@
 # Happy House Bills — Development Index
 
 **Project:** Happy House Bills
-**Status:** Active — Phase 1 MVP complete; Phases 3–5 expansion complete
-**Last updated:** 22-November-2026
+**Status:** Active — Phase 1 MVP complete; Phases 3–5 expansion complete; D28/D29 implemented
+**Last updated:** 24-November-2026
 
 ## Overview
 
