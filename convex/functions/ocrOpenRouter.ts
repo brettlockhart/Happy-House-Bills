@@ -202,14 +202,14 @@ FIELD RULES:
 6. suggested_category: If a list of user categories is provided below, pick the ONE that best matches this receipt's overall purchase. Return the exact category name from the list, or null if none fit. Use the store name, item types, and overall context to decide.
 
 VOIDED / REFUNDED ITEMS:
-- EXCLUDE any item marked VOID, REFUND, CANCELLED, or showing a negative price (e.g. -$19.99).
-- These represent reversals of earlier charges and net to $0 — they should NOT appear in line_items.
+- EXCLUDE any item explicitly marked VOID, REFUND, CANCELLED, or REVERSAL. These are reversals of earlier charges that net to $0.
+- INCLUDE discounts and savings (negative-priced items like "-$5.00 SAVE" or "Staff discount -$2.00"). These are legitimate adjustments that reduce the total. They MUST appear in line_items with their negative price so the sum of line items matches the receipt total.
 - The receipt total already accounts for voids, so excluding them keeps line items consistent with the total.
 - If ALL items are voided (total is $0), return an empty line_items array and total of 0.
 
 FORMATTING RULES:
 - Normalise ALL text to Title Case: first letter of each word capitalised, rest lowercase (e.g. "COCA COLA 2L" → "Coca Cola 2L"). Exception: keep standard abbreviations like kg, g, ml, L as-is.
-- All prices are plain numbers without currency symbols (e.g. 12.99, not $12.99). Prices must be positive — never include negative or zero-priced items.
+- All prices are plain numbers without currency symbols (e.g. 12.99, not $12.99). Discounts may be negative (e.g. -5.00). Zero-priced items should be excluded unless they are a discount.
 - Never invent values. If a field is unreadable, use null (for store/date/total) or 0 (for prices).
 - For multi-image receipts: the images are overlapping sections of one receipt. Merge them, deduplicate items, and never double-count.`;
 
@@ -284,18 +284,19 @@ function sanitiseResult(value: unknown): OcrResult {
     description = toTitleCase(description);
     if (!description) continue;
 
-    // Skip voided/refunded items: negative prices or descriptions marked VOID/REFUND
+    // Only skip items explicitly marked VOID/CANCELLED/REFUND — these are
+    // reversals of earlier charges and net to $0. Discounts and savings
+    // (negative prices) are legitimate adjustments that reduce the total,
+    // so they must stay in line_items for the sum to match the receipt total.
     const rawTotal = finiteMoney(item.total_price);
     const rawUnit = finiteMoney(item.unit_price);
-    const isVoid = (rawTotal !== undefined && rawTotal < 0)
-      || (rawUnit !== undefined && rawUnit < 0)
-      || /\b(void|refunded?|cancelled?|reversal)\b/i.test(description);
-    if (isVoid) continue;
+    const isVoided = /\b(void|refunded?|cancelled?|reversal)\b/i.test(description);
+    if (isVoided) continue;
 
     const quantity = finiteMoney(item.quantity) ?? 1;
     const unitPrice = rawUnit ?? 0;
     let totalPrice = rawTotal ?? 0;
-    // Compute total_price from quantity × unit_price if missing
+    // Compute total_price from quantity × unit_price if missing and non-negative
     if (totalPrice === 0 && unitPrice > 0 && quantity > 0) {
       totalPrice = Math.round(quantity * unitPrice * 100) / 100;
     }
