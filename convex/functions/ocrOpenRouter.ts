@@ -340,27 +340,27 @@ function sanitiseResult(value: unknown): OcrResult {
     }
   }
 
-  // Consistency check: compare the relevant total against sum of line items.
-  // - Tax-inclusive receipts: line item prices include tax, so compare against the total.
-  // - Tax-exclusive receipts: line item prices are pre-tax, so compare against the subtotal
-  //   (or total - taxTotal if subtotal is missing).
+  // Consistency check: compare sum of line items against the appropriate total.
+  // Some receipts are tax-inclusive (prices include tax, items sum to total).
+  // Others are tax-exclusive (prices are pre-tax, items sum to subtotal or total - tax).
+  // Some tax-inclusive receipts still show a separate tax line and apply discounts
+  // before tax, so items sum to the subtotal even though prices are "inclusive".
+  // Strategy: check against both subtotal and total, flag only if neither matches.
   if (totalNumber !== undefined && lineItems.length > 0) {
     const itemsTotal = Math.round(
       lineItems.reduce((sum, li) => sum + li.totalPrice, 0) * 100,
     ) / 100;
-    // Determine the expected sum of line items based on tax handling
-    let expectedItemsTotal: number;
-    if (taxInclusive === false && subtotal !== undefined) {
-      // Tax-exclusive with known subtotal: items should sum to subtotal
-      expectedItemsTotal = subtotal;
-    } else if (taxInclusive === false && taxTotal !== undefined) {
-      // Tax-exclusive without subtotal: items should sum to total - tax
-      expectedItemsTotal = Math.round((totalNumber - taxTotal) * 100) / 100;
-    } else {
-      // Tax-inclusive or unknown: items should sum to total
-      expectedItemsTotal = totalNumber;
+    // Candidates for what the items should sum to:
+    const candidates: number[] = [totalNumber];
+    if (subtotal !== undefined) candidates.push(subtotal);
+    if (taxTotal !== undefined) {
+      candidates.push(Math.round((totalNumber - taxTotal) * 100) / 100);
     }
-    const difference = Math.round((expectedItemsTotal - itemsTotal) * 100) / 100;
+    // Find the closest candidate
+    const closest = candidates.reduce((best, c) =>
+      Math.abs(c - itemsTotal) < Math.abs(best - itemsTotal) ? c : best,
+    );
+    const difference = Math.round((closest - itemsTotal) * 100) / 100;
     if (Math.abs(difference) > 0.05) {
       totalMismatch = { receiptTotal: totalNumber, itemsTotal, difference };
     }
