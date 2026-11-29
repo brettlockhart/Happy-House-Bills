@@ -398,10 +398,14 @@ const form = reactive({
 const selectedCategory = ref<Category | null>(null);
 const categoryPickerOpen = ref(false);
 const { data: categories } = useCategories();
-const autoCategorise = ref(localStorage.getItem("hhb-auto-categorise") !== "false");
+const autoCategorise = ref(
+  typeof localStorage !== "undefined" ? localStorage.getItem("hhb-auto-categorise") !== "false" : true,
+);
 
 watch(autoCategorise, (val) => {
-  localStorage.setItem("hhb-auto-categorise", String(val));
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem("hhb-auto-categorise", String(val));
+  }
 });
 
 const categoryNamesForOcr = computed(() => {
