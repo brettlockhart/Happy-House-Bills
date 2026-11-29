@@ -23,7 +23,7 @@ function loadFormat(): DateFormat {
   return "dd mmm yyyy";
 }
 
-const dateFormat = ref<DateFormat>(loadFormat());
+export const dateFormat = ref<DateFormat>(loadFormat());
 
 watch(dateFormat, (val) => {
   if (typeof localStorage !== "undefined") {
