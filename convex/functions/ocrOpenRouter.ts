@@ -234,6 +234,13 @@ function finiteMoney(value: unknown): number | undefined {
     : undefined;
 }
 
+/** Like finiteMoney but allows negative values (for discounts and returns). */
+function finiteMoneySigned(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1_000_000
+    ? value
+    : undefined;
+}
+
 /** Normalise ALL CAPS or all lowercase text to Title Case. Preserves already-mixed-case text. */
 function toTitleCase(str: string): string {
   const hasUpper = /[A-Z]/.test(str);
@@ -288,16 +295,16 @@ function sanitiseResult(value: unknown): OcrResult {
     // reversals of earlier charges and net to $0. Discounts and savings
     // (negative prices) are legitimate adjustments that reduce the total,
     // so they must stay in line_items for the sum to match the receipt total.
-    const rawTotal = finiteMoney(item.total_price);
-    const rawUnit = finiteMoney(item.unit_price);
+    const rawTotal = finiteMoneySigned(item.total_price);
+    const rawUnit = finiteMoneySigned(item.unit_price);
     const isVoided = /\b(void|refunded?|cancelled?|reversal)\b/i.test(description);
     if (isVoided) continue;
 
     const quantity = finiteMoney(item.quantity) ?? 1;
     const unitPrice = rawUnit ?? 0;
     let totalPrice = rawTotal ?? 0;
-    // Compute total_price from quantity × unit_price if missing and non-negative
-    if (totalPrice === 0 && unitPrice > 0 && quantity > 0) {
+    // Compute total_price from quantity × unit_price if missing
+    if (totalPrice === 0 && unitPrice !== 0 && quantity > 0) {
       totalPrice = Math.round(quantity * unitPrice * 100) / 100;
     }
 
