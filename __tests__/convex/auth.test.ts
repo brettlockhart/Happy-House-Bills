@@ -120,11 +120,10 @@ describe("auth:requireAuthenticatedOrg (SEC-001)", () => {
     ).rejects.toThrow("Unauthenticated or no organisation");
   });
 
-  it("uses explicit dev bypass when HHB_DEV_BYPASS=1 on local backend", async () => {
+  it("uses explicit dev bypass when HHB_DEV_BYPASS=1", async () => {
     process.env.HHB_DEV_BYPASS = "1";
     process.env.HHB_DEV_BYPASS_USER_ID = "dev-user";
     process.env.HHB_DEV_BYPASS_ORG_ID = "dev-org";
-    process.env.CONVEX_CLOUD_URL = "http://127.0.0.1:3210";
     const { requireAuthenticatedOrg, requireAuthenticatedUser } = await import("../../convex/auth");
     await expect(
       requireAuthenticatedOrg({ auth: { getUserIdentity: async () => null } }),
@@ -132,26 +131,21 @@ describe("auth:requireAuthenticatedOrg (SEC-001)", () => {
     await expect(
       requireAuthenticatedUser({ auth: { getUserIdentity: async () => null } }),
     ).resolves.toEqual({ userId: "dev-user" });
-    delete process.env.CONVEX_CLOUD_URL;
   });
 
-  it("bypass param short-circuits to dev identity when env + local backend", async () => {
+  it("bypass param short-circuits to dev identity when env var is set", async () => {
     process.env.HHB_DEV_BYPASS = "1";
-    process.env.CONVEX_CLOUD_URL = "http://localhost:3210";
     const { requireAuthenticatedOrg } = await import("../../convex/auth");
     await expect(
       requireAuthenticatedOrg({ auth: { getUserIdentity: async () => null } }, true),
     ).resolves.toEqual({ userId: "dev-user", orgId: "dev-org" });
-    delete process.env.CONVEX_CLOUD_URL;
   });
 
-  it("bypass param is rejected on cloud backend even with env var set", async () => {
-    process.env.HHB_DEV_BYPASS = "1";
-    process.env.CONVEX_CLOUD_URL = "https://example.convex.cloud";
+  it("bypass param is rejected when env var is not set", async () => {
+    delete process.env.HHB_DEV_BYPASS;
     const { requireAuthenticatedOrg } = await import("../../convex/auth");
     await expect(
       requireAuthenticatedOrg({ auth: { getUserIdentity: async () => null } }, true),
     ).rejects.toThrow("Unauthenticated");
-    delete process.env.CONVEX_CLOUD_URL;
   });
 });

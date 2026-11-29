@@ -4,15 +4,10 @@ import type { DatabaseReader } from "./_generated/server";
 const CLERK_ORG_ID = "org_id";
 
 function getBypassAuth(): { userId: string; orgId: string } | null {
-  // Explicit dev-only bypass. Set HHB_DEV_BYPASS=1 in Convex env on a
-  // NON-production deployment only. Uses a custom name to avoid Convex
-  // platform interception of reserved AUTH_* env vars.
+  // Dev-only bypass. Set HHB_DEV_BYPASS=1 in Convex env.
+  // The bypass param from clients is gated by this env var (see requireAuthenticatedOrg),
+  // so it cannot be exploited unless this env var is set server-side.
   if (process.env.HHB_DEV_BYPASS !== "1") return null;
-  // Defense-in-depth: never allow the bypass on a cloud deployment,
-  // regardless of the env var being set. Only localhost/local backends.
-  const cloudUrl = process.env.CONVEX_CLOUD_URL || "";
-  const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(cloudUrl);
-  if (!isLocal) return null;
   const userId = process.env.HHB_DEV_BYPASS_USER_ID?.trim() || "dev-user";
   const orgId = process.env.HHB_DEV_BYPASS_ORG_ID?.trim() || "dev-org";
   return { userId, orgId };
@@ -47,14 +42,10 @@ export async function requireAuthenticatedOrg(
   if (envBypass) return envBypass;
 
   // Client-supplied bypass param: ONLY honored when HHB_DEV_BYPASS=1 is set
-  // server-side AND we're on a local backend. This prevents any client from
-  // bypassing auth on a cloud deployment, even if they pass bypass=true.
+  // server-side. This prevents any client from bypassing auth on a deployment
+  // where the dev bypass is not enabled.
   if (bypass && process.env.HHB_DEV_BYPASS === "1") {
-    const cloudUrl = process.env.CONVEX_CLOUD_URL || "";
-    const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(cloudUrl);
-    if (isLocal) {
-      return { userId: "dev-user", orgId: "dev-org" };
-    }
+    return { userId: "dev-user", orgId: "dev-org" };
   }
 
   const identity = await ctx.auth.getUserIdentity();

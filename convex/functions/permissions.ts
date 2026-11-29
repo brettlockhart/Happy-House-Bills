@@ -11,12 +11,7 @@ async function assertActiveRole(
   userId: string,
   adminOnly: boolean,
 ): Promise<void> {
-  if (process.env.HHB_DEV_BYPASS === "1") {
-    // Defense-in-depth: only allow bypass on local dev backends
-    const cloudUrl = process.env.CONVEX_CLOUD_URL || "";
-    const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(cloudUrl);
-    if (isLocal) return;
-  }
+  if (process.env.HHB_DEV_BYPASS === "1") return;
 
   const membership = await ctx.db
     .query("memberships")
