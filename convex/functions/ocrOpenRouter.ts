@@ -179,19 +179,28 @@ FIELD RULES:
    - Even when both numbers are identical (e.g. 11/11), you MUST still determine which is day and which is month based on these clues, because the stored date must be correct for display.
    - 2-digit years (e.g. 24) should be expanded to 20XX (e.g. 2024).
    - Use null if no date is visible.
-3. total: The FINAL total paid (including tax/GST/VAT), as a plain number (e.g. 45.99, NOT "$45.99" or "45.99 AUD"). Look for "TOTAL", "TOTAL AUD", "BALANCE DUE", "AMOUNT PAID", or the final amount. Always fill this in if visible.
-   - TAX/GST/VAT EXTRACTION: Also extract:
-     - tax_total: The total tax amount shown on the receipt. Look for "GST", "TAX", "VAT", "Sales Tax", "MWST", "IVA", "消費税", "税" etc. Use null if no tax is shown or the purchase is tax-free.
-     - tax_inclusive: true if the displayed prices and total INCLUDE tax (common in Australia, NZ, EU, UK, Japan — prices are tax-inclusive). false if tax is ADDED at checkout on top of the subtotal (common in US, Canada — prices are pre-tax). null if unclear.
-     - tax_rate: The tax rate as a percentage if explicitly stated (e.g. 10 for 10% GST, 8 for 8% VAT). null if not stated.
-     - subtotal: The pre-tax subtotal if shown (e.g. "SUBTOTAL", "SUB-TOTAL", "TOTAL EX TAX"). null if not shown.
+3. total: The FINAL total paid (including all taxes), as a plain number (e.g. 45.99, NOT "$45.99" or "45.99 AUD"). Look for "TOTAL", "TOTAL AUD", "BALANCE DUE", "AMOUNT PAID", or the final amount. Always fill this in if visible.
+   - TAX EXTRACTION: Extract tax information if shown on the receipt:
+      - tax_total: The TOTAL tax amount (sum of ALL tax lines if multiple). Look for "GST", "TAX", "VAT", "Sales Tax", "MWST", "IVA", "HST", "PST", "消費税", "税" etc.
+        - If multiple tax lines appear (e.g. "GST $1.00" + "PST $0.50"), SUM them into one tax_total (e.g. 1.50).
+        - If NO tax is shown at all, or the receipt is from a no-tax jurisdiction (e.g. UAE, Saudi, US states like Montana/Oregon/Delaware), use null.
+        - If prices are tax-inclusive but the tax amount is NOT shown on the receipt, use null (you cannot extract what is not visible).
+      - tax_inclusive: true if the displayed prices INCLUDE tax (common in Australia, NZ, EU, UK, Japan, most of the world).
+        false if prices are pre-tax and tax is ADDED at checkout (common in US, Canada).
+        null if you cannot determine this from the receipt.
+      - tax_rate: The tax rate as a percentage if explicitly stated (e.g. 10 for 10% GST, 8.25 for 8.25% sales tax).
+        - If multiple rates appear (e.g. federal 5% + provincial 7%), sum them (e.g. 12).
+        - null if not stated on the receipt.
+      - subtotal: The pre-tax subtotal if explicitly shown (e.g. "SUBTOTAL", "SUB-TOTAL", "TOTAL EX TAX", "TOTAL BEFORE TAX").
+        null if not shown.
    - GLOBAL TAX PATTERNS:
-     - Australia/NZ: GST is 10-15%, prices are tax-inclusive, "GST" or "Tax" appears as a line item.
-     - EU/UK: VAT is 19-25%, prices are tax-inclusive, "VAT" or "MwSt" appears.
-     - US: Sales tax varies by state (0-10%), prices are pre-tax, tax is added at the bottom.
-     - Canada: GST/HST/PST varies by province (5-15%), prices are pre-tax.
-     - Japan: Consumption tax is 10% (8% reduced), prices are tax-inclusive.
-     - No tax: Some regions (e.g. UAE, Saudi until recently) have no sales tax — return null for tax fields.
+     - Australia/NZ: GST 10-15%, prices are tax-inclusive, "GST" or "Tax" appears as a line item.
+     - EU/UK: VAT 19-25%, prices are tax-inclusive, "VAT"/"MwSt"/"BTW" appears.
+     - US: Sales tax varies by state (0-10%), prices are pre-tax, tax added at bottom. Some states (Montana, Oregon, Delaware, New Hampshire) have 0% sales tax.
+     - Canada: GST (5%) + provincial tax (PST/HST/QST varies 0-10%), prices are pre-tax, may show as separate lines.
+     - Japan: Consumption tax 10% (8% reduced for food), prices are tax-inclusive.
+     - Middle East: UAE/Saudi introduced 5% VAT recently; some items exempt. Bahrain 10%.
+     - No-tax: If the receipt shows no tax line at all, return null for all tax fields — do not guess.
 4. line_items: Every purchased item that was actually charged, INCLUDING voided and returned items. For each:
    - description: The product name ONLY (e.g. "Milk 2L"). NEVER include quantity or price in this field (e.g. NOT "2 × $3.50 Milk" or "Milk $3.50"). Normalise to Title Case.
    - quantity: Number of units. Default to 1 if the receipt shows a single item or doesn't state a quantity.
