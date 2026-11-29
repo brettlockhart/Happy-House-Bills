@@ -324,6 +324,15 @@ function sanitiseResult(value: unknown): OcrResult {
 
   // Fallback: compute total from line items if missing
   let totalMismatch: OcrResult["totalMismatch"] | undefined;
+
+  // Parse tax fields BEFORE the consistency check so we can account for tax
+  const taxTotal = finiteMoney(parsed.tax_total);
+  const taxInclusive = typeof parsed.tax_inclusive === "boolean" ? parsed.tax_inclusive : undefined;
+  const taxRate = typeof parsed.tax_rate === "number" && Number.isFinite(parsed.tax_rate) && parsed.tax_rate >= 0 && parsed.tax_rate <= 100
+    ? parsed.tax_rate
+    : undefined;
+  const subtotal = finiteMoney(parsed.subtotal);
+
   if (totalNumber === undefined && lineItems.length > 0) {
     const computedTotal = lineItems.reduce((sum, li) => sum + li.totalPrice, 0);
     if (computedTotal > 0) {
@@ -331,24 +340,31 @@ function sanitiseResult(value: unknown): OcrResult {
     }
   }
 
-  // Consistency check: compare receipt total against sum of line items
+  // Consistency check: compare the relevant total against sum of line items.
+  // - Tax-inclusive receipts: line item prices include tax, so compare against the total.
+  // - Tax-exclusive receipts: line item prices are pre-tax, so compare against the subtotal
+  //   (or total - taxTotal if subtotal is missing).
   if (totalNumber !== undefined && lineItems.length > 0) {
     const itemsTotal = Math.round(
       lineItems.reduce((sum, li) => sum + li.totalPrice, 0) * 100,
     ) / 100;
-    const difference = Math.round((totalNumber - itemsTotal) * 100) / 100;
-    // Tolerance: $0.05 for rounding; flag anything larger
+    // Determine the expected sum of line items based on tax handling
+    let expectedItemsTotal: number;
+    if (taxInclusive === false && subtotal !== undefined) {
+      // Tax-exclusive with known subtotal: items should sum to subtotal
+      expectedItemsTotal = subtotal;
+    } else if (taxInclusive === false && taxTotal !== undefined) {
+      // Tax-exclusive without subtotal: items should sum to total - tax
+      expectedItemsTotal = Math.round((totalNumber - taxTotal) * 100) / 100;
+    } else {
+      // Tax-inclusive or unknown: items should sum to total
+      expectedItemsTotal = totalNumber;
+    }
+    const difference = Math.round((expectedItemsTotal - itemsTotal) * 100) / 100;
     if (Math.abs(difference) > 0.05) {
       totalMismatch = { receiptTotal: totalNumber, itemsTotal, difference };
     }
   }
-
-  const taxTotal = finiteMoney(parsed.tax_total);
-  const taxInclusive = typeof parsed.tax_inclusive === "boolean" ? parsed.tax_inclusive : undefined;
-  const taxRate = typeof parsed.tax_rate === "number" && Number.isFinite(parsed.tax_rate) && parsed.tax_rate >= 0 && parsed.tax_rate <= 100
-    ? parsed.tax_rate
-    : undefined;
-  const subtotal = finiteMoney(parsed.subtotal);
 
   // If tax is exclusive and we have subtotal + tax, verify total = subtotal + tax
   if (taxTotal !== undefined && subtotal !== undefined && totalNumber !== undefined && !taxInclusive) {
