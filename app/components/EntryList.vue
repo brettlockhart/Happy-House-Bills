@@ -2,10 +2,12 @@
 import { computed, ref } from "vue";
 import { useExpenses, usePendingExpenses } from "~/composables/useExpenses";
 import { useSettlements } from "~/composables/useSettlements";
+import { useCategories } from "~/composables/useAdvancedFeatures";
 import { formatCurrency, formatRelativeDate } from "~/utils/formatting";
 import CategoryBadge from "~/components/CategoryBadge.vue";
-
-import type { Id } from "~~/convex/_generated/dataModel";
+import CategoryPicker from "~/components/CategoryPicker.vue";
+import ReceiptViewer from "~/components/ReceiptViewer.vue";
+import type { Id, Doc } from "~~/convex/_generated/dataModel";
 
 interface EntryLineItem {
   description: string;
@@ -15,15 +17,58 @@ interface EntryLineItem {
   categoryHint?: string;
 }
 
+type Category = Doc<"categories">;
+
 const props = withDefaults(defineProps<{
   currentUserId?: string;
 }>(), {
   currentUserId: "",
 });
 
-const { data: expenses } = useExpenses();
+const emit = defineEmits<{
+  (e: "edit", expense: {
+    id: Id<"expenses">;
+    amount: number;
+    date: string;
+    category: string;
+    categoryId?: Id<"categories">;
+    notes?: string;
+    store?: string;
+    share?: number;
+    isPersonal?: boolean;
+    lineItems?: EntryLineItem[];
+  }): void;
+}>();
+
+const { data: expenses, updateExpense } = useExpenses();
 const { approveExpense, rejectExpense } = usePendingExpenses();
 const { data: settlements } = useSettlements();
+const { data: categories } = useCategories();
+
+// --- Sort & filter state ---
+type SortKey = "date" | "amount" | "category" | "store";
+const sortKey = ref<SortKey>("date");
+const sortDesc = ref(true);
+type FilterType = "all" | "expenses" | "settlements" | "pending";
+const filterType = ref<FilterType>("all");
+const categoryFilter = ref<string>("");
+
+// --- Inline categorise ---
+const categoryPickerOpen = ref(false);
+const categorisingExpenseId = ref<Id<"expenses"> | null>(null);
+
+// --- Receipt viewer ---
+const receiptViewerOpen = ref(false);
+const receiptViewerExpenseId = ref<Id<"expenses"> | null>(null);
+const correctionBypass = import.meta.dev;
+
+// --- Available categories for filter dropdown ---
+const availableCategories = computed(() => {
+  const cats = (categories.value || []) as Category[];
+  return cats
+    .filter((c) => !c.deletedAt)
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+});
 
 const entries = computed(() => {
   const all: Array<{
@@ -35,9 +80,13 @@ const entries = computed(() => {
     category?: string;
     categoryColor?: string;
     categoryIcon?: string;
+    categoryId?: Id<"categories">;
     isPending: boolean;
     isMine: boolean;
+    isPersonal: boolean;
+    hasReceipt: boolean;
     paidBy: string;
+    store?: string;
     lineItems?: EntryLineItem[];
     needsReview?: boolean;
   }> = [];
@@ -50,11 +99,15 @@ const entries = computed(() => {
       amount: exp.amount,
       description: exp.notes || exp.category,
       category: exp.category,
+      categoryId: exp.categoryId,
       categoryColor: exp.categoryColor,
       categoryIcon: exp.categoryIcon,
       isPending: exp.status === "pending",
       isMine: exp.enteredBy === props.currentUserId,
+      isPersonal: !!(exp as Record<string, unknown>).isPersonal,
+      hasReceipt: !!(exp as Record<string, unknown>).receiptImageId,
       paidBy: exp.paidBy,
+      store: exp.store,
       lineItems: exp.lineItems as EntryLineItem[] | undefined,
       needsReview: exp.ocrNeedsReview,
     });
@@ -75,9 +128,56 @@ const entries = computed(() => {
     });
   }
 
-  return all.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  let filtered = all;
+
+  // Type filter
+  if (filterType.value !== "all") {
+    filtered = filtered.filter((e) => {
+      if (filterType.value === "expenses") return e.type === "expense";
+      if (filterType.value === "settlements") return e.type === "settlement";
+      if (filterType.value === "pending") return e.type === "expense" && e.isPending;
+      return true;
+    });
+  }
+
+  // Category filter
+  if (categoryFilter.value) {
+    filtered = filtered.filter(
+      (e) => e.type === "expense" && e.categoryId === categoryFilter.value,
+    );
+  }
+
+  // Sort
+  const dir = sortDesc.value ? -1 : 1;
+  return [...filtered].sort((a, b) => {
+    let cmp = 0;
+    if (sortKey.value === "date") {
+      cmp = new Date(a.date).getTime() - new Date(b.date).getTime();
+    } else if (sortKey.value === "amount") {
+      cmp = a.amount - b.amount;
+    } else if (sortKey.value === "category") {
+      cmp = (a.category || "").localeCompare(b.category || "");
+    } else if (sortKey.value === "store") {
+      cmp = (a.store || "").localeCompare(b.store || "");
+    }
+    return cmp * dir;
+  });
 });
 
+const hasFilters = computed(() =>
+  filterType.value !== "all" || categoryFilter.value !== "",
+);
+
+function clearFilters() {
+  filterType.value = "all";
+  categoryFilter.value = "";
+}
+
+function toggleSortDir() {
+  sortDesc.value = !sortDesc.value;
+}
+
+// --- Line item expansion ---
 const expandedKeys = ref<string[]>([]);
 function entryKey(entry: { type: string; id: string }) {
   return `${entry.type}-${entry.id}`;
@@ -93,6 +193,7 @@ function toggleExpanded(key: string) {
   }
 }
 
+// --- Actions ---
 async function handleApprove(expense: { id: Id<"expenses"> | Id<"settlements">; type: "expense" | "settlement" }) {
   if (expense.type === "expense") {
     await approveExpense({ expenseId: expense.id as Id<"expenses"> });
@@ -104,14 +205,100 @@ async function handleReject(expense: { id: Id<"expenses"> | Id<"settlements">; t
     await rejectExpense({ expenseId: expense.id as Id<"expenses"> });
   }
 }
+
+function handleEdit(entry: { type: string; id: string }) {
+  const exp = expenses.value.find((e) => e._id === entry.id);
+  if (!exp) return;
+  emit("edit", {
+    id: exp._id as Id<"expenses">,
+    amount: exp.amount,
+    date: exp.date,
+    category: exp.category,
+    categoryId: exp.categoryId,
+    notes: exp.notes,
+    store: exp.store,
+    share: exp.share,
+    isPersonal: (exp as Record<string, unknown>).isPersonal as boolean | undefined,
+    lineItems: exp.lineItems as EntryLineItem[] | undefined,
+  });
+}
+
+// --- Inline categorise ---
+function openCategoryPicker(entry: { type: string; id: string }) {
+  if (entry.type !== "expense") return;
+  categorisingExpenseId.value = entry.id as Id<"expenses">;
+  categoryPickerOpen.value = true;
+}
+
+function openReceiptViewer(entry: { type: string; id: string }) {
+  if (entry.type !== "expense") return;
+  receiptViewerExpenseId.value = entry.id as Id<"expenses">;
+  receiptViewerOpen.value = true;
+}
+
+async function handleQuickCategorise(category: Category) {
+  if (!categorisingExpenseId.value) return;
+  await updateExpense({
+    expenseId: categorisingExpenseId.value,
+    category: category.name,
+    categoryId: category._id,
+  });
+  categorisingExpenseId.value = null;
+}
 </script>
 
 <template>
   <div class="hhb-entry-list">
+    <!-- Toolbar -->
+    <div v-if="entries.length > 0 || hasFilters" class="hhb-toolbar">
+      <div class="hhb-toolbar__group">
+        <label class="hhb-toolbar__label">Sort</label>
+        <select v-model="sortKey" class="hhb-input hhb-toolbar__select">
+          <option value="date">Date</option>
+          <option value="amount">Amount</option>
+          <option value="category">Category</option>
+          <option value="store">Store</option>
+        </select>
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-toolbar__dir"
+          :aria-label="sortDesc ? 'Sort descending' : 'Sort ascending'"
+          @click="toggleSortDir"
+        >
+          {{ sortDesc ? "↓" : "↑" }}
+        </button>
+      </div>
+
+      <div class="hhb-toolbar__group">
+        <select v-model="filterType" class="hhb-input hhb-toolbar__select">
+          <option value="all">All entries</option>
+          <option value="expenses">Expenses</option>
+          <option value="settlements">Settlements</option>
+          <option value="pending">Pending</option>
+        </select>
+
+        <select v-model="categoryFilter" class="hhb-input hhb-toolbar__select">
+          <option value="">All categories</option>
+          <option v-for="cat in availableCategories" :key="cat._id" :value="cat._id">
+            {{ cat.name }}
+          </option>
+        </select>
+
+        <button
+          v-if="hasFilters"
+          type="button"
+          class="hhb-btn hhb-btn--sm hhb-btn--ghost"
+          @click="clearFilters"
+        >
+          Clear
+        </button>
+      </div>
+    </div>
+
     <div v-if="entries.length === 0" class="hhb-empty-state">
       <span class="hhb-empty-state__icon" aria-hidden="true">🧾</span>
-      <p class="hhb-empty-state__title">No expenses or settlements yet</p>
-      <p class="hhb-empty-state__text">Add an expense to get started.</p>
+      <p class="hhb-empty-state__title">{{ hasFilters ? "No entries match your filters" : "No expenses or settlements yet" }}</p>
+      <p class="hhb-empty-state__text">{{ hasFilters ? "Try clearing the filters." : "Add an expense to get started." }}</p>
     </div>
 
     <ul v-else class="hhb-entries" role="list">
@@ -135,12 +322,26 @@ async function handleReject(expense: { id: Id<"expenses"> | Id<"settlements">; t
                 {{ entry.type === "settlement" ? "Settlement" : (entry.description || "Expense") }}
               </span>
               <span v-if="entry.isPending" class="hhb-badge hhb-badge--warning">Pending</span>
+              <span v-if="entry.isPersonal" class="hhb-badge hhb-badge--personal">Personal</span>
               <span v-if="entry.needsReview" class="hhb-badge hhb-badge--warning">Verify OCR</span>
             </div>
             <div class="hhb-entry__meta">
               <span class="hhb-entry-date">{{ formatRelativeDate(entry.date) }}</span>
+              <button
+                v-if="entry.type === 'expense' && entry.categoryColor && entry.isMine"
+                type="button"
+                class="hhb-category-quickchange"
+                title="Click to change category"
+                @click.stop="openCategoryPicker(entry)"
+              >
+                <CategoryBadge
+                  :category="entry.category || ''"
+                  :color="entry.categoryColor"
+                  :icon="entry.categoryIcon"
+                />
+              </button>
               <CategoryBadge
-                v-if="entry.categoryColor"
+                v-else-if="entry.categoryColor"
                 :category="entry.category || ''"
                 :color="entry.categoryColor"
                 :icon="entry.categoryIcon"
@@ -155,24 +356,43 @@ async function handleReject(expense: { id: Id<"expenses"> | Id<"settlements">; t
             >
               {{ formatCurrency(entry.amount) }}
             </span>
-            <div
-              v-if="entry.isPending && entry.type === 'expense' && !entry.isMine"
-              class="hhb-entry-actions"
-            >
+            <div class="hhb-entry-actions">
               <button
-                class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-entry__approve"
-                aria-label="Approve expense"
-                @click="handleApprove(entry)"
+                v-if="entry.type === 'expense' && entry.hasReceipt"
+                type="button"
+                class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-entry__receipt"
+                aria-label="View receipt"
+                title="View receipt"
+                @click.stop="openReceiptViewer(entry)"
               >
-                &#10003;
+                &#128206;
               </button>
               <button
-                class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-entry__reject"
-                aria-label="Reject expense"
-                @click="handleReject(entry)"
+                v-if="entry.type === 'expense' && entry.isMine"
+                type="button"
+                class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-entry__edit"
+                aria-label="Edit expense"
+                title="Edit"
+                @click.stop="handleEdit(entry)"
               >
-                &#10007;
+                &#9998;
               </button>
+              <template v-if="entry.isPending && entry.type === 'expense' && !entry.isMine">
+                <button
+                  class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-entry__approve"
+                  aria-label="Approve expense"
+                  @click="handleApprove(entry)"
+                >
+                  &#10003;
+                </button>
+                <button
+                  class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-entry__reject"
+                  aria-label="Reject expense"
+                  @click="handleReject(entry)"
+                >
+                  &#10007;
+                </button>
+              </template>
             </div>
           </div>
         </div>
@@ -209,12 +429,70 @@ async function handleReject(expense: { id: Id<"expenses"> | Id<"settlements">; t
         </div>
       </li>
     </ul>
+
+    <CategoryPicker
+      v-model="categoryPickerOpen"
+      @select="handleQuickCategorise"
+    />
+
+    <ReceiptViewer
+      v-model="receiptViewerOpen"
+      :expense-id="receiptViewerExpenseId"
+      :bypass="correctionBypass"
+    />
   </div>
 </template>
 
 <style scoped>
 .hhb-entry-list {
   width: 100%;
+}
+
+/* Toolbar */
+.hhb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hhb-space-2);
+  align-items: center;
+  padding: var(--hhb-space-3);
+  margin-bottom: var(--hhb-space-3);
+  background: var(--hhb-color-bg-alt);
+  border-radius: var(--hhb-radius);
+  border: 1px solid var(--hhb-color-border);
+}
+.hhb-toolbar__group {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-1);
+}
+.hhb-toolbar__label {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-secondary);
+  white-space: nowrap;
+}
+.hhb-toolbar__select {
+  width: auto;
+  min-width: 5rem;
+  font-size: var(--hhb-text-sm);
+  padding: var(--hhb-space-1) var(--hhb-space-2);
+}
+.hhb-toolbar__dir {
+  font-size: var(--hhb-text-base);
+  padding: var(--hhb-space-1) var(--hhb-space-2);
+}
+
+/* Quick category change button */
+.hhb-category-quickchange {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  border-radius: var(--hhb-radius-sm);
+  transition: opacity var(--hhb-transition);
+}
+.hhb-category-quickchange:hover {
+  opacity: 0.7;
 }
 
 .hhb-empty-state {
@@ -331,6 +609,18 @@ async function handleReject(expense: { id: Id<"expenses"> | Id<"settlements">; t
 }
 .hhb-entry__approve { color: var(--hhb-color-success); }
 .hhb-entry__reject { color: var(--hhb-color-error); }
+.hhb-entry__edit { color: var(--hhb-color-text-secondary); }
+.hhb-entry__receipt { color: var(--hhb-color-text-secondary); opacity: 0.6; }
+.hhb-entry__receipt:hover { opacity: 1; }
+.hhb-entry__delete { color: var(--hhb-color-error); opacity: 0.6; }
+.hhb-badge--personal {
+  background: var(--hhb-color-bg-sunken);
+  color: var(--hhb-color-text-secondary);
+  font-size: var(--hhb-text-xs);
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--hhb-radius-sm);
+}
+.hhb-entry__delete:hover { opacity: 1; }
 
 /* Collapsible line items */
 .hhb-entry__expand {

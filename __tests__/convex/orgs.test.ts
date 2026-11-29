@@ -559,6 +559,13 @@ describe("orgs:deleteAccount", () => {
           }),
         };
       }
+      if (table === "sensitiveRateLimits") {
+        return {
+          withIndex: vi.fn().mockReturnValue({
+            first: vi.fn().mockResolvedValue(null),
+          }),
+        };
+      }
       if (table === "expenses") {
         return {
           withIndex: vi.fn().mockReturnValue({
@@ -569,7 +576,7 @@ describe("orgs:deleteAccount", () => {
         };
       }
       if (table === "settlements") {
-        if (queryCallCount === 3) {
+        if (queryCallCount === 4) {
           return {
             withIndex: vi.fn().mockReturnValue({
               filter: vi.fn().mockReturnValue({
@@ -588,6 +595,7 @@ describe("orgs:deleteAccount", () => {
       }
       return {
         withIndex: vi.fn().mockReturnValue({
+          first: vi.fn().mockResolvedValue(null),
           filter: vi.fn().mockReturnValue({ collect: vi.fn().mockResolvedValue([]) }),
           collect: vi.fn().mockResolvedValue([]),
         }),

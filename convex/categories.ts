@@ -1,28 +1,49 @@
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { requireAuthenticatedOrg } from "./auth";
 import { assertOrgWriteAccess, assertOrgAdminAccess } from "./functions/permissions";
 
 const DEFAULT_CATEGORIES = [
-  { name: "Groceries", icon: "shopping-cart", color: "#22c55e", sortOrder: 0, subCategories: ["Supermarket", "Convenience", "Online Grocery"] },
-  { name: "Utilities", icon: "zap", color: "#f59e0b", sortOrder: 1, subCategories: ["Electricity", "Water", "Gas", "Internet", "Phone"] },
-  { name: "Transport", icon: "car", color: "#3b82f6", sortOrder: 2, subCategories: ["Fuel", "Public Transport", "Rideshare", "Parking"] },
-  { name: "Dining", icon: "utensils", color: "#ef4444", sortOrder: 3, subCategories: ["Restaurant", "Takeaway", "Coffee", "Fast Food"] },
-  { name: "Entertainment", icon: "film", color: "#a855f7", sortOrder: 4, subCategories: ["Streaming", "Games", "Events", "Subscriptions"] },
-  { name: "Health", icon: "heart-pulse", color: "#ec4899", sortOrder: 5, subCategories: ["Pharmacy", "Doctor", "Dental", "Insurance"] },
-  { name: "Shopping", icon: "shopping-bag", color: "#06b6d4", sortOrder: 6, subCategories: ["Clothing", "Electronics", "Home", "Gifts"] },
-  { name: "Other", icon: "more-horizontal", color: "#6b7280", sortOrder: 7, subCategories: [] },
+  { name: "Groceries", icon: "shopping-cart", color: "#22c55e", sortOrder: 0, subCategories: ["Supermarket", "Convenience", "Online Grocery", "Butcher", "Bakery", "Greengrocer"] },
+  { name: "Utilities", icon: "zap", color: "#f59e0b", sortOrder: 1, subCategories: ["Electricity", "Water", "Gas", "Internet", "Phone", "Streaming Services"] },
+  { name: "Housing", icon: "home", color: "#8b5cf6", sortOrder: 2, subCategories: ["Rent", "Mortgage", "Body Corp", "Rates", "Insurance"] },
+  { name: "Transport", icon: "car", color: "#3b82f6", sortOrder: 3, subCategories: ["Fuel", "Public Transport", "Rideshare", "Parking", "Tolls", "Vehicle Rego"] },
+  { name: "Dining", icon: "utensils", color: "#ef4444", sortOrder: 4, subCategories: ["Restaurant", "Takeaway", "Coffee", "Fast Food", "Delivery"] },
+  { name: "Health", icon: "heart-pulse", color: "#ec4899", sortOrder: 5, subCategories: ["Pharmacy", "Doctor", "Dental", "Optical", "Gym", "Insurance"] },
+  { name: "Shopping", icon: "shopping-bag", color: "#06b6d4", sortOrder: 6, subCategories: ["Clothing", "Electronics", "Home", "Gifts", "Online"] },
+  { name: "Household", icon: "package", color: "#14b8a6", sortOrder: 7, subCategories: ["Cleaning", "Maintenance", "Garden", "Furniture", "Hardware"] },
+  { name: "Childcare", icon: "baby", color: "#f97316", sortOrder: 8, subCategories: ["Childcare Fees", "School", "Nappies", "Activities", "Toys"] },
+  { name: "Pet", icon: "paw-print", color: "#a3e635", sortOrder: 9, subCategories: ["Pet Food", "Vet", "Grooming", "Pet Insurance"] },
+  { name: "Entertainment", icon: "film", color: "#a855f7", sortOrder: 10, subCategories: ["Streaming", "Games", "Events", "Subscriptions", "Books"] },
+  { name: "Travel", icon: "plane", color: "#0ea5e9", sortOrder: 11, subCategories: ["Flights", "Accommodation", "Holiday Activities", "Travel Insurance"] },
+  { name: "Personal Care", icon: "sparkles", color: "#d946ef", sortOrder: 12, subCategories: ["Hair", "Beauty", "Skincare", "Cosmetics"] },
+  { name: "Education", icon: "graduation-cap", color: "#6366f1", sortOrder: 13, subCategories: ["Tuition", "Courses", "Books", "Supplies"] },
+  { name: "Business", icon: "briefcase", color: "#475569", sortOrder: 14, subCategories: ["Office Supplies", "Software", "Equipment", "Professional Fees", "Marketing"] },
+  { name: "Insurance", icon: "shield", color: "#dc2626", sortOrder: 15, subCategories: ["Home & Contents", "Car", "Health", "Life", "Travel"] },
+  { name: "Savings", icon: "piggy-bank", color: "#10b981", sortOrder: 16, subCategories: ["Emergency Fund", "Investments", "Goals"] },
+  { name: "Other", icon: "more-horizontal", color: "#6b7280", sortOrder: 17, subCategories: [] },
 ] as const;
 
 const LEGACY_CATEGORY_MAP: Record<string, string> = {
   groceries: "Groceries",
   utilities: "Utilities",
+  housing: "Housing",
   transport: "Transport",
   dining: "Dining",
-  entertainment: "Entertainment",
   health: "Health",
   shopping: "Shopping",
+  household: "Household",
+  childcare: "Childcare",
+  pet: "Pet",
+  entertainment: "Entertainment",
+  travel: "Travel",
+  "personal care": "Personal Care",
+  education: "Education",
+  business: "Business",
+  insurance: "Insurance",
+  savings: "Savings",
   other: "Other",
 };
 
@@ -328,9 +349,9 @@ export const backfillLegacyCategories = internalMutation({
         .withIndex("by_org", (q) => q.eq("orgId", orgId))
         .collect();
 
-      const byName = new Map<string, { _id: string; name: string }>();
+      const byName = new Map<string, { _id: Id<"categories">; name: string }>();
       for (const cat of categories) {
-        byName.set(cat.name.toLowerCase(), { _id: cat._id as unknown as string, name: cat.name });
+        byName.set(cat.name.toLowerCase(), { _id: cat._id, name: cat.name });
       }
 
       const expenses = await ctx.db.query("expenses")

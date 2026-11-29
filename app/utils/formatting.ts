@@ -1,22 +1,14 @@
+import { formatDatePreference } from "~/composables/useDateFormat";
+import { formatCurrencyAmount } from "~/composables/useCurrency";
+
 export function formatCurrency(amount: number | string): string {
   const num = typeof amount === "string" ? parseFloat(amount) : amount;
-  if (isNaN(num)) return "$0.00";
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(num);
+  if (isNaN(num)) return formatCurrencyAmount(0);
+  return formatCurrencyAmount(num);
 }
 
 export function formatDate(date: string | number): string {
-  const d = typeof date === "number" ? new Date(date) : new Date(date);
-  if (isNaN(d.getTime())) return "Invalid date";
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(d);
+  return formatDatePreference(date);
 }
 
 export function formatRelativeDate(date: string | number): string {
@@ -29,5 +21,5 @@ export function formatRelativeDate(date: string | number): string {
   if (diffDays === 0) return "Today";
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 7) return `${diffDays} days ago`;
-  return formatDate(d.toISOString());
+  return formatDatePreference(d.toISOString());
 }

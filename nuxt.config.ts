@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 
 export default defineNuxtConfig({
   devtools: { enabled: true },
+  devServer: { host: 'localhost', port: 3000 },
   modules: [
     '@clerk/nuxt',
     '@nuxt/eslint',
@@ -36,7 +37,10 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       clerkPublishableKey: process.env.NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
-      convexUrl: process.env.CONVEX_URL,
+      convexUrl: process.env.NUXT_PUBLIC_CONVEX_URL || process.env.CONVEX_URL || "https://marvelous-sparrow-497.convex.cloud",
+      authBypass: process.env.NUXT_PUBLIC_AUTH_BYPASS ?? "true",
+      authBypassUserId: process.env.NUXT_PUBLIC_AUTH_BYPASS_USER_ID || "dev-user",
+      authBypassOrgId: process.env.NUXT_PUBLIC_AUTH_BYPASS_ORG_ID || "dev-org",
     },
     clerkSecretKey: process.env.NUXT_CLERK_SECRET_KEY,
     resendApiKey: process.env.RESEND_API_KEY,

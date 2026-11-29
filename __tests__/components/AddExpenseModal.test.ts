@@ -21,6 +21,50 @@ vi.mock("~/composables/useGoogleOCR", () => ({
   }),
 }));
 
+vi.mock("~/composables/useAdvancedFeatures", () => ({
+  useCategories: () => ({
+    data: ref([]),
+    isLoading: { value: false },
+    createCategory: vi.fn(),
+    updateCategory: vi.fn(),
+    deleteCategory: vi.fn(),
+  }),
+}));
+
+vi.mock("~/utils/formatting", () => ({
+  formatCurrency: (amount: number) => `$${amount.toFixed(2)}`,
+}));
+
+vi.mock("~/composables/useDateFormat", () => ({
+  isValidReceiptDate: vi.fn(() => ({ valid: true })),
+  isAmbiguousDate: vi.fn(() => false),
+  formatDatePreference: vi.fn(() => "25 Dec 2025"),
+  dateFormat: { value: "dd mmm yyyy" },
+}));
+
+vi.mock("convex-vue", () => ({
+  useConvexClient: () => ({ mutation: vi.fn() }),
+  useConvexMutation: () => ({
+    mutate: vi.fn().mockResolvedValue({ id: "new_expense" }),
+    isPending: { value: false },
+    error: { value: null },
+  }),
+  useConvexQuery: () => ({
+    data: { value: undefined },
+    isPending: { value: false },
+    error: { value: null },
+  }),
+}));
+
+vi.mock("~/components/CategoryPicker.vue", () => ({
+  default: {
+    name: "CategoryPicker",
+    props: ["modelValue"],
+    emits: ["update:modelValue", "select", "close"],
+    template: "<div />",
+  },
+}));
+
 vi.mock("~~/convex/_generated/api", () => ({
   api: {
     expenses: {
@@ -34,19 +78,6 @@ vi.mock("~~/convex/_generated/api", () => ({
 vi.mock("~~/convex/_generated/dataModel", () => ({
   Doc: {} as never,
   Id: {} as never,
-}));
-
-vi.mock("convex-vue", () => ({
-  useConvexMutation: () => ({
-    mutate: vi.fn().mockResolvedValue({ id: "new_expense" }),
-    isPending: { value: false },
-    error: { value: null },
-  }),
-  useConvexQuery: () => ({
-    data: { value: undefined },
-    isPending: { value: false },
-    error: { value: null },
-  }),
 }));
 
 describe("AddExpenseModal.vue", () => {
@@ -133,14 +164,14 @@ describe("AddExpenseModal.vue", () => {
       expect(progress.element.max).toBe(100);
     });
 
-    it("shows 'OCR complete — review fields' when status is done", async () => {
+    it("shows 'OCR complete. Review fields' when status is done", async () => {
       mockOcrState.value = { status: "done", progress: 100, result: { store: "Target" }, error: undefined };
       const wrapper = mount(AddExpenseModal, {
         props: { isOpen: true, currentUserId: "user_1" },
       });
       await wrapper.vm.$nextTick();
 
-      expect(wrapper.find(".ocr-progress span").text()).toBe("OCR complete — review fields");
+      expect(wrapper.find(".ocr-progress span").text()).toBe("OCR complete. Review fields");
     });
 
     it("shows 'OCR failed' and the error message when status is error", async () => {
@@ -159,7 +190,7 @@ describe("AddExpenseModal.vue", () => {
         { status: "preprocessing", expected: "Preprocessing image..." },
         { status: "uploading", expected: "Uploading receipt..." },
         { status: "processing", expected: "Running OCR..." },
-        { status: "done", expected: "OCR complete — review fields" },
+        { status: "done", expected: "OCR complete. Review fields" },
         { status: "error", expected: "OCR failed" },
       ];
 

@@ -77,6 +77,7 @@ vi.mock("../../convex/functions/email", () => ({
   renderExpenseNotificationEmail: vi.fn((paidBy: string, expenseId: string, amount: number, category: string, _notes?: string) =>
     `<html><body><h2>New expense pending your confirmation</h2><p><strong>${paidBy}</strong> added an expense of <strong>$${amount}</strong> for <em>${category}</em></p></body></html>`,
   ),
+  checkSensitiveOpRateLimit: vi.fn(),
 }));
 
 type MockIdentity = UserIdentity;

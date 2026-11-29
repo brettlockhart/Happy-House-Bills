@@ -33,6 +33,7 @@ vi.mock("convex/values", () => ({
     literal: () => ({ _isValidator: true }),
     optional: () => ({ _isValidator: true }),
     id: () => ({ _isValidator: true }),
+    boolean: () => ({ _isValidator: true }),
   },
 }));
 

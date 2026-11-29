@@ -40,7 +40,6 @@
     "convex": "^1.0.0",
     "convex-vue": "^0.1.5",
     "nuxt": "^4.0.0",
-    "resend": "^6.37.0",
-    "tesseract.js": "^5.0.0"
+    "resend": "^6.37.0"
   }
 }

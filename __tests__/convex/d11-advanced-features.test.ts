@@ -564,6 +564,14 @@ describe("reports:D21-export", () => {
       auth: { getUserIdentity: () => Promise.resolve(user) },
       db: {
         query: (table: string) => {
+          if (table === "memberships") {
+            return createQueryChain([{
+              orgId: user?.org_id || "org_1",
+              userId: user?.subject || "user_1",
+              role: "admin",
+              status: "active",
+            }]);
+          }
           const tableData: Record<string, unknown[]> = {
             expenses: options?.expenses ?? [],
             settlements: options?.settlements ?? [],
@@ -761,6 +769,14 @@ describe("reports:createReport", () => {
       auth: { getUserIdentity: () => Promise.resolve(user) },
       db: {
         query: (table: string) => {
+          if (table === "memberships") {
+            return createQueryChain([{
+              orgId: user?.org_id || "org_1",
+              userId: user?.subject || "user_1",
+              role: "admin",
+              status: "active",
+            }]);
+          }
           const tableData: Record<string, unknown[]> = {
             expenses: options?.expenses ?? [],
             settlements: options?.settlements ?? [],
@@ -839,6 +855,14 @@ describe("reports:listReports", () => {
       auth: { getUserIdentity: () => Promise.resolve(user) },
       db: {
         query: (_table: string) => {
+          if (_table === "memberships") {
+            return createQueryChain([{
+              orgId: user?.org_id || "org_1",
+              userId: user?.subject || "user_1",
+              role: "admin",
+              status: "active",
+            }]);
+          }
           const tableData: Record<string, unknown[]> = { reports };
           return createQueryChain(tableData.reports ?? []);
         },
@@ -879,6 +903,9 @@ describe("reports:getScheduledReports", () => {
     const ctx = {
       db: {
         query: (_table: string) => {
+          if (_table === "memberships") {
+            return createQueryChain([{ orgId: "org_1", userId: "user_1", status: "active" }]);
+          }
           const tableData: Record<string, unknown[]> = { reports };
           return createQueryChain(tableData.reports ?? []);
         },

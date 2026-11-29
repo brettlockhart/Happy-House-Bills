@@ -2,9 +2,10 @@ import { action, internalMutation, internalQuery, mutation, query } from "../_ge
 import type { Id } from "../_generated/dataModel";
 import { v } from "convex/values";
 import { requireAuthenticatedUser, requireAuthenticatedOrg } from "../auth";
-import { renderInviteEmail } from "./email";
+import { renderInviteEmail, checkSensitiveOpRateLimit } from "./email";
 import { clerkRequest, isClerkConfigured } from "./clerk";
 import { ROLES, INVITE_TOKEN_TTL_MS, RETENTION_DAYS, checkPermission } from "./shared_constants";
+import { assertOrgAdminAccess } from "./permissions";
 import { internal } from "../_generated/api";
 import { seedDefaultCategories } from "../categories";
 import { displayNameForUserId } from "./directory";
@@ -66,7 +67,7 @@ await ctx.db.insert("memberships", {
 export const create = insertOrg;
 
 export const createOrg = mutation({
-  args: { name: v.string() },
+  args: { name: v.string(), baseCurrency: v.optional(v.string()) },
   handler: async (ctx, args): Promise<{ orgId: string }> => {
     const { userId } = await requireAuthenticatedUser(ctx);
     if (!args.name || !args.name.trim()) {
@@ -77,6 +78,7 @@ export const createOrg = mutation({
       name: args.name.trim(),
       slug: userId,
       createdBy: userId,
+      baseCurrency: args.baseCurrency || "USD",
       emailSettings: {
         expenseNotifications: true,
         settlementNotifications: true,
@@ -100,6 +102,39 @@ export const createOrg = mutation({
     await seedDefaultCategories(ctx, orgDocId as unknown as string, userId);
 
     return { orgId: orgDocId as unknown as string };
+  },
+});
+
+export const updateBaseCurrency = mutation({
+  args: { baseCurrency: v.string(), bypass: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    await assertOrgAdminAccess(ctx, orgId, userId);
+    if (!args.baseCurrency || !/^[A-Z]{3}$/i.test(args.baseCurrency.trim())) {
+      throw new Error("Currency must be a 3-letter ISO 4217 code (e.g. USD, AUD)");
+    }
+    const org = await ctx.db
+      .query("orgs")
+      .withIndex("by_slug", (q) => q.eq("slug", orgId))
+      .first();
+    if (!org) throw new Error("Organisation not found");
+    await ctx.db.patch(org._id, {
+      baseCurrency: args.baseCurrency.toUpperCase(),
+      updatedAt: Date.now(),
+    });
+    return { baseCurrency: args.baseCurrency.toUpperCase() };
+  },
+});
+
+export const getOrgCurrency = query({
+  args: { bypass: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const { orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    const org = await ctx.db
+      .query("orgs")
+      .withIndex("by_slug", (q) => q.eq("slug", orgId))
+      .first();
+    return org?.baseCurrency ?? "USD";
   },
 });
 
@@ -601,6 +636,9 @@ export const transferOwnership = mutation({
       throw new Error(`Target user '${targetUserId}' is not an active member of organisation '${args.orgId}'`);
     }
 
+    // SEC-017: rate limit sensitive operations (5/hour per user/org)
+    await checkSensitiveOpRateLimit(ctx, args.orgId, userId);
+
     const now = Date.now();
     if (args.transferType === "full") {
       if (targetMembership) {
@@ -686,6 +724,9 @@ export const deleteAccount = mutation({
     if (!membership || membership.status !== "active" || membership.deletedAt !== undefined) {
       throw new Error("Your membership is not active");
     }
+
+    // SEC-017: rate limit sensitive operations (5/hour per user/org)
+    await checkSensitiveOpRateLimit(ctx, args.orgId, userId);
 
     const now = Date.now();
 

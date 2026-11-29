@@ -1,4 +1,6 @@
 import { internalAction } from "../_generated/server";
+import type { MutationCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
 import { v } from "convex/values";
 import { formatCurrency } from "./formatting";
 
@@ -18,19 +20,6 @@ interface ResendErrorResponse {
   message: string;
 }
 
-interface RateLimitContext {
-  db: {
-    query: (table: string) => {
-      withIndex: (
-        index: string,
-        callback: (q: { eq: (field: string, value: unknown) => unknown }) => unknown,
-      ) => { first: () => Promise<{ _id: string; count: number; lastSentAt?: number } | null> };
-    };
-    insert: (table: string, data: Record<string, unknown>) => Promise<string>;
-    patch: (id: string, data: Record<string, unknown>) => Promise<void>;
-  };
-}
-
 export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -43,13 +32,13 @@ export function escapeHtml(value: string): string {
 const DAILY_EMAIL_CAP = 100;
 
 interface IndexedQueryResult {
-  _id: string;
+  _id: Id<"emailRateLimits">;
   count: number;
   lastSentAt?: number;
 }
 
 export async function checkAndIncrementRateLimit(
-  ctx: RateLimitContext,
+  ctx: MutationCtx,
   orgId: string,
   userId?: string,
 ): Promise<void> {
@@ -103,9 +92,38 @@ export async function checkAndIncrementRateLimit(
   }
 }
 
+export const SENSITIVE_OP_RATE_LIMIT = 5;
+const HOUR_MS = 60 * 60 * 1000;
+
+export async function checkSensitiveOpRateLimit(
+  ctx: MutationCtx,
+  orgId: string,
+  userId: string,
+): Promise<void> {
+  const hourStart = Date.now() - (Date.now() % HOUR_MS);
+  const hourKey = new Date(hourStart).toISOString().replace("-.000Z", ".000Z").split(".")[0] + ":00Z";
+  const hourBucket = hourKey;
+  const docId = await ctx.db
+    .query("sensitiveRateLimits")
+    .withIndex("by_org_user_hour", (q) =>
+      q.eq("orgId", orgId).eq("userId", userId).eq("hour", hourBucket),
+    )
+    .first();
+  if (docId) {
+    if (docId.count >= SENSITIVE_OP_RATE_LIMIT) {
+      throw new Error(
+        `Sensitive operation rate limit exceeded for user ${userId} in org ${orgId} (${SENSITIVE_OP_RATE_LIMIT}/hour)`,
+      );
+    }
+    await ctx.db.patch(docId._id, { count: docId.count + 1, lastActionAt: Date.now() });
+  } else {
+    await ctx.db.insert("sensitiveRateLimits", { orgId, userId, hour: hourBucket, count: 1, lastActionAt: Date.now() });
+  }
+}
+
 export async function sendEmail(
   args: SendEmailArgs,
-  ctx?: RateLimitContext,
+  ctx?: MutationCtx,
 ): Promise<{ id: string }> {
   const resendKey = process.env.RESEND_API_KEY;
   if (!resendKey) {
@@ -299,7 +317,7 @@ export const send = internalAction({
         orgId: args.orgId,
         userId: args.userId,
       },
-      ctx as unknown as RateLimitContext,
+      ctx as unknown as MutationCtx,
     );
   },
 });

@@ -1,0 +1,204 @@
+<script setup lang="ts">
+import { ref, watch, onUnmounted, computed } from "vue";
+import { useConvexClient } from "convex-vue";
+import { api } from "~~/convex/_generated/api";
+import type { Id } from "~~/convex/_generated/dataModel";
+
+const props = defineProps<{
+  modelValue: boolean;
+  expenseId?: Id<"expenses"> | null;
+  bypass?: boolean;
+}>();
+
+const emit = defineEmits<{
+  (e: "update:modelValue", value: boolean): void;
+}>();
+
+const client = useConvexClient();
+const urls = ref<string[]>([]);
+const loading = ref(false);
+const currentUrl = ref(0);
+
+const isOpen = computed({
+  get: () => props.modelValue,
+  set: (val) => emit("update:modelValue", val),
+});
+
+watch(() => props.modelValue, async (open) => {
+  if (open && props.expenseId) {
+    loading.value = true;
+    currentUrl.value = 0;
+    try {
+      const result = await client.query(api.functions.expenses.getReceiptUrls, {
+        expenseId: props.expenseId,
+        bypass: import.meta.dev && props.bypass,
+      });
+      urls.value = (result as string[]) ?? [];
+    } catch {
+      urls.value = [];
+    } finally {
+      loading.value = false;
+    }
+  } else {
+    urls.value = [];
+    currentUrl.value = 0;
+  }
+}, { immediate: true });
+
+function close() {
+  isOpen.value = false;
+}
+
+function next() {
+  if (currentUrl.value < urls.value.length - 1) currentUrl.value++;
+}
+
+function prev() {
+  if (currentUrl.value > 0) currentUrl.value--;
+}
+
+function handleKeydown(e: KeyboardEvent) {
+  if (!isOpen.value) return;
+  if (e.key === "Escape") close();
+  if (e.key === "ArrowRight") next();
+  if (e.key === "ArrowLeft") prev();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("keydown", handleKeydown);
+  onUnmounted(() => window.removeEventListener("keydown", handleKeydown));
+}
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="isOpen" class="receipt-viewer" @click.self="close">
+      <div class="receipt-viewer__content">
+        <button
+          class="receipt-viewer__close"
+          aria-label="Close"
+          @click="close"
+        >
+          &#10005;
+        </button>
+        <div v-if="loading" class="receipt-viewer__empty">
+          <p>Loading receipt…</p>
+        </div>
+        <div v-else-if="urls.length === 0" class="receipt-viewer__empty">
+          <p>No receipt image available</p>
+        </div>
+        <template v-else>
+          <img
+            v-if="urls[currentUrl]"
+            :src="urls[currentUrl]"
+            alt="Receipt image"
+            class="receipt-viewer__image"
+          >
+          <div v-if="urls.length > 1" class="receipt-viewer__nav">
+            <button
+              class="receipt-viewer__btn receipt-viewer__btn--prev"
+              :disabled="currentUrl === 0"
+              aria-label="Previous image"
+              @click.stop="prev"
+            >
+              &#8592;
+            </button>
+            <span class="receipt-viewer__counter">
+              {{ currentUrl + 1 }} / {{ urls.length }}
+            </span>
+            <button
+              class="receipt-viewer__btn receipt-viewer__btn--next"
+              :disabled="currentUrl === urls.length - 1"
+              aria-label="Next image"
+              @click.stop="next"
+            >
+              &#8594;
+            </button>
+          </div>
+        </template>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.receipt-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--hhb-space-4);
+}
+
+.receipt-viewer__content {
+  position: relative;
+  max-width: 90vw;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.receipt-viewer__close {
+  position: absolute;
+  top: -2.5rem;
+  right: 0;
+  background: none;
+  border: none;
+  color: white;
+  font-size: 1.5rem;
+  cursor: pointer;
+  padding: 0.5rem;
+  line-height: 1;
+}
+.receipt-viewer__close:hover {
+  opacity: 0.7;
+}
+
+.receipt-viewer__image {
+  max-width: 90vw;
+  max-height: 85vh;
+  border-radius: var(--hhb-radius);
+  object-fit: contain;
+}
+
+.receipt-viewer__empty {
+  color: white;
+  font-size: var(--hhb-text-sm);
+}
+
+.receipt-viewer__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-3);
+  margin-top: var(--hhb-space-3);
+}
+
+.receipt-viewer__btn {
+  background: rgba(255, 255, 255, 0.15);
+  border: none;
+  color: white;
+  padding: 0.5rem 1rem;
+  border-radius: var(--hhb-radius);
+  cursor: pointer;
+  font-size: var(--hhb-text-base);
+  min-height: 0;
+}
+.receipt-viewer__btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+.receipt-viewer__btn:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.receipt-viewer__counter {
+  color: white;
+  font-size: var(--hhb-text-sm);
+  min-width: 3rem;
+  text-align: center;
+}
+</style>

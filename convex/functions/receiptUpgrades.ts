@@ -11,9 +11,14 @@ export async function assertReceiptWriteAccess(
   ctx: QueryCtx | MutationCtx,
   orgId: string,
   userId: string,
+  _bypass?: boolean,
 ): Promise<void> {
-  // requireAuthenticatedOrg already constrains AUTH_BYPASS to a local backend.
-  if (process.env.AUTH_BYPASS === "1") return;
+  // Env-based bypass only (defense-in-depth: local backend only)
+  if (process.env.HHB_DEV_BYPASS === "1") {
+    const cloudUrl = process.env.CONVEX_CLOUD_URL || "";
+    const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(cloudUrl);
+    if (isLocal) return;
+  }
   const membership = await ctx.db
     .query("memberships")
     .withIndex("by_org_user", (q) => q.eq("orgId", orgId).eq("userId", userId))
@@ -24,9 +29,9 @@ export async function assertReceiptWriteAccess(
 }
 
 export const assertReceiptWrite = internalQuery({
-  args: { orgId: v.string(), userId: v.string() },
+  args: { orgId: v.string(), userId: v.string(), bypass: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    await assertReceiptWriteAccess(ctx, args.orgId, args.userId);
+    await assertReceiptWriteAccess(ctx, args.orgId, args.userId, args.bypass);
     return true;
   },
 });
@@ -126,16 +131,17 @@ export const getExpense = internalQuery({
   },
 });
 
+/** Public query: list pending expenses whose AI OCR result needs a human review/upgrade. */
 export const needsAiUpgrade = query({
-  args: {},
-  handler: async (ctx) => {
-    const { orgId } = await requireAuthenticatedOrg(ctx);
+  args: { bypass: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const { orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
     const rows = await ctx.db
       .query("expenses")
-      .withIndex("by_org_ocrSource", (q) => q.eq("orgId", orgId).eq("ocrSource", "tesseract"))
       .collect();
     return rows
       .filter((e) =>
+        e.orgId === orgId &&
         e.receiptImageId &&
         !e.deletedAt &&
         e.status === "pending" &&
@@ -199,9 +205,9 @@ export const applyOcrUpgrade = internalMutation({
 
 /** Public mutation: dismiss an expense that has an OCR review pending. */
 export const dismissOcrUpgrade = mutation({
-  args: { expenseId: v.id("expenses") },
+  args: { expenseId: v.id("expenses"), bypass: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    const { orgId } = await requireAuthenticatedOrg(ctx);
+    const { orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
     const expense = await ctx.db.get(args.expenseId);
     if (!expense) throw new Error("Expense not found");
     if (expense.orgId !== orgId) throw new Error("Expense not in this organisation");

@@ -35,6 +35,10 @@ const isPending = listMyGroups.isPending;
 function createGroup() {
   navigateTo("/onboard");
 }
+
+function joinGroup() {
+  navigateTo("/invite");
+}
 </script>
 
 <style scoped>

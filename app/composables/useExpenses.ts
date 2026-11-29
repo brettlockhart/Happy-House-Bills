@@ -23,11 +23,15 @@ export function useBalance() {
 export function useExpenses() {
   const result = useConvexQuery(api.functions.expenses.list, {});
   const createMutation = useConvexMutation(api.functions.expenses.create);
+  const updateMutation = useConvexMutation(api.functions.expenses.update);
+  const deleteMutation = useConvexMutation(api.functions.expenses.remove);
 
   return {
     data: computed(() => (result.data.value as Expense[] | undefined) ?? []),
     isLoading: computed(() => result.isPending.value || createMutation.isPending.value),
     createExpense: createMutation.mutate,
+    updateExpense: updateMutation.mutate,
+    deleteExpense: deleteMutation.mutate,
   };
 }
 

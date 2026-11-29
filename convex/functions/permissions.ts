@@ -11,8 +11,8 @@ async function assertActiveRole(
   userId: string,
   adminOnly: boolean,
 ): Promise<void> {
-  // Callers authenticate first; requireAuthenticatedOrg restricts this bypass to local dev.
-  if (process.env.AUTH_BYPASS === "1") {
+  if (process.env.HHB_DEV_BYPASS === "1") {
+    // Defense-in-depth: only allow bypass on local dev backends
     const cloudUrl = process.env.CONVEX_CLOUD_URL || "";
     const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(cloudUrl);
     if (isLocal) return;

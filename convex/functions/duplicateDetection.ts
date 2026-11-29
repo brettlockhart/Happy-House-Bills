@@ -1,4 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 const DHASH_HAMMING_THRESHOLD = 10;
 
@@ -29,21 +30,8 @@ interface DuplicateCheckInput {
   date?: string;
 }
 
-interface DuplicateCtx {
-  db: {
-    query: (table: "expenses") => {
-      withIndex: (
-        indexName: "by_org",
-        q: (q: { eq: (field: "orgId", value: string) => unknown }) => unknown,
-      ) => {
-        filter: (q: { eq: (field: string, value: unknown) => unknown }) => ({ collect: () => Promise<Doc<"expenses">[]> });
-      };
-    };
-  };
-}
-
 export async function runDuplicateCheck(
-  ctx: DuplicateCtx,
+  ctx: MutationCtx | QueryCtx,
   input: DuplicateCheckInput,
 ): Promise<{ isDuplicate: boolean; matches: Array<DuplicateMatch> }> {
   const matches: Array<DuplicateMatch> = [];

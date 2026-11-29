@@ -58,6 +58,8 @@ vi.mock("~/composables/useExpenses", () => ({
     data: computed(() => mockExpenses.value),
     isLoading: { value: false },
     createExpense: vi.fn(),
+    updateExpense: vi.fn(),
+    deleteExpense: vi.fn(),
   }),
   usePendingExpenses: () => ({
     data: computed(() => mockExpenses.value),
@@ -73,6 +75,32 @@ vi.mock("~/composables/useSettlements", () => ({
     isLoading: { value: false },
     createSettlement: vi.fn(),
   }),
+}));
+
+vi.mock("~/composables/useAdvancedFeatures", () => ({
+  useCategories: () => ({
+    data: ref([]),
+    isLoading: { value: false },
+    createCategory: vi.fn(),
+  }),
+}));
+
+vi.mock("~/components/CategoryPicker.vue", () => ({
+  default: {
+    name: "CategoryPicker",
+    props: ["modelValue"],
+    emits: ["update:modelValue", "select", "close"],
+    template: "<div />",
+  },
+}));
+
+vi.mock("~/components/ReceiptViewer.vue", () => ({
+  default: {
+    name: "ReceiptViewer",
+    props: ["modelValue", "expenseId", "bypass"],
+    emits: ["update:modelValue"],
+    template: "<div />",
+  },
 }));
 
 vi.mock("~/utils/formatting", () => ({

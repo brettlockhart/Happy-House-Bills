@@ -56,6 +56,7 @@ vi.mock("convex/values", () => ({
     object: () => ({ _isValidator: true }),
     string: () => ({ _isValidator: true }),
     number: () => ({ _isValidator: true }),
+    boolean: () => ({ _isValidator: true }),
     union: () => ({ _isValidator: true }),
     literal: () => ({ _isValidator: true }),
     optional: () => ({ _isValidator: true }),
@@ -169,7 +170,7 @@ function createMockCtx(
   }
 ): MockCtx {
   const expenseResults = options?.expenses || [];
-  const membershipResults = options?.memberships || [];
+  const membershipResults = options?.memberships ?? [{ orgId: user?.org_id || "org_1", userId: user?.subject || "user_1", status: "active" }];
   const subscriptionResults = options?.subscriptions || [];
 
   const ctx: MockCtx = {
@@ -686,9 +687,9 @@ describe("analytics: edge-cases", () => {
   });
   it("groupSpendingByRole: throws when caller is not a member", async () => {
     const { groupSpendingByRole } = await import("../../convex/functions/analytics");
-    const ctx = createMockCtx(validIdentity());
+    const ctx = createMockCtx(validIdentity(), { memberships: [] });
     await expect(groupSpendingByRole.handler(ctx as never, {})).rejects.toThrow(
-      "You are not a member of this organization"
+      "Membership not active"
     );
   });
 
@@ -709,9 +710,9 @@ describe("analytics: edge-cases", () => {
 
   it("shareEfficiency: throws when caller is not a member", async () => {
     const { shareEfficiency } = await import("../../convex/functions/analytics");
-    const ctx = createMockCtx(validIdentity());
+    const ctx = createMockCtx(validIdentity(), { memberships: [] });
     await expect(shareEfficiency.handler(ctx as never, {})).rejects.toThrow(
-      "You are not a member of this organization"
+      "Membership not active"
     );
   });
 
@@ -730,9 +731,9 @@ describe("analytics: edge-cases", () => {
 
   it("memberBalances: throws when caller is not a member", async () => {
     const { memberBalances } = await import("../../convex/functions/analytics");
-    const ctx = createMockCtx(validIdentity());
+    const ctx = createMockCtx(validIdentity(), { memberships: [] });
     await expect(memberBalances.handler(ctx as never, {})).rejects.toThrow(
-      "You are not a member of this organization"
+      "Membership not active"
     );
   });
 
@@ -823,7 +824,7 @@ describe("analytics: edge-cases", () => {
     const ctx = createMockCtx(validIdentity(), { memberships });
     const { groupSpendingByRole } = await import("../../convex/functions/analytics");
     await expect(groupSpendingByRole.handler(ctx as never, {})).rejects.toThrow(
-      "You are not a member of this organization"
+      "Membership not active"
     );
   });
 
@@ -832,7 +833,7 @@ describe("analytics: edge-cases", () => {
     const ctx = createMockCtx(validIdentity(), { memberships });
     const { shareEfficiency } = await import("../../convex/functions/analytics");
     await expect(shareEfficiency.handler(ctx as never, {})).rejects.toThrow(
-      "You are not a member of this organization"
+      "Membership not active"
     );
   });
 

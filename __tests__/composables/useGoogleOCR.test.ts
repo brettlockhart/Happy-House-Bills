@@ -25,9 +25,14 @@ vi.mock("~/utils/ocrParser", () => ({
   parseOcrText: mockParseOcrText,
 }));
 
-vi.mock("tesseract.js", () => ({
-  default: { recognize: vi.fn() },
+vi.mock("~/composables/useDateFormat", () => ({
+  dateFormat: { value: "dd/mm/yyyy" },
+  formatDatePreference: vi.fn(() => "25/12/2025"),
+  isValidReceiptDate: vi.fn(() => ({ valid: true })),
 }));
+
+const useRuntimeConfig = vi.fn(() => ({ public: { authBypass: "true" } }));
+(globalThis as Record<string, unknown>).useRuntimeConfig = useRuntimeConfig;
 
 const { useGoogleOCR } = await import("../../app/composables/useGoogleOCR");
 
@@ -128,40 +133,32 @@ describe("useGoogleOCR — success path", () => {
   });
 });
 
-describe("useGoogleOCR — Document AI failure → Tesseract fallback", () => {
-  it("falls back to Tesseract when Document AI errors, then completes", async () => {
+   describe("useGoogleOCR — Document AI failure (no Tesseract fallback)", () => {
+  it("errors when Document AI fails without falling back to Tesseract", async () => {
     const docAiError = new Error("Document AI unavailable");
     givenOcrRejection(docAiError);
-
-    const tesseract = await import("tesseract.js");
-    const recognize = tesseract.default.recognize;
-    (recognize as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { text: "TARGET STORE\nTotal $10.00", confidence: 82 } });
 
     const { state, processReceipt } = useGoogleOCR();
     const returned = await processReceipt(makeFile(), {});
 
-    expect(state.value.status).toBe("done");
-    expect(state.value.progress).toBe(100);
-    expect(state.value.result?.store).toBe("TARGET STORE");
-    expect(state.value.result?.confidence).toBe(82);
-    expect(state.value.result?.rawText).toBe("TARGET STORE\nTotal $10.00");
-    expect(returned.form.store).toBe("TARGET STORE");
+    expect(state.value.status).toBe("error");
+    expect(state.value.progress).toBe(0);
+    expect(state.value.error).toBe("Document AI unavailable");
+    expect(state.value.result?.storageIds).toEqual(["st_1"]);
+    expect(returned.form).toEqual({});
   });
 
-  it("sets error state and re-throws when both Document AI and Tesseract fail", async () => {
+  it("sets error state when only Document AI OCR fails (no Tesseract fallback)", async () => {
     const docAiError = new Error("Document AI unavailable");
     givenOcrRejection(docAiError);
 
-    const tesseract = await import("tesseract.js");
-    const recognize = tesseract.default.recognize;
-    (recognize as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("Tesseract failed"));
-
     const { state, processReceipt } = useGoogleOCR();
-    await expect(processReceipt(makeFile(), {})).rejects.toThrow("Tesseract failed");
+    await processReceipt(makeFile(), {});
 
     expect(state.value.status).toBe("error");
     expect(state.value.progress).toBe(0);
-    expect(state.value.error).toBe("Tesseract failed");
+    expect(state.value.error).toBe("Document AI unavailable");
+    expect(state.value.result?.storageIds).toEqual(["st_1"]);
   });
 });
 
@@ -181,15 +178,13 @@ describe("useGoogleOCR — reset", () => {
 });
 
 describe("useGoogleOCR — reliability", () => {
-  it("keeps uploaded attachment IDs when AI falls back to on-device OCR", async () => {
+  it("preserves uploaded attachment IDs when AI OCR fails (no Tesseract fallback)", async () => {
     givenOcrRejection(new Error("rate limited"));
-    const tesseract = await import("tesseract.js");
-    (tesseract.default.recognize as ReturnType<typeof vi.fn>).mockResolvedValue({
-      data: { text: "TARGET STORE\nTotal $10.00", confidence: 82 },
-    });
     const { state, processReceipt } = useGoogleOCR();
     await processReceipt(makeFile(), {});
-    expect(state.value.result?.source).toBe("tesseract");
+    expect(state.value.status).toBe("error");
+    expect(state.value.progress).toBe(0);
+    expect(state.value.error).toBe("rate limited");
     expect(state.value.result?.storageIds).toEqual(["st_1"]);
   });
 
@@ -214,31 +209,15 @@ describe("useGoogleOCR — reliability", () => {
     expect(state.value.result?.total).toBe("20");
   });
 
-  it("processes every photo on-device while offline and uploads later", async () => {
-    Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
-    const tesseract = await import("tesseract.js");
-    (tesseract.default.recognize as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce({ data: { text: "STORE A\nTotal $1.00", confidence: 80 } })
-      .mockResolvedValueOnce({ data: { text: "Section B\nTotal $2.00", confidence: 85 } });
-    mockParseOcrText.mockImplementation((_text: string) => ({ store: "STORE A", total: "3.00" }));
+  it("processes every photo online via OpenRouter when offline fallback is removed", async () => {
+    const ocrResult = { store: "STORE A", date: "2024-01-01", total: "3.00", confidence: 83, rawText: "STORE A\nTotal $3.00", lineItems: [], source: "openrouter" };
+    givenOcrResult(ocrResult);
 
-    try {
-      const { state, processReceipt, uploadPending } = useGoogleOCR();
-      const outcome = await processReceipt([makeFile("a.jpg"), makeFile("b.jpg")], {});
-      expect(mockClient.action).not.toHaveBeenCalled();
-      expect(outcome.result?.source).toBe("tesseract");
-      expect(outcome.result?.rawText).toContain("Section B");
-      expect(outcome.result?.rawText).toContain("next receipt section");
-      expect(state.value.result?.confidence).toBe(83);
-
-      Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
-      mockClient.action
-        .mockResolvedValueOnce({ storageId: "st_online_1" })
-        .mockResolvedValueOnce({ storageId: "st_online_2" });
-      const uploaded = await uploadPending();
-      expect(uploaded.storageIds).toEqual(["st_online_1", "st_online_2"]);
-    } finally {
-      Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
-    }
+    const { state, processReceipt } = useGoogleOCR();
+    const outcome = await processReceipt([makeFile("a.jpg"), makeFile("b.jpg")], {});
+    expect(state.value.status).toBe("done");
+    expect(outcome.result?.source).toBe("openrouter");
+    expect(outcome.result?.store).toBe("STORE A");
+    expect(state.value.result?.confidence).toBe(83);
   });
 });

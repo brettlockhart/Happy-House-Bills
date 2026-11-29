@@ -5,24 +5,56 @@ import { useReceiptAI } from "~/composables/useReceiptAI";
 import AddExpenseModal from "~/components/AddExpenseModal.vue";
 import EntryList from "~/components/EntryList.vue";
 import SettleUpModal from "~/components/SettleUpModal.vue";
-import AnalyticsDashboard from "~/components/AnalyticsDashboard.vue";
 import AIReviewModal from "~/components/AIReviewModal.vue";
 import NotificationBell from "~/components/NotificationBell.vue";
 import NotificationPreferencesModal from "~/components/NotificationPreferencesModal.vue";
 import GroupSwitcher from "~/components/GroupSwitcher.vue";
+import { useDateFormat } from "~/composables/useDateFormat";
+import { useCurrency } from "~/composables/useCurrency";
 import type { Id } from "~/convex/_generated/dataModel";
 
 const { userId, orgId } = useAuth();
-const { createExpense } = useExpenses();
+const { createExpense, updateExpense, deleteExpense } = useExpenses();
 const { createSettlement } = useSettlements();
 const { data: members } = useMembers();
 const { pendingUpgrades, isUpgrading, syncWhenOnline, upgradeReceipt, dismissReceipt } = useReceiptAI();
 
 const isAddModalOpen = ref(false);
+const editingExpense = ref<{
+  id: Id<"expenses">;
+  amount: number;
+  date: string;
+  category: string;
+  categoryId?: Id<"categories">;
+  notes?: string;
+  store?: string;
+  share?: number;
+  isPersonal?: boolean;
+  lineItems?: Array<{
+    description: string;
+    quantity?: number;
+    unitPrice?: number;
+    totalPrice?: number;
+    categoryHint?: string;
+    isPersonal?: boolean;
+  }>;
+} | null>(null);
 const isSettleModalOpen = ref(false);
 const isNotificationPreferencesOpen = ref(false);
 const isAIReviewModalOpen = ref(false);
 const isNotificationsOpen = ref(false);
+const { format: dateFormat, setFormat, availableFormats } = useDateFormat();
+const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
+
+const formatLabels: Record<string, string> = {
+  "dd/mm/yyyy": "25/12/2025",
+  "mm/dd/yyyy": "12/25/2025",
+  "yyyy-mm-dd": "2025-12-25",
+  "dd-mm-yyyy": "25-12-2025",
+  "dd.mm.yyyy": "25.12.2025",
+  "dd mmm yyyy": "25 Dec 2025",
+  "mmm dd, yyyy": "December 25, 2025",
+};
 
 const partnerUserId = computed(() => {
   const other = (members.value || []).find((m) => m.userId !== userId.value);
@@ -30,23 +62,108 @@ const partnerUserId = computed(() => {
 });
 
 async function handleExpenseSubmit(expense: {
+  id?: Id<"expenses">;
   amount: number;
   date: string;
   category: string;
   categoryId?: Id<"categories">;
   notes?: string;
   paidBy: string;
+  share?: number;
+  isPersonal?: boolean;
+  store?: string;
+  taxTotal?: number;
+  taxInclusive?: boolean;
+  taxRate?: number;
+  subtotal?: number;
+  currency?: string;
   receiptImageId?: Id<"_storage">;
   receiptImageIds?: Id<"_storage">[];
   receiptPHash?: string;
   receiptFingerprint?: string;
+  ocrSource?: string;
+  ocrConfidence?: number;
+  ocrRawText?: string;
+  ocrNeedsReview?: boolean;
+  clientRequestId?: string;
+  lineItems?: Array<{
+    description: string;
+    quantity?: number;
+    unitPrice?: number;
+    totalPrice?: number;
+    categoryHint?: string;
+  }>;
 }) {
   if (!orgId.value || !userId.value) return;
 
-  await createExpense({
-    ...expense,
-  });
+  try {
+    if (editingExpense.value) {
+      await updateExpense({
+        expenseId: editingExpense.value.id,
+        amount: expense.amount,
+        date: expense.date,
+        category: expense.category,
+        categoryId: expense.categoryId,
+        notes: expense.notes,
+        store: expense.store,
+        share: expense.share,
+        isPersonal: expense.isPersonal,
+        taxTotal: expense.taxTotal,
+        taxInclusive: expense.taxInclusive,
+        taxRate: expense.taxRate,
+        subtotal: expense.subtotal,
+        currency: expense.currency,
+        lineItems: expense.lineItems,
+      });
+      editingExpense.value = null;
+    } else {
+      await createExpense({
+        ...expense,
+      });
+    }
+    isAddModalOpen.value = false;
+  } catch (e: unknown) {
+    submitError.value = (e as Error)?.message || "Failed to save expense. Please try again.";
+  }
+}
+
+const submitError = ref<string | null>(null);
+
+function handleEditExpense(expense: {
+  id: Id<"expenses">;
+  amount: number;
+  date: string;
+  category: string;
+  categoryId?: Id<"categories">;
+  notes?: string;
+  store?: string;
+  share?: number;
+  lineItems?: Array<{
+    description: string;
+    quantity?: number;
+    unitPrice?: number;
+    totalPrice?: number;
+    categoryHint?: string;
+  }>;
+}) {
+  editingExpense.value = expense;
+  isAddModalOpen.value = true;
+}
+
+function handleModalClose() {
   isAddModalOpen.value = false;
+  editingExpense.value = null;
+  submitError.value = null;
+}
+
+async function handleExpenseDelete(expenseId: Id<"expenses">) {
+  try {
+    await deleteExpense({ expenseId });
+    isAddModalOpen.value = false;
+    editingExpense.value = null;
+  } catch (e: unknown) {
+    submitError.value = (e as Error)?.message || "Failed to delete expense. Please try again.";
+  }
 }
 
 async function handleSettleSubmit(settlement: {
@@ -105,23 +222,46 @@ function handleNotificationPreferencesOpen() {
         >
           Settle Up
         </button>
+        <NuxtLink to="/analytics" class="hhb-btn hhb-btn--secondary">
+          Analytics
+        </NuxtLink>
+        <label class="hhb-date-format-selector">
+          <span class="hhb-date-format-icon" aria-hidden="true">&#128197;</span>
+          <select
+            v-model="dateFormat"
+            class="hhb-input hhb-date-format-select"
+            title="Date format preference"
+            @change="setFormat(dateFormat)"
+          >
+            <option v-for="fmt in availableFormats" :key="fmt" :value="fmt">{{ formatLabels[fmt] }}</option>
+          </select>
+        </label>
+        <label class="hhb-currency-selector">
+          <select
+            v-model="orgCurrency"
+            class="hhb-input hhb-currency-select"
+            title="Group currency"
+            @change="setOrgCurrency(orgCurrency)"
+          >
+            <option v-for="cur in currencies" :key="cur" :value="cur">{{ cur }} {{ currencyMeta[cur]?.name }}</option>
+          </select>
+        </label>
         <GroupSwitcher />
       </div>
     </header>
 
     <div class="hhb-entry-list-container">
-      <EntryList :current-user-id="userId ?? ''" />
-    </div>
-
-    <div class="hhb-analytics-section">
-      <AnalyticsDashboard />
+      <EntryList :current-user-id="userId ?? ''" @edit="handleEditExpense" />
     </div>
 
     <AddExpenseModal
       :is-open="isAddModalOpen"
       :current-user-id="userId ?? ''"
-      @close="isAddModalOpen = false"
+      :expense="editingExpense"
+      :submit-error="submitError"
+      @close="handleModalClose"
       @submit="handleExpenseSubmit"
+      @delete="handleExpenseDelete"
     />
 
     <SettleUpModal
@@ -162,71 +302,44 @@ function handleNotificationPreferencesOpen() {
   padding: var(--hhb-space-4);
 }
 
-.hhb-page {
-  @media (min-width: 768px) {
-    display: grid;
-    grid-template-columns: 280px 1fr;
-    gap: var(--hhb-space-6);
-    align-items: start;
-    margin-top: var(--hhb-space-6);
-  }
-}
-
 .hhb-header {
   padding: var(--hhb-space-4);
   border-bottom: 1px solid var(--hhb-color-border);
-}
-
-.hhb-header {
-  @media (min-width: 768px) {
-    border-bottom: none;
-    border-right: 1px solid var(--hhb-color-border);
-    padding-right: var(--hhb-space-6);
-  }
-}
-
-.hhb-balance {
-  font-size: var(--hhb-text-lg);
-  font-weight: 600;
-}
-
-.hhb-balance-sub {
-  display: block;
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-secondary);
-  font-weight: 400;
 }
 
 .hhb-actions {
   display: flex;
   gap: var(--hhb-space-2);
   margin-top: var(--hhb-space-4);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.hhb-date-format-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.hhb-date-format-icon { font-size: var(--hhb-text-base); }
+.hhb-date-format-select {
+  width: auto;
+  min-width: 7rem;
+  font-size: var(--hhb-text-sm);
+  padding: 4px 8px;
+}
+.hhb-currency-selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.hhb-currency-select {
+  width: auto;
+  min-width: 6rem;
+  font-size: var(--hhb-text-sm);
+  padding: 4px 8px;
 }
 
 .hhb-entry-list-container {
   margin-top: var(--hhb-space-4);
-}
-
-.hhb-entry-list-container {
-  @media (min-width: 768px) {
-    border-left: 1px solid var(--hhb-color-border);
-    padding-left: var(--hhb-space-6);
-  }
-}
-
-.hhb-analytics-section {
-  margin-top: var(--hhb-space-6);
-  padding-top: var(--hhb-space-6);
-  border-top: 1px solid var(--hhb-color-border);
-}
-
-.hhb-analytics-section {
-  @media (min-width: 768px) {
-    grid-column: 1 / -1;
-    border-top: 1px solid var(--hhb-color-border);
-    border-left: none;
-    padding-left: var(--hhb-space-6);
-    padding-top: var(--hhb-space-6);
-  }
 }
 </style>

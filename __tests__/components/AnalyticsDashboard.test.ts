@@ -28,9 +28,19 @@ vi.mock("~/composables/useAnalytics", () => ({
     forecastAmount: computed(() => 600),
     forecastConfidence: computed(() => "high"),
     insightsList: computed(() => mockInsights.value),
+    priceTrends: computed(() => []),
     isPending: computed(() => false),
     error: computed(() => null),
     setPeriod: vi.fn(),
+  }),
+}));
+
+vi.mock("~/composables/useCurrency", () => ({
+  useCurrency: () => ({
+    orgCurrency: { value: "USD" },
+    setOrgCurrency: vi.fn(),
+    currencies: ["USD"],
+    currencyMeta: { USD: { locale: "en-US", name: "US Dollar" } },
   }),
 }));
 

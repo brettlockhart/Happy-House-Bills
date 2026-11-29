@@ -1,29 +1,53 @@
 import { ref, readonly } from "vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
-import { applyOcrToForm, parseOcrText } from "~/utils/ocrParser";
+import { applyOcrToForm } from "~/utils/ocrParser";
+import { dateFormat } from "~/composables/useDateFormat";
+
+function detectTimezone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const userTimezone = detectTimezone();
 
 export interface LineItem {
   description: string;
   quantity: number;
   unitPrice: number;
   totalPrice: number;
-  categoryHint: "groceries" | "utilities" | "other";
+  categoryHint: "groceries" | "utilities" | "housing" | "transport" | "dining" | "health" | "shopping" | "household" | "childcare" | "pet" | "entertainment" | "travel" | "personal care" | "education" | "business" | "insurance" | "savings" | "other";
   confidence: number;
   lowConfidence: boolean;
+  isPersonal?: boolean;
 }
 
 export interface OcrResult {
   store?: string;
+  storeNote?: string;
   date?: string;
   total?: string;
+  currency?: string;
+  taxTotal?: number;
+  taxInclusive?: boolean;
+  taxRate?: number;
+  subtotal?: number;
   rawText?: string;
   storageId?: string;
   storageIds?: string[];
   confidence?: number;
   lowConfidence?: boolean;
+  totalMismatch?: {
+    receiptTotal: number;
+    itemsTotal: number;
+    difference: number;
+  };
+  suggestedCategory?: string;
   lineItems?: LineItem[];
-  source?: "openrouter" | "tesseract";
+  source?: "openrouter";
   partial?: boolean;
 }
 
@@ -53,7 +77,6 @@ const MAX_FRAMES = 8;
 const MAX_IMAGE_WIDTH = 2000;
 const UPLOAD_TIMEOUT_MS = 30000;
 const AI_TIMEOUT_MS = 90000;
-const LOCAL_OCR_TIMEOUT_MS = 60000;
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   let timeout: ReturnType<typeof setTimeout>;
@@ -141,6 +164,8 @@ async function buildFrames(files: File[]): Promise<Frame[]> {
 
 export function useGoogleOCR() {
   const client = useConvexClient();
+  const config = useRuntimeConfig();
+  const bypass = import.meta.dev && !!config.public.authBypass && config.public.authBypass !== "false";
   const state = ref<OcrState>({ status: "idle", progress: 0 });
   let latestRunId = 0;
   let pendingFrames: Frame[] = [];
@@ -153,14 +178,15 @@ export function useGoogleOCR() {
     const storageIds: string[] = [];
     for (const frame of frames) {
       if (runId !== latestRunId) return storageIds;
-      const uploaded = (await withTimeout(
-        client.action(api.functions.uploadReceipt.uploadReceipt, {
-          image: frame.base64,
-          contentType: frame.contentType,
-        }),
-        UPLOAD_TIMEOUT_MS,
-        "Receipt upload timed out. Check your connection and try again.",
-      )) as UploadResult;
+        const uploaded = (await withTimeout(
+          client.action(api.functions.uploadReceipt.uploadReceipt, {
+            image: frame.base64,
+            contentType: frame.contentType,
+            bypass,
+          }),
+          UPLOAD_TIMEOUT_MS,
+          "Receipt upload timed out. Check your connection and try again.",
+        )) as UploadResult;
       storageIds.push(uploaded.storageId);
       if (runId === latestRunId) {
         state.value = {
@@ -173,42 +199,11 @@ export function useGoogleOCR() {
     return storageIds;
   }
 
-  async function processWithTesseract(files: File[]): Promise<OcrResult> {
-    const Tesseract = (await import("tesseract.js")).default;
-    const texts: string[] = [];
-    const confidences: number[] = [];
-
-    for (let i = 0; i < files.length; i++) {
-      const dataUrl = await fileToDataUrl(files[i]!);
-      const { data } = await Tesseract.recognize(dataUrl, "eng", {
-        logger: (m: { progress?: number }) => {
-          if (m.progress !== undefined) {
-            const perFile = (i + m.progress) / files.length;
-            state.value.progress = 50 + Math.round(perFile * 45);
-          }
-        },
-      });
-      texts.push(data.text);
-      if (typeof data.confidence === "number") confidences.push(data.confidence);
-    }
-
-    const rawText = texts.join("\n\n--- next receipt section ---\n\n");
-    const parsed = parseOcrText(rawText);
-    const confidence = confidences.length
-      ? Math.round(confidences.reduce((a, b) => a + b, 0) / confidences.length)
-      : undefined;
-    return {
-      ...parsed,
-      rawText,
-      confidence,
-      lowConfidence: confidence === undefined || confidence < 75 || !parsed.total,
-      lineItems: [],
-      source: "tesseract",
-      partial: files.length > 1 && texts.length !== files.length,
-    };
-  }
-
-  async function processReceipt(input: File | File[], form: Record<string, unknown>): Promise<OcrOutcome> {
+  async function processReceipt(
+    input: File | File[],
+    form: Record<string, unknown>,
+    categoryNames?: string[],
+  ): Promise<OcrOutcome> {
     const files = (Array.isArray(input) ? input : [input]).filter(Boolean);
     if (files.length === 0) return { form };
     const runId = ++latestRunId;
@@ -219,54 +214,37 @@ export function useGoogleOCR() {
       if (runId !== latestRunId) return { form };
       pendingFrames = frames;
       let storageIds: string[] = [];
+
+      try {
+        state.value = { status: "uploading", progress: 30 };
+        storageIds = await uploadFrames(frames, runId);
+      } catch (uploadError) {
+        state.value = { status: "error", progress: 0, error: (uploadError as Error)?.message || "Receipt upload failed", result: state.value.result };
+        return { form };
+      }
+
+      if (runId !== latestRunId) return { form };
+      state.value = {
+        status: "processing",
+        progress: 50,
+        result: { storageId: storageIds[0], storageIds },
+      };
       let ocrResult: OcrResult;
-
-      if (isOffline()) {
-        state.value = { status: "processing", progress: 50 };
+      try {
         ocrResult = await withTimeout(
-          processWithTesseract(files),
-          LOCAL_OCR_TIMEOUT_MS,
-          "On-device OCR timed out",
+          client.action(api.functions.ocrOpenRouter.processReceipt, {
+            images: frames.map((f) => ({ image: f.base64, contentType: f.contentType })),
+            bypass,
+            userDateFormat: dateFormat.value,
+            userTimezone,
+            ...(categoryNames?.length ? { categoryNames } : {}),
+          }),
+          AI_TIMEOUT_MS,
+          "AI analysis timed out",
         );
-      } else {
-        try {
-          state.value = { status: "uploading", progress: 30 };
-          storageIds = await uploadFrames(frames, runId);
-        } catch (uploadError) {
-          console.warn("Receipt upload failed; using on-device OCR:", uploadError);
-          state.value = { status: "processing", progress: 50 };
-          ocrResult = await withTimeout(
-            processWithTesseract(files),
-            LOCAL_OCR_TIMEOUT_MS,
-            "On-device OCR timed out",
-          );
-          ocrResult.storageIds = [];
-          ocrResult.storageId = undefined;
-          return finish(ocrResult);
-        }
-
-        if (runId !== latestRunId) return { form };
-        state.value = {
-          status: "processing",
-          progress: 50,
-          result: { storageId: storageIds[0], storageIds },
-        };
-        try {
-          ocrResult = await withTimeout(
-            client.action(api.functions.ocrOpenRouter.processReceipt, {
-              images: frames.map((f) => ({ image: f.base64, contentType: f.contentType })),
-            }),
-            AI_TIMEOUT_MS,
-            "AI analysis timed out",
-          );
-        } catch (aiError) {
-          console.warn("AI OCR failed; using on-device OCR:", aiError);
-          ocrResult = await withTimeout(
-            processWithTesseract(files),
-            LOCAL_OCR_TIMEOUT_MS,
-            "On-device OCR timed out",
-          );
-        }
+      } catch (aiError) {
+        state.value = { status: "error", progress: 0, error: (aiError as Error)?.message || "AI OCR unavailable — enter details manually or retry", result: state.value.result };
+        return { form };
       }
 
       ocrResult.storageIds = storageIds;

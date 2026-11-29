@@ -25,13 +25,21 @@ export default defineSchema({
     ocrRawText: v.optional(v.string()),
     ocrNeedsReview: v.optional(v.boolean()),
     clientRequestId: v.optional(v.string()),
+    // Tax/GST/VAT extraction
+    taxTotal: v.optional(v.number()),
+    taxInclusive: v.optional(v.boolean()),
+    taxRate: v.optional(v.number()),
+    subtotal: v.optional(v.number()),
+    currency: v.optional(v.string()),
     lineItems: v.optional(v.array(v.object({
       description: v.string(),
       quantity: v.optional(v.number()),
       unitPrice: v.optional(v.number()),
       totalPrice: v.optional(v.number()),
       categoryHint: v.optional(v.string()),
+      isPersonal: v.optional(v.boolean()),
     }))),
+    isPersonal: v.optional(v.boolean()),
     status: v.union(
       v.literal("pending"),
       v.literal("approved"),
@@ -74,6 +82,7 @@ export default defineSchema({
     name: v.string(),
     slug: v.string(),
     createdBy: v.string(),
+    baseCurrency: v.optional(v.string()),
     emailSettings: v.optional(
       v.object({
         expenseNotifications: v.boolean(),
@@ -183,6 +192,17 @@ export default defineSchema({
     .index("by_org_date_user", ["orgId", "date", "userId"])
     .index("by_user", ["userId"]),
 
+  // SEC-017: Rate limit sensitive operations (transferOwnership, deleteAccount, updateExpenseShare) — 5 per hour per user/org
+  sensitiveRateLimits: defineTable({
+    orgId: v.string(),
+    userId: v.string(),
+    hour: v.string(), // ISO date hour, e.g. "2026-11-24T05"
+    count: v.number(),
+    lastActionAt: v.optional(v.number()),
+  })
+    .index("by_org_user_hour", ["orgId", "userId", "hour"])
+    .index("by_user", ["userId"]),
+
   // D26: Free-member usage limits (monthly expense/OCR caps)
   usageLimits: defineTable({
     orgId: v.string(),
@@ -195,6 +215,28 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_org_month", ["orgId", "month"]),
+
+  // Per-user date disambiguation learning — tracks corrections AND confirmations
+  // to ambiguous dates so the AI can learn the user's preferred day/month ordering
+  // by store, region, and timezone. Data is structured for analytics value.
+  dateLearning: defineTable({
+    userId: v.string(),
+    orgId: v.string(),
+    store: v.optional(v.string()),        // store name (normalised, Title Case)
+    region: v.optional(v.string()),       // country/region from store or user locale
+    timezone: v.optional(v.string()),      // IANA timezone (e.g. "Australia/Sydney")
+    convention: v.string(),                // "dd/mm" or "mm/dd"
+    corrections: v.number(),               // number of times user SWAPPED (negative signal)
+    confirmations: v.number(),             // number of times user SAVED without swapping (positive signal)
+    lastCorrectedAt: v.optional(v.number()),
+    lastConfirmedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_store", ["userId", "store"])
+    .index("by_user_region", ["userId", "region"])
+    .index("by_user_timezone", ["userId", "timezone"]),
 
   receiptUploads: defineTable({
     storageId: v.id("_storage"),

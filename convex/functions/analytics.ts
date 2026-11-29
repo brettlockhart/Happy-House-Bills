@@ -20,6 +20,13 @@ interface ExpenseDoc {
   deletedAt?: number;
   date: string;
   createdAt: number;
+  lineItems?: Array<{
+    description: string;
+    quantity?: number;
+    unitPrice?: number;
+    totalPrice?: number;
+  }>;
+  store?: string;
 }
 
 function getSubscriptionRank(role: string): number {
@@ -277,5 +284,129 @@ export const summary = query({
         : null,
       dailyTotals,
     };
+  },
+});
+
+interface PriceTrend {
+  description: string;
+  store?: string;
+  purchaseCount: number;
+  firstPrice: number;
+  latestPrice: number;
+  avgPrice: number;
+  minPrice: number;
+  maxPrice: number;
+  priceChangePct: number;
+  firstDate: string;
+  latestDate: string;
+  prices: Array<{ date: string; price: number; store?: string }>;
+}
+
+export const priceTrends = query({
+  args: {
+    limit: v.optional(v.number()),
+    bypass: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    const limit = Math.min(args.limit ?? 20, 100);
+
+    // Fetch all non-deleted expenses with line items in the last 12 months
+    const twelveMonthsAgo = new Date();
+    twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
+    const cutoff = twelveMonthsAgo.toISOString().split("T")[0]!;
+
+    const expenses = await ctx.db
+      .query("expenses")
+      .withIndex("by_org_date", (q) => q.eq("orgId", orgId))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .filter((q) => q.gte(q.field("date"), cutoff))
+      .collect();
+
+    // Aggregate line items by normalized description
+    interface PriceRecord {
+      date: string;
+      price: number;
+      store?: string;
+    }
+    const groups = new Map<string, {
+      description: string;
+      stores: Set<string>;
+      prices: PriceRecord[];
+      sum: number;
+    }>();
+
+    for (const exp of expenses) {
+      if (!exp.lineItems || exp.lineItems.length === 0) continue;
+      for (const item of exp.lineItems) {
+        if (!item.description || item.description.trim().length === 0) continue;
+        // Normalize: lowercase, collapse whitespace, trim
+        const normalized = item.description
+          .toLowerCase()
+          .replace(/\s+/g, " ")
+          .trim();
+        if (normalized.length < 2) continue;
+
+        const price = item.unitPrice ?? (item.totalPrice && item.quantity
+          ? item.totalPrice / item.quantity
+          : item.totalPrice ?? 0);
+        if (price <= 0) continue;
+
+        let group = groups.get(normalized);
+        if (!group) {
+          group = {
+            description: item.description.trim(),
+            stores: new Set(),
+            prices: [],
+            sum: 0,
+          };
+          groups.set(normalized, group);
+        }
+        if (exp.store) group.stores.add(exp.store);
+        group.prices.push({ date: exp.date, price, store: exp.store });
+        group.sum += price;
+      }
+    }
+
+    // Build trend entries, sort by purchase count desc, take top N
+    const trends: PriceTrend[] = [];
+    for (const group of groups.values()) {
+      if (group.prices.length < 2) continue; // Need at least 2 purchases for a trend
+      const sortedPrices = [...group.prices].sort((a, b) => a.date.localeCompare(b.date));
+      const prices = sortedPrices.map((p) => p.price);
+      const firstPrice = prices[0]!;
+      const latestPrice = prices[prices.length - 1]!;
+      const avgPrice = group.sum / prices.length;
+      const minPrice = Math.min(...prices);
+      const maxPrice = Math.max(...prices);
+      const priceChangePct = firstPrice > 0
+        ? Math.round(((latestPrice - firstPrice) / firstPrice) * 1000) / 10
+        : 0;
+
+      trends.push({
+        description: group.description,
+        store: group.stores.size === 1 ? [...group.stores][0] : undefined,
+        purchaseCount: prices.length,
+        firstPrice: Math.round(firstPrice * 100) / 100,
+        latestPrice: Math.round(latestPrice * 100) / 100,
+        avgPrice: Math.round(avgPrice * 100) / 100,
+        minPrice: Math.round(minPrice * 100) / 100,
+        maxPrice: Math.round(maxPrice * 100) / 100,
+        priceChangePct,
+        firstDate: sortedPrices[0]!.date,
+        latestDate: sortedPrices[sortedPrices.length - 1]!.date,
+        prices: sortedPrices.slice(-10), // Keep last 10 price points for sparkline
+      });
+    }
+
+    // Sort by purchase count desc, then by price change magnitude desc
+    trends.sort((a, b) => {
+      if (b.purchaseCount !== a.purchaseCount) return b.purchaseCount - a.purchaseCount;
+      const aMag = Math.abs(a.priceChangePct);
+      const bMag = Math.abs(b.priceChangePct);
+      return bMag - aMag;
+    });
+
+    return trends.slice(0, limit);
   },
 });

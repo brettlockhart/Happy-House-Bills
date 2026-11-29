@@ -5,7 +5,7 @@ import { requireAuthenticatedOrg } from "../auth";
 import { assertOrgWriteAccess } from "./permissions";
 import { runDuplicateCheck } from "./duplicateDetection";
 import { assertReceiptUploadsOwned } from "./receiptUpgrades";
-import { sendEmail, renderExpenseNotificationEmail, renderExpenseApprovedEmail, renderExpenseRejectedEmail } from "./email";
+import { sendEmail, renderExpenseNotificationEmail, renderExpenseApprovedEmail, renderExpenseRejectedEmail, checkSensitiveOpRateLimit } from "./email";
 import { clerkRequest } from "./clerk";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
@@ -55,13 +55,20 @@ export const create = mutation({
     ocrRawText: v.optional(v.string()),
     ocrNeedsReview: v.optional(v.boolean()),
     clientRequestId: v.optional(v.string()),
+    taxTotal: v.optional(v.number()),
+    taxInclusive: v.optional(v.boolean()),
+    taxRate: v.optional(v.number()),
+    subtotal: v.optional(v.number()),
+    currency: v.optional(v.string()),
     lineItems: v.optional(v.array(v.object({
       description: v.string(),
       quantity: v.optional(v.number()),
       unitPrice: v.optional(v.number()),
       totalPrice: v.optional(v.number()),
       categoryHint: v.optional(v.string()),
+      isPersonal: v.optional(v.boolean()),
     }))),
+    isPersonal: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const { userId, orgId } = await requireAuthenticatedOrg(ctx);
@@ -117,7 +124,7 @@ export const create = mutation({
     if (args.ocrConfidence !== undefined && (args.ocrConfidence < 0 || args.ocrConfidence > 100)) {
       throw new Error("OCR confidence must be between 0 and 100");
     }
-    if (args.ocrSource && !["openrouter", "tesseract", "document-ai", "manual"].includes(args.ocrSource)) {
+    if (args.ocrSource && !["openrouter", "document-ai", "manual"].includes(args.ocrSource)) {
       throw new Error("Invalid OCR source");
     }
     if (args.lineItems) {
@@ -188,7 +195,13 @@ export const create = mutation({
       ocrRawText: args.ocrRawText,
       ocrNeedsReview: args.ocrNeedsReview,
       clientRequestId: args.clientRequestId,
+      taxTotal: args.taxTotal,
+      taxInclusive: args.taxInclusive,
+      taxRate: args.taxRate,
+      subtotal: args.subtotal,
+      currency: args.currency,
       lineItems: args.lineItems,
+      isPersonal: args.isPersonal,
       createdAt: now,
       updatedAt: now,
       deletedAt: undefined,
@@ -206,6 +219,167 @@ export const create = mutation({
   },
 });
 
+// Soft-delete an expense (sets deletedAt). Only the creator can delete.
+export const remove = mutation({
+  args: {
+    expenseId: v.id("expenses"),
+    bypass: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    await checkSensitiveOpRateLimit(ctx, orgId, userId);
+
+    const expense = (await ctx.db.get(args.expenseId)) as ExpenseDoc | null;
+    if (!expense) throw new Error("Expense not found");
+    if (expense.orgId !== orgId) throw new Error("Access denied");
+    if (expense.deletedAt !== undefined) throw new Error("Expense is already deleted");
+    if (expense.enteredBy !== userId) {
+      throw new Error("Only the expense creator can delete it");
+    }
+
+    await ctx.db.patch(args.expenseId, {
+      deletedAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("auditLogs", {
+      orgId,
+      userId,
+      action: "deleteExpense",
+      resource: "expense",
+      resourceId: args.expenseId,
+      metadata: {},
+      createdAt: Date.now(),
+    });
+
+    return { id: args.expenseId };
+  },
+});
+
+// Edit an existing expense's details (amount, date, store, category, notes, line items, etc.)
+export const update = mutation({
+  args: {
+    expenseId: v.id("expenses"),
+    amount: v.optional(v.number()),
+    date: v.optional(v.string()),
+    category: v.optional(v.string()),
+    categoryId: v.optional(v.id("categories")),
+    notes: v.optional(v.string()),
+    store: v.optional(v.string()),
+    share: v.optional(v.number()),
+    lineItems: v.optional(v.array(v.object({
+      description: v.string(),
+      quantity: v.optional(v.number()),
+      unitPrice: v.optional(v.number()),
+      totalPrice: v.optional(v.number()),
+      categoryHint: v.optional(v.string()),
+      isPersonal: v.optional(v.boolean()),
+    }))),
+    isPersonal: v.optional(v.boolean()),
+    taxTotal: v.optional(v.number()),
+    taxInclusive: v.optional(v.boolean()),
+    taxRate: v.optional(v.number()),
+    subtotal: v.optional(v.number()),
+    currency: v.optional(v.string()),
+    bypass: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    await checkSensitiveOpRateLimit(ctx, orgId, userId);
+
+    const expense = (await ctx.db.get(args.expenseId)) as ExpenseDoc | null;
+    if (!expense) throw new Error("Expense not found");
+    if (expense.orgId !== orgId) throw new Error("Access denied");
+    if (expense.deletedAt !== undefined) throw new Error("Expense is deleted");
+
+    // Only the creator can edit; rejected expenses can't be edited
+    if (expense.enteredBy !== userId) {
+      throw new Error("Only the expense creator can edit it");
+    }
+    if (expense.status === "rejected") {
+      throw new Error("Rejected expenses cannot be edited");
+    }
+
+    if (args.amount !== undefined) {
+      if (!Number.isFinite(args.amount) || args.amount <= 0 || args.amount > 1_000_000) {
+        throw new Error("Amount must be a positive number up to 1,000,000");
+      }
+    }
+    if (args.date !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(args.date) || Number.isNaN(Date.parse(args.date)))) {
+      throw new Error("Date must be a valid YYYY-MM-DD value");
+    }
+    if ((args.notes?.length ?? 0) > 2000 || (args.store?.length ?? 0) > 200) {
+      throw new Error("Notes or store name is too long");
+    }
+    if (args.category !== undefined && args.category.length > 100) {
+      throw new Error("Category name is too long (max 100 characters)");
+    }
+    if (args.currency !== undefined && (args.currency.trim().length !== 3 || !/^[A-Z]{3}$/i.test(args.currency))) {
+      throw new Error("Currency must be a 3-letter ISO 4217 code (e.g. USD, AUD)");
+    }
+    if (args.taxRate !== undefined && (!Number.isFinite(args.taxRate) || args.taxRate < 0 || args.taxRate > 100)) {
+      throw new Error("Tax rate must be a finite number between 0 and 100");
+    }
+    for (const field of [args.taxTotal, args.subtotal]) {
+      if (field !== undefined && (!Number.isFinite(field) || field < 0 || field > 1_000_000)) {
+        throw new Error("Tax total and subtotal must be finite numbers between 0 and 1,000,000");
+      }
+    }
+    if (args.share !== undefined && (!Number.isInteger(args.share) || args.share < 0 || args.share > 100)) {
+      throw new Error("Share must be an integer between 0 and 100");
+    }
+    if (args.categoryId !== undefined) {
+      const cat = await ctx.db.get(args.categoryId);
+      if (!cat || cat.orgId !== orgId) {
+        throw new Error("Category not found in this organization");
+      }
+    }
+    if (args.lineItems) {
+      if (args.lineItems.length > 200) throw new Error("Too many line items (maximum 200)");
+      for (const item of args.lineItems) {
+        if (!item.description.trim() || item.description.length > 200) {
+          throw new Error("Line item descriptions must be 1-200 characters");
+        }
+        for (const value of [item.quantity, item.unitPrice, item.totalPrice]) {
+          if (value !== undefined && (!Number.isFinite(value) || value < 0 || value > 1_000_000)) {
+            throw new Error("Line item values must be finite numbers between 0 and 1,000,000");
+          }
+        }
+      }
+    }
+
+    const patch: Record<string, unknown> = { updatedAt: Date.now() };
+    if (args.amount !== undefined) patch.amount = args.amount;
+    if (args.date !== undefined) patch.date = args.date;
+    if (args.category !== undefined) patch.category = args.category;
+    if (args.categoryId !== undefined) patch.categoryId = args.categoryId;
+    if (args.notes !== undefined) patch.notes = args.notes;
+    if (args.store !== undefined) patch.store = args.store;
+    if (args.share !== undefined) patch.share = args.share;
+    if (args.lineItems !== undefined) patch.lineItems = args.lineItems;
+    if (args.isPersonal !== undefined) patch.isPersonal = args.isPersonal;
+    if (args.taxTotal !== undefined) patch.taxTotal = args.taxTotal;
+    if (args.taxInclusive !== undefined) patch.taxInclusive = args.taxInclusive;
+    if (args.taxRate !== undefined) patch.taxRate = args.taxRate;
+    if (args.subtotal !== undefined) patch.subtotal = args.subtotal;
+    if (args.currency !== undefined) patch.currency = args.currency;
+
+    await ctx.db.patch(args.expenseId, patch);
+
+    await ctx.db.insert("auditLogs", {
+      orgId,
+      userId,
+      action: "updateExpense",
+      resource: "expense",
+      resourceId: args.expenseId,
+      metadata: { fields: Object.keys(patch).filter((k) => k !== "updatedAt") },
+      createdAt: Date.now(),
+    });
+
+    return { id: args.expenseId };
+  },
+});
+
 // D29: Update expense shares (paying admin only). Shares must sum to 100%.
 export const updateExpenseShare = mutation({
   args: {
@@ -217,6 +391,8 @@ export const updateExpenseShare = mutation({
   },
   handler: async (ctx, args) => {
     const { userId, orgId } = await requireAuthenticatedOrg(ctx);
+    // SEC-017: rate limit sensitive operations (5/hour per user/org)
+    await checkSensitiveOpRateLimit(ctx, orgId, userId);
 
     // Paying admin required for share editing
     const gate = await ctx.runQuery(internal.functions.orgs.assertFeatureGate, {
@@ -422,6 +598,29 @@ export const pending = query({
       .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .order("desc")
       .collect();
+  },
+});
+
+export const getReceiptUrls = query({
+  args: {
+    expenseId: v.id("expenses"),
+    bypass: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    const expense = await ctx.db.get(args.expenseId);
+    if (!expense || expense.orgId !== orgId) {
+      throw new Error("Expense not found");
+    }
+    const storageIds = expense.receiptImageIds?.length
+      ? expense.receiptImageIds
+      : expense.receiptImageId
+        ? [expense.receiptImageId]
+        : [];
+    const urls = await Promise.all(
+      storageIds.map((id) => ctx.storage.getUrl(id)),
+    );
+    return urls.filter((u): u is string => u !== null);
   },
 });
 

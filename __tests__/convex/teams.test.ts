@@ -123,6 +123,13 @@ function makeCtx() {
   const dbQuery = vi.fn((table: string) => {
     if (table === "memberships") return membershipQuery;
     if (table === "auditLogs") return auditLogsQuery;
+    if (table === "sensitiveRateLimits") {
+      return {
+        withIndex: vi.fn().mockReturnValue({
+          first: vi.fn().mockResolvedValue(null),
+        }),
+      };
+    }
     return {
       withIndex: vi.fn().mockReturnValue({
         first: vi.fn().mockResolvedValue(null),

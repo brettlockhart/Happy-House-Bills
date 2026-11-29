@@ -11,7 +11,7 @@ export function useClerkAuthWrapper() {
   const config = useRuntimeConfig();
   // Dev-only bypass: never enabled in production builds. Guarded by NODE_ENV at
   // build time so the flag is absent from the production bundle entirely.
-  const bypassEnabled = import.meta.dev && process.env.NUXT_PUBLIC_AUTH_BYPASS === "1";
+  const bypassEnabled = import.meta.dev && !!config.public.authBypass && config.public.authBypass !== "false";
   if (bypassEnabled) {
     const userId = ref(String(config.public.authBypassUserId || "dev-user"));
     const orgId = ref(String(config.public.authBypassOrgId || "dev-org"));

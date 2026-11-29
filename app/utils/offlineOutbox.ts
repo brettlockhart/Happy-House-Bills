@@ -257,7 +257,7 @@ export function deserializeReceiptFrame(serialized: unknown): OfflineReceiptFram
     const data = parts[0];
     const mimeType = parts[1] || undefined;
     const fileName = parts[2] || undefined;
-    return { data, encoding: "base64" as const, mimeType, fileName };
+    return { data, encoding: "base64" as const, mimeType, fileName } as OfflineBase64ReceiptFrame;
   }
   return JSON.parse(serialized as string);
 }

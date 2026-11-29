@@ -3,6 +3,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { formatCurrency, formatDate, formatRelativeDate } from "../../app/utils/formatting";
+import { formatDatePreference } from "../../app/composables/useDateFormat";
 
 describe("formatting utilities", () => {
  describe("formatCurrency", () => {
@@ -36,18 +37,23 @@ describe("formatting utilities", () => {
  });
 
   describe("formatDate", () => {
-   it("formats ISO date strings", () => {
-    expect(formatDate("2025-10-26T12:00:00Z")).toBe("Oct 26, 2025");
-  });
+    it("formats ISO date strings using user's preferred format", () => {
+      const expected = formatDatePreference("2025-10-26T12:00:00Z");
+      expect(formatDate("2025-10-26T12:00:00Z")).toBe(expected);
+      expect(expected).toMatch(/2025/);
+      expect(expected).toMatch(/26|10/);
+    });
 
-  it("formats timestamps", () => {
-   expect(formatDate(1730000000000)).toBe("Oct 26, 2024");
-  });
+    it("formats timestamps using user's preferred format", () => {
+      const expected = formatDatePreference(1730000000000);
+      expect(formatDate(1730000000000)).toBe(expected);
+      expect(expected).toMatch(/2024/);
+    });
 
-  it("returns Invalid date for bad input", () => {
-   expect(formatDate("invalid")).toBe("Invalid date");
+    it("returns Invalid date for bad input", () => {
+      expect(formatDate("invalid")).toBe("Invalid date");
+    });
   });
- });
 
   describe("formatRelativeDate", () => {
    it("returns Today for current timestamp", () => {

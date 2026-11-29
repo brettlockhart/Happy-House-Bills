@@ -4,6 +4,7 @@ import { useAnalytics } from "~/composables/useAnalytics";
 import { useGoals } from "~/composables/useGoals";
 import type { Id } from "~~/convex/_generated/dataModel";
 import { useBudgets } from "~/composables/useAdvancedFeatures";
+import { useCurrency } from "~/composables/useCurrency";
 import ReportBuilderModal from "~/components/ReportBuilderModal.vue";
 import GoalCard from "~/components/GoalCard.vue";
 
@@ -18,10 +19,13 @@ const {
   forecastAmount,
   forecastConfidence,
   insightsList,
+  priceTrends,
   isPending,
   error,
   setPeriod,
 } = useAnalytics();
+
+const { orgCurrency } = useCurrency();
 
 const { data: budgets } = useBudgets();
 const {
@@ -85,6 +89,33 @@ const budgetBarClass = (pct: number): string => {
   if (pct >= 80) return "hhb-progress-fill--warn";
   return "hhb-progress-fill--ok";
 };
+
+const trendClass = (pct: number): string => {
+  if (pct > 5) return "trend-up";
+  if (pct < -5) return "trend-down";
+  return "trend-stable";
+};
+
+const trendIcon = (pct: number): string => {
+  if (pct > 5) return "\u2191";
+  if (pct < -5) return "\u2193";
+  return "\u2192";
+};
+
+function sparklinePoints(prices: number[]): string {
+  if (prices.length < 2) return "";
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  const range = max - min || 1;
+  const step = 100 / (prices.length - 1);
+  return prices
+    .map((p, i) => {
+      const x = i * step;
+      const y = ((1 - (p - min) / range) * 18 + 1).toFixed(2);
+      return `${x.toFixed(1)},${y}`;
+    })
+    .join(" ");
+}
 </script>
 
 <template>
@@ -219,7 +250,69 @@ const budgetBarClass = (pct: number): string => {
           <p v-else class="hhb-text-muted">No daily data available for this period.</p>
         </section>
 
-        <!-- Insights -->
+        <!-- Price trends -->
+        <section v-if="priceTrends.length > 0" class="analytics-section">
+          <h3 class="analytics-section__title">Price Trends</h3>
+          <p class="hhb-text-secondary hhb-mb-3">
+            Items you buy repeatedly and how their prices have changed.
+          </p>
+          <div class="trends-list">
+            <div
+              v-for="trend in priceTrends"
+              :key="trend.description"
+              class="trend-row"
+            >
+              <div class="trend-row__header">
+                <span class="trend-row__name">{{ trend.description }}</span>
+                <span
+                  class="trend-row__change"
+                  :class="trendClass(trend.priceChangePct)"
+                >
+                  {{ trendIcon(trend.priceChangePct) }}
+                  {{ Math.abs(trend.priceChangePct) }}%
+                </span>
+              </div>
+              <div class="trend-row__details">
+                <span class="trend-detail">
+                  <span class="trend-detail__label">Latest</span>
+                  <span class="trend-detail__value">{{ orgCurrency }} {{ trend.latestPrice.toFixed(2) }}</span>
+                </span>
+                <span class="trend-detail">
+                  <span class="trend-detail__label">Average</span>
+                  <span class="trend-detail__value">{{ orgCurrency }} {{ trend.avgPrice.toFixed(2) }}</span>
+                </span>
+                <span class="trend-detail">
+                  <span class="trend-detail__label">Range</span>
+                  <span class="trend-detail__value">{{ trend.minPrice.toFixed(2) }} - {{ trend.maxPrice.toFixed(2) }}</span>
+                </span>
+                <span class="trend-detail">
+                  <span class="trend-detail__label">Bought</span>
+                  <span class="trend-detail__value">{{ trend.purchaseCount }}x</span>
+                </span>
+                <span v-if="trend.store" class="trend-detail">
+                  <span class="trend-detail__label">Store</span>
+                  <span class="trend-detail__value">{{ trend.store }}</span>
+                </span>
+              </div>
+              <div v-if="trend.prices.length > 1" class="trend-sparkline">
+                <svg
+                  viewBox="0 0 100 20"
+                  preserveAspectRatio="none"
+                  class="sparkline-svg"
+                >
+                  <polyline
+                    :points="sparklinePoints(trend.prices.map(p => p.price))"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="0.5"
+                    stroke-linejoin="round"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </div>
+            </div>
+          </div>
+        </section>
         <section v-if="insightsList.length > 0" class="analytics-section">
           <h3 class="analytics-section__title">Insights</h3>
           <div class="insights-list">
@@ -413,5 +506,74 @@ const budgetBarClass = (pct: number): string => {
   justify-content: flex-end;
   padding-top: var(--hhb-space-4);
   border-top: 1px solid var(--hhb-color-border);
+}
+
+.hhb-mb-3 { margin-bottom: var(--hhb-space-3); }
+
+.trends-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-3);
+}
+.trend-row {
+  padding: var(--hhb-space-3);
+  background: var(--hhb-color-bg-alt);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+}
+.trend-row__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--hhb-space-2);
+}
+.trend-row__name {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  text-transform: capitalize;
+}
+.trend-row__change {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-semibold);
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: var(--hhb-radius-sm);
+}
+.trend-up { color: var(--hhb-color-error); background: var(--hhb-color-error-subtle, rgba(239,68,68,0.1)); }
+.trend-down { color: var(--hhb-color-success); background: var(--hhb-color-success-subtle, rgba(34,197,94,0.1)); }
+.trend-stable { color: var(--hhb-color-text-secondary); background: var(--hhb-color-bg-sunken); }
+
+.trend-row__details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hhb-space-3);
+  margin-bottom: var(--hhb-space-2);
+}
+.trend-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.trend-detail__label {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.trend-detail__value {
+  font-size: var(--hhb-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-sparkline {
+  height: 20px;
+  width: 100%;
+  overflow: hidden;
+}
+.sparkline-svg {
+  width: 100%;
+  height: 20px;
+  color: var(--hhb-color-primary);
+  opacity: 0.6;
 }
 </style>

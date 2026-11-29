@@ -318,15 +318,20 @@ export const testConnection = internalMutation({
     const { testAccountingConnection } = await import("./accounting_api");
     const { testTravelConnection } = await import("./travel_api");
 
-    type TestHandler = (ctx: typeof ctx, args: { provider: string; credentials: unknown }) => Promise<{ success: boolean; error?: string }>;
+    type TestHandler = {
+      handler: (
+        ctx: unknown,
+        args: { provider: string; credentials: unknown },
+      ) => Promise<{ success: boolean; error?: string }>;
+    };
 
     switch (args.type) {
       case "bank":
-        return (testBankConnection as TestHandler).handler(ctx, { provider: args.provider, credentials: args.credentials });
+        return (testBankConnection as unknown as TestHandler).handler(ctx, { provider: args.provider, credentials: args.credentials });
       case "accounting":
-        return (testAccountingConnection as TestHandler).handler(ctx, { provider: args.provider, credentials: args.credentials });
+        return (testAccountingConnection as unknown as TestHandler).handler(ctx, { provider: args.provider, credentials: args.credentials });
       case "travel":
-        return (testTravelConnection as TestHandler).handler(ctx, { provider: args.provider, credentials: args.credentials });
+        return (testTravelConnection as unknown as TestHandler).handler(ctx, { provider: args.provider, credentials: args.credentials });
       default:
         return { success: false, error: `Connection test not implemented for ${args.type}` };
     }

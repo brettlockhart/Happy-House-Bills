@@ -11,9 +11,10 @@ interface PendingUpgrade {
 }
 
 /**
- * Handles "return to online" AI upgrades for receipts that were read offline
- * (Tesseract). When connectivity returns, the original stored receipt image is
- * re-read by the LLM for higher accuracy and proper structure.
+ * Handles "return to online" AI upgrades for receipts that were captured while
+ * offline and stored for later review. When connectivity returns, the original
+ * stored receipt image is re-read by the LLM for higher accuracy and proper
+ * structure.
  */
 export function useReceiptAI() {
   const client = useConvexClient();

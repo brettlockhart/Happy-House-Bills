@@ -233,6 +233,7 @@ export const acceptTeamInvite = mutation({
       userId,
       role: invite.role,
       status: "active",
+      subscriptionRole: invite.role === "admin" ? "admin" : "free",
       invitedBy: invite.createdBy,
       joinedAt: now,
       createdAt: now,

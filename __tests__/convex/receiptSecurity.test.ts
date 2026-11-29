@@ -46,7 +46,7 @@ const originalEnv = { ...process.env };
 beforeEach(() => {
   vi.resetAllMocks();
   process.env.OPENROUTER_API_KEY = "test-key";
-  process.env.AUTH_BYPASS = "0";
+  process.env.HHB_DEV_BYPASS = "0";
   requireAuthenticatedOrg.mockResolvedValue({ userId: "user_1", orgId: "org_1" });
   globalThis.fetch = vi.fn();
 });
@@ -108,7 +108,7 @@ describe("OpenRouter OCR provider hardening", () => {
       total: 45.99,
       confidence: 90,
       raw_text: "Target\nTotal 45.99",
-      line_items: [{ description: "Milk", quantity: 2, unit_price: 6, total_price: 12, category_hint: "groceries" }],
+      line_items: [{ description: "Milk", quantity: 2, unit_price: 22.995, total_price: 45.99, category_hint: "groceries" }],
     }) as never);
     const ctx = actionCtx();
     const result = await processReceipt.handler(ctx as never, { images: [{ image: png(), contentType: "image/png" }] });
@@ -119,7 +119,7 @@ describe("OpenRouter OCR provider hardening", () => {
     expect(ctx.runMutation).toHaveBeenCalledWith("consumeOcrQuota", { orgId: "org_1", userId: "user_1" });
     const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
     expect(body.provider.data_collection).toBe("deny");
-    expect(body.max_tokens).toBe(4000);
+    expect(body.max_tokens).toBe(8000);
     expect(body.messages[0].content[0].text).toContain("untrusted data");
   });
 

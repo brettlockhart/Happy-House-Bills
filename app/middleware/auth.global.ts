@@ -2,7 +2,9 @@ import { useAuth } from "~/composables/useAuth";
 
 export default defineNuxtRouteMiddleware((to) => {
   // Dev-only bypass: guarded at build time, never present in production.
-  if (import.meta.dev && process.env.NUXT_PUBLIC_AUTH_BYPASS === "1") return;
+  const config = useRuntimeConfig();
+  const bypassEnabled = import.meta.dev && !!config.public.authBypass && config.public.authBypass !== "false";
+  if (bypassEnabled) return;
 
   const { isSignedIn, isLoaded, hasOrg } = useAuth();
 

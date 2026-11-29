@@ -74,15 +74,21 @@ export const getExpiredExpensesCount = internalQuery({
   },
 });
 
-export const scheduleRetention = internalAction({
+export const purgeAllExpiredExpenses = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const orgs = await ctx.db
-      .query("orgs")
-      .collect();
+    const orgs = await ctx.db.query("orgs").collect();
     for (const org of orgs) {
       await ctx.runMutation(internal.functions.retention.purgeExpiredExpenses, { orgId: org.slug });
     }
+    return { ok: true };
+  },
+});
+
+export const scheduleRetention = internalAction({
+  args: {},
+  handler: async (ctx) => {
+    await ctx.runMutation(internal.functions.retention.purgeAllExpiredExpenses, {});
     await ctx.scheduler.runAfter(24 * 60 * 60 * 1000, internal.functions.retention.scheduleRetention);
     return { ok: true };
   },

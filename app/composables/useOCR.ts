@@ -1,7 +1,5 @@
 import { ref, readonly } from "vue";
-import Tesseract from "tesseract.js";
 import { preprocessImage } from "~/utils/imageUtils";
-import { parseOcrText, applyOcrToForm } from "~/utils/ocrParser";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 
@@ -28,17 +26,10 @@ export interface UploadResult {
   uploadAt: number;
 }
 
-async function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(new Error("Failed to read file"));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function useOCR() {
   const client = useConvexClient();
+  const config = useRuntimeConfig();
+  const bypass = import.meta.dev && !!config.public.authBypass && config.public.authBypass !== "false";
   const state = ref<OcrState>({
     status: "idle",
     progress: 0,
@@ -58,6 +49,7 @@ export function useOCR() {
       const uploadResult = (await client.action(api.functions.uploadReceipt.uploadReceipt, {
         image: base64,
         contentType: "image/jpeg",
+        bypass,
       })) as UploadResult;
 
       const previewUrl = uploadResult.storageId
@@ -71,29 +63,8 @@ export function useOCR() {
 
       state.value = { status: "processing", progress: 60, result: state.value.result };
 
-      const { data: { text } } = await Tesseract.recognize(
-        await fileToDataUrl(file),
-        "eng",
-        {
-          logger: (m: { progress?: number; status?: string }) => {
-            if (m.progress !== undefined) {
-              state.value.progress = 60 + m.progress * 35;
-            }
-          },
-        },
-      );
-
-      const ocrResult = parseOcrText(text);
-      state.value = {
-        status: "done",
-        progress: 100,
-        result: {
-          ...state.value.result,
-          ...ocrResult,
-        },
-      };
-
-      return applyOcrToForm(ocrResult, form);
+      state.value = { status: "done", progress: 100, result: state.value.result };
+      return form;
     } catch (e: unknown) {
       state.value = {
         status: "error",
