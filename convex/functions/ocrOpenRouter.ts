@@ -192,24 +192,27 @@ FIELD RULES:
      - Canada: GST/HST/PST varies by province (5-15%), prices are pre-tax.
      - Japan: Consumption tax is 10% (8% reduced), prices are tax-inclusive.
      - No tax: Some regions (e.g. UAE, Saudi until recently) have no sales tax — return null for tax fields.
-4. line_items: Every purchased item that was actually charged. For each:
+4. line_items: Every purchased item that was actually charged, INCLUDING voided and returned items. For each:
    - description: The product name ONLY (e.g. "Milk 2L"). NEVER include quantity or price in this field (e.g. NOT "2 × $3.50 Milk" or "Milk $3.50"). Normalise to Title Case.
    - quantity: Number of units. Default to 1 if the receipt shows a single item or doesn't state a quantity.
    - unit_price: Price per unit as a plain number (e.g. 3.50). Always extract if visible.
    - total_price: The line total as a plain number (e.g. 7.00). If only a total is shown, set quantity to 1 and unit_price equal to total_price.
    - category_hint: One of "groceries", "utilities", "housing", "transport", "dining", "health", "shopping", "household", "childcare", "pet", "entertainment", "travel", "personal care", "education", "business", "insurance", "savings", "other".
+   - VOIDED/RETURNED items: Include these as NEGATIVE line items (e.g. if an item was $19.99 and is voided, include it as total_price: -19.99). This cancels the original charge so the sum of line items matches the receipt total.
+   - DISCOUNTS: Include discounts as negative line items (e.g. -5.00 for a $5 discount).
+   - Some receipts show a minus sign AFTER the amount (e.g. "19.99 -" or "$19.99-"). Treat this as a negative value (total_price: -19.99).
 5. confidence: Your overall confidence 0-100 based on image quality and legibility.
 6. suggested_category: If a list of user categories is provided below, pick the ONE that best matches this receipt's overall purchase. Return the exact category name from the list, or null if none fit. Use the store name, item types, and overall context to decide.
 
-VOIDED / REFUNDED ITEMS:
-- EXCLUDE any item explicitly marked VOID, REFUND, CANCELLED, or REVERSAL. These are reversals of earlier charges that net to $0.
-- INCLUDE discounts and savings (negative-priced items like "-$5.00 SAVE" or "Staff discount -$2.00"). These are legitimate adjustments that reduce the total. They MUST appear in line_items with their negative price so the sum of line items matches the receipt total.
-- The receipt total already accounts for voids, so excluding them keeps line items consistent with the total.
-- If ALL items are voided (total is $0), return an empty line_items array and total of 0.
+VOIDED / RETURNED / DISCOUNTED ITEMS:
+- INCLUDE voided, returned, cancelled, and discounted items as NEGATIVE line items (e.g. -19.99 for a voided $19.99 charge, -5.00 for a $5 discount).
+- These cancel or reduce earlier charges. By including them as negatives, the sum of all line items matches the receipt total.
+- Some receipts show a minus sign AFTER the amount (e.g. "19.99 -" instead of "-19.99"). Interpret both as negative values.
+- If ALL items are voided (total is $0), include all the negative items — the sum will be $0.
 
 FORMATTING RULES:
 - Normalise ALL text to Title Case: first letter of each word capitalised, rest lowercase (e.g. "COCA COLA 2L" → "Coca Cola 2L"). Exception: keep standard abbreviations like kg, g, ml, L as-is.
-- All prices are plain numbers without currency symbols (e.g. 12.99, not $12.99). Discounts may be negative (e.g. -5.00). Zero-priced items should be excluded unless they are a discount.
+- All prices are plain numbers without currency symbols (e.g. 12.99, not $12.99). Prices can be negative for discounts, voids, and returns (e.g. -19.99, -5.00).
 - Never invent values. If a field is unreadable, use null (for store/date/total) or 0 (for prices).
 - For multi-image receipts: the images are overlapping sections of one receipt. Merge them, deduplicate items, and never double-count.`;
 
@@ -291,14 +294,12 @@ function sanitiseResult(value: unknown): OcrResult {
     description = toTitleCase(description);
     if (!description) continue;
 
-    // Only skip items explicitly marked VOID/CANCELLED/REFUND — these are
-    // reversals of earlier charges and net to $0. Discounts and savings
-    // (negative prices) are legitimate adjustments that reduce the total,
-    // so they must stay in line_items for the sum to match the receipt total.
+    // Include ALL items: regular, discounts (negative), and voided/returned (negative).
+    // Voids and returns are included as negative line items so the sum of line items
+    // matches the receipt total. Excluding them would leave the original charge in place
+    // and cause a mismatch.
     const rawTotal = finiteMoneySigned(item.total_price);
     const rawUnit = finiteMoneySigned(item.unit_price);
-    const isVoided = /\b(void|refunded?|cancelled?|reversal)\b/i.test(description);
-    if (isVoided) continue;
 
     const quantity = finiteMoney(item.quantity) ?? 1;
     const unitPrice = rawUnit ?? 0;
