@@ -106,10 +106,16 @@ const CURRENCY_META: Record<string, { locale: string; name: string }> = {
 
 const CURRENCIES = Object.keys(CURRENCY_META).sort();
 
-const orgCurrency = ref<string>(localStorage.getItem(STORAGE_KEY) || "USD");
+const orgCurrency = ref<string>(
+  typeof localStorage !== "undefined"
+    ? (localStorage.getItem(STORAGE_KEY) || "USD")
+    : "USD",
+);
 
 watch(orgCurrency, (val) => {
-  localStorage.setItem(STORAGE_KEY, val);
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem(STORAGE_KEY, val);
+  }
 });
 
 export function useCurrency() {

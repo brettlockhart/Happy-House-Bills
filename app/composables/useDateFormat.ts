@@ -15,6 +15,7 @@ const VALID_FORMATS: DateFormat[] = [
 ];
 
 function loadFormat(): DateFormat {
+  if (typeof localStorage === "undefined") return "dd mmm yyyy";
   const stored = localStorage.getItem(STORAGE_KEY) as DateFormat | null;
   if (stored && VALID_FORMATS.includes(stored)) return stored;
   // Default to a format showing the month name — makes day/month swap errors
@@ -25,7 +26,9 @@ function loadFormat(): DateFormat {
 const dateFormat = ref<DateFormat>(loadFormat());
 
 watch(dateFormat, (val) => {
-  localStorage.setItem(STORAGE_KEY, val);
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem(STORAGE_KEY, val);
+  }
 });
 
 export function useDateFormat() {
