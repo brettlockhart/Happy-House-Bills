@@ -27,6 +27,17 @@
           >
         </div>
 
+        <div class="field-group">
+          <label for="household-currency">Currency</label>
+          <select
+            id="household-currency"
+            v-model="selectedCurrency"
+            :disabled="isSubmitting"
+          >
+            <option v-for="cur in currencies" :key="cur" :value="cur">{{ cur }} {{ currencyMeta[cur]?.name }}</option>
+          </select>
+        </div>
+
         <button type="submit" :disabled="isSubmitting || !canSubmit">
           {{ isSubmitting ? 'Creating...' : 'Create & Send Invite' }}
         </button>
@@ -39,9 +50,13 @@
 
 <script setup lang="ts">
 import { ref, computed } from "vue";
+import { useCurrency } from "~/composables/useCurrency";
+
+const { currencies, currencyMeta, orgCurrency } = useCurrency();
 
 const householdName = ref("");
 const partnerEmail = ref("");
+const selectedCurrency = ref(orgCurrency.value);
 const isSubmitting = ref(false);
 const errorMessage = ref("");
 
@@ -59,7 +74,7 @@ async function handleSubmit() {
   errorMessage.value = "";
 
   try {
-    const { orgId } = await createOrg({ name: householdName.value.trim() });
+    const { orgId } = await createOrg({ name: householdName.value.trim(), baseCurrency: selectedCurrency.value });
     await invitePartner({
       email: partnerEmail.value.trim(),
       orgId,

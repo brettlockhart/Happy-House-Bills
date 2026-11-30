@@ -1,22 +1,36 @@
 <script setup lang="ts">
 import { useAuth } from "~/composables/useAuth";
 import { useMembers } from "~/composables/useTeams";
+import { useBalance } from "~/composables/useExpenses";
 import { useReceiptAI } from "~/composables/useReceiptAI";
 import AddExpenseModal from "~/components/AddExpenseModal.vue";
 import EntryList from "~/components/EntryList.vue";
 import SettleUpModal from "~/components/SettleUpModal.vue";
 import AIReviewModal from "~/components/AIReviewModal.vue";
-import NotificationBell from "~/components/NotificationBell.vue";
 import NotificationPreferencesModal from "~/components/NotificationPreferencesModal.vue";
 import { useDateFormat } from "~/composables/useDateFormat";
-import { useCurrency } from "~/composables/useCurrency";
+import { useCurrency, formatCurrencyAmount } from "~/composables/useCurrency";
 import type { Id } from "~/convex/_generated/dataModel";
 
 const { userId, orgId } = useAuth();
 const { createExpense, updateExpense, deleteExpense } = useExpenses();
+const { balance, owesWhom } = useBalance();
 const { createSettlement } = useSettlements();
 const { data: members } = useMembers();
 const { pendingUpgrades, isUpgrading, syncWhenOnline, upgradeReceipt, dismissReceipt } = useReceiptAI();
+
+const balanceText = computed(() => {
+  const bal = balance.value;
+  if (Math.abs(bal) < 0.01) return "You're all settled up!";
+  if (bal > 0) return `You owe ${formatCurrencyAmount(Math.abs(bal))}`;
+  return `${owesWhom.value === userId.value ? "Your partner" : "Your partner"} owes you ${formatCurrencyAmount(Math.abs(bal))}`;
+});
+
+const balanceClass = computed(() => {
+  const bal = balance.value;
+  if (Math.abs(bal) < 0.01) return "hhb-balance-banner--settled";
+  return bal > 0 ? "hhb-balance-banner--owe" : "hhb-balance-banner--owed";
+});
 
 const isAddModalOpen = ref(false);
 const editingExpense = ref<{
@@ -41,7 +55,6 @@ const editingExpense = ref<{
 const isSettleModalOpen = ref(false);
 const isNotificationPreferencesOpen = ref(false);
 const isAIReviewModalOpen = ref(false);
-const isNotificationsOpen = ref(false);
 const { format: dateFormat, setFormat, availableFormats } = useDateFormat();
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
 
@@ -190,14 +203,6 @@ async function handleAIReviewDismiss(id: string) {
   await dismissReceipt(id as Id<"expenses">);
   await syncWhenOnline();
 }
-
-function handleNotificationNavigate(path: string) {
-  navigateTo(path);
-}
-
-function handleNotificationPreferencesOpen() {
-  isNotificationPreferencesOpen.value = true;
-}
 </script>
 
 <template>
@@ -205,7 +210,12 @@ function handleNotificationPreferencesOpen() {
     <header class="hhb-header">
       <div class="flex items-center justify-between">
         <h1>Happy House Bills</h1>
-        <NotificationBell v-model="isNotificationsOpen" @navigate="handleNotificationNavigate" @open-preferences="handleNotificationPreferencesOpen" />
+      </div>
+      <div v-if="balanceText" class="hhb-balance-banner" :class="balanceClass">
+        <span class="hhb-balance-banner__text">{{ balanceText }}</span>
+        <button v-if="Math.abs(balance) > 0.01" class="hhb-btn hhb-btn--sm hhb-btn--primary" @click="isSettleModalOpen = true">
+          Settle Up
+        </button>
       </div>
       <div class="hhb-actions">
         <button
@@ -303,6 +313,31 @@ function handleNotificationPreferencesOpen() {
 .hhb-header {
   padding: var(--hhb-space-4);
   border-bottom: 1px solid var(--hhb-color-border);
+}
+.hhb-balance-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hhb-space-3);
+  padding: var(--hhb-space-3) var(--hhb-space-4);
+  margin: var(--hhb-space-3) 0;
+  border-radius: var(--hhb-radius);
+}
+.hhb-balance-banner__text {
+  font-size: var(--hhb-text-base);
+  font-weight: var(--hhb-font-medium);
+}
+.hhb-balance-banner--owe {
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--hhb-color-error);
+}
+.hhb-balance-banner--owed {
+  background: rgba(34, 197, 94, 0.1);
+  color: var(--hhb-color-success);
+}
+.hhb-balance-banner--settled {
+  background: var(--hhb-color-bg-alt);
+  color: var(--hhb-color-text-secondary);
 }
 
 .hhb-actions {

@@ -42,6 +42,7 @@ const emit = defineEmits<{
 
 const { data: expenses, updateExpense } = useExpenses();
 const { approveExpense, rejectExpense } = usePendingExpenses();
+const { confirmSettlement, cancelSettlement } = useSettlements();
 const { data: settlements } = useSettlements();
 const { data: categories } = useCategories();
 
@@ -213,6 +214,14 @@ async function handleReject(expense: { id: Id<"expenses"> | Id<"settlements">; t
   }
 }
 
+async function handleConfirmSettlement(entry: { id: string }) {
+  await confirmSettlement({ settlementId: entry.id as Id<"settlements"> });
+}
+
+async function handleCancelSettlement(entry: { id: string }) {
+  await cancelSettlement({ settlementId: entry.id as Id<"settlements"> });
+}
+
 function handleEdit(entry: { type: string; id: string }) {
   const exp = expenses.value.find((e) => e._id === entry.id);
   if (!exp) return;
@@ -304,8 +313,8 @@ async function handleQuickCategorise(category: Category) {
 
     <div v-if="entries.length === 0" class="hhb-empty-state">
       <span class="hhb-empty-state__icon" aria-hidden="true">🧾</span>
-      <p class="hhb-empty-state__title">{{ hasFilters ? "No entries match your filters" : "No expenses or settlements yet" }}</p>
-      <p class="hhb-empty-state__text">{{ hasFilters ? "Try clearing the filters." : "Add an expense to get started." }}</p>
+      <p class="hhb-empty-state__title">{{ hasFilters ? "No entries match your filters" : "No expenses yet" }}</p>
+      <p class="hhb-empty-state__text">{{ hasFilters ? "Try clearing the filters above." : "Add your first expense to start tracking. Upload a receipt or enter it manually." }}</p>
     </div>
 
     <ul v-else class="hhb-entries" role="list">
@@ -405,6 +414,34 @@ async function handleQuickCategorise(category: Category) {
                   class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-entry__reject"
                   aria-label="Reject expense"
                   @click="handleReject(entry)"
+                >
+                  &#10007;
+                </button>
+              </template>
+              <template v-if="entry.type === 'settlement' && entry.isPending && !entry.isMine">
+                <button
+                  class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-entry__approve"
+                  aria-label="Confirm settlement"
+                  title="Confirm you received this payment"
+                  @click="handleConfirmSettlement(entry)"
+                >
+                  &#10003;
+                </button>
+                <button
+                  class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-entry__reject"
+                  aria-label="Cancel settlement"
+                  title="Cancel this settlement"
+                  @click="handleCancelSettlement(entry)"
+                >
+                  &#10007;
+                </button>
+              </template>
+              <template v-if="entry.type === 'settlement' && entry.isPending && entry.isMine">
+                <button
+                  class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-entry__reject"
+                  aria-label="Cancel settlement"
+                  title="Cancel this settlement"
+                  @click="handleCancelSettlement(entry)"
                 >
                   &#10007;
                 </button>

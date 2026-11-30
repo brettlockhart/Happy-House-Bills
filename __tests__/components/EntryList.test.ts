@@ -132,7 +132,7 @@ describe("EntryList", () => {
       props: { currentUserId: "user1" },
     });
 
-    expect(wrapper.text()).toContain("No expenses or settlements yet");
+    expect(wrapper.text()).toContain("No expenses yet");
   });
 
   it("renders expense entries with description and amount", () => {
