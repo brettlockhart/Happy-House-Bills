@@ -6,8 +6,8 @@ const { user } = useAuth();
 const isNotificationsOpen = ref(false);
 
 const theme = ref<"light" | "dark">(
-  typeof localStorage !== "undefined"
-    ? (localStorage.getItem("hhb-theme") as "light" | "dark") || "light"
+  typeof document !== "undefined"
+    ? (document.documentElement.getAttribute("data-theme") as "light" | "dark") || "light"
     : "light",
 );
 
