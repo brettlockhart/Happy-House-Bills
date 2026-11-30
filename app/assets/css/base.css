@@ -12,6 +12,8 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  font-feature-settings: "cv11", "ss01";
+  font-variation-settings: "opsz" 32;
 }
 
 body {
@@ -19,15 +21,18 @@ body {
   font-family: var(--hhb-font-sans);
   font-size: var(--hhb-text-base);
   line-height: var(--hhb-leading-normal);
+  letter-spacing: var(--hhb-letter-normal);
   color: var(--hhb-color-text);
   background: var(--hhb-color-bg-alt);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
 h1, h2, h3, h4 {
   margin: 0;
   font-weight: var(--hhb-font-semibold);
+  letter-spacing: var(--hhb-letter-tight);
   line-height: var(--hhb-leading-tight);
   letter-spacing: -0.01em;
 }

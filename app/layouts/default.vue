@@ -5,6 +5,31 @@ import NotificationBell from "~/components/NotificationBell.vue";
 const { user } = useAuth();
 const isNotificationsOpen = ref(false);
 
+const theme = ref<"light" | "dark">(
+  typeof localStorage !== "undefined"
+    ? (localStorage.getItem("hhb-theme") as "light" | "dark") || "light"
+    : "light",
+);
+
+function applyTheme(t: "light" | "dark") {
+  if (typeof document !== "undefined") {
+    document.documentElement.setAttribute("data-theme", t);
+  }
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem("hhb-theme", t);
+  }
+}
+
+function toggleTheme() {
+  theme.value = theme.value === "light" ? "dark" : "light";
+  applyTheme(theme.value);
+}
+
+// Apply theme on mount
+if (typeof document !== "undefined") {
+  applyTheme(theme.value);
+}
+
 const displayName = computed(() => user.value?.fullName || "Our Household");
 const initials = computed(() => {
   const name = displayName.value.trim();
@@ -24,7 +49,7 @@ function handleNotificationNavigate(path: string) {
     <header class="hhb-app-header">
       <div class="hhb-container hhb-app-header__inner">
         <NuxtLink to="/" class="hhb-brand" aria-label="Happy House Bills home">
-          <span class="hhb-brand__mark" aria-hidden="true">⌂</span>
+          <span class="hhb-brand__mark" aria-hidden="true">&#8962;</span>
           <span class="hhb-brand__text">Happy House Bills</span>
         </NuxtLink>
 
@@ -32,9 +57,22 @@ function handleNotificationNavigate(path: string) {
           <NuxtLink to="/" class="hhb-nav-link" active-class="is-active">
             Dashboard
           </NuxtLink>
+          <NuxtLink to="/analytics" class="hhb-nav-link" active-class="is-active">
+            Analytics
+          </NuxtLink>
         </nav>
 
         <div class="hhb-spacer" />
+
+        <button
+          class="hhb-theme-toggle"
+          :aria-label="theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'"
+          :title="theme === 'light' ? 'Dark mode' : 'Light mode'"
+          @click="toggleTheme"
+        >
+          <span v-if="theme === 'light'" aria-hidden="true">&#9790;</span>
+          <span v-else aria-hidden="true">&#9728;</span>
+        </button>
 
         <NotificationBell
           v-model="isNotificationsOpen"
@@ -89,6 +127,27 @@ function handleNotificationNavigate(path: string) {
 
 .shell-nav {
   margin-left: var(--hhb-space-4);
+}
+
+.hhb-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-bg-elevated);
+  color: var(--hhb-color-text-secondary);
+  cursor: pointer;
+  font-size: 1rem;
+  min-height: 2rem;
+  min-width: 2rem;
+  transition: all var(--hhb-transition);
+}
+.hhb-theme-toggle:hover {
+  border-color: var(--hhb-color-border-strong);
+  color: var(--hhb-color-text);
 }
 
 @media (max-width: 640px) {

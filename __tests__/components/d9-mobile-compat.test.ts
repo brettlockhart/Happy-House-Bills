@@ -20,7 +20,7 @@ describe("D9: Viewport configuration", () => {
 
   it("REQUIRES theme-color meta tag for mobile browser theming", () => {
     expect(nuxtConfig).toContain("theme-color");
-    expect(nuxtConfig).toContain("#10b981");
+    expect(nuxtConfig).toContain("#4f46e5");
   });
 
   it("REQUIRES color-scheme meta tag for light/dark support", () => {
@@ -63,7 +63,7 @@ describe("D9: PWA manifest", () => {
 
   it("REQUIRES manifest has theme_color and background_color", () => {
     expect(manifest).not.toBeNull();
-    expect(manifest.theme_color).toBe("#10b981");
+    expect(manifest.theme_color).toBe("#4f46e5");
     expect(manifest.background_color).toBe("#ffffff");
   });
 
