@@ -275,7 +275,7 @@ function cleanDescription(desc: string): string {
   return cleaned || desc;
 }
 
-function sanitiseResult(value: unknown): OcrResult {
+export function sanitiseResult(value: unknown): OcrResult {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("AI returned an invalid receipt structure");
   }

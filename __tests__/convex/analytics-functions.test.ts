@@ -71,6 +71,7 @@ interface FilterQueryBuilder {
   field: (name: string) => string;
   eq: (field: string, value: unknown) => boolean;
   neq: (field: string, value: unknown) => boolean;
+  gte: (field: string, value: unknown) => boolean;
   or: (...predicates: boolean[]) => boolean;
   and: (...predicates: boolean[]) => boolean;
 }
@@ -80,6 +81,7 @@ function createFilterBuilder(doc: Record<string, unknown>): FilterQueryBuilder {
     field: (name: string) => name,
     eq: (field: string, value: unknown) => (doc[field] === value),
     neq: (field: string, value: unknown) => (doc[field] !== value),
+    gte: (field: string, value: unknown) => (doc[field] >= value),
     or: (...predicates: boolean[]) => predicates.some(Boolean),
     and: (...predicates: boolean[]) => predicates.every(Boolean),
   };
@@ -866,5 +868,91 @@ describe("analytics: edge-cases", () => {
       const result = await memberBalances.handler(ctx as never, {});
       expect(result.callerRole).toBe("paying");
     }
+  });
+});
+
+describe("analytics:priceTrends", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("returns empty array when no expenses with line items", async () => {
+    const { priceTrends } = await import("../../convex/functions/analytics");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    const result = await priceTrends.handler(ctx as never, {});
+    expect(result).toEqual([]);
+  });
+
+  it("aggregates line items by description and returns trends", async () => {
+    const { priceTrends } = await import("../../convex/functions/analytics");
+    const now = Date.now();
+    const expenses = [
+      {
+        _id: "exp_1",
+        orgId: "org_1",
+        deletedAt: undefined,
+        date: new Date(now - 30 * 86400000).toISOString().split("T")[0],
+        store: "Woolworths",
+        lineItems: [
+          { description: "Milk 2L", quantity: 1, unitPrice: 3.50, totalPrice: 3.50 },
+          { description: "Bread", quantity: 2, unitPrice: 2.50, totalPrice: 5.00 },
+        ],
+      },
+      {
+        _id: "exp_2",
+        orgId: "org_1",
+        deletedAt: undefined,
+        date: new Date(now - 10 * 86400000).toISOString().split("T")[0],
+        store: "Woolworths",
+        lineItems: [
+          { description: "Milk 2L", quantity: 1, unitPrice: 4.20, totalPrice: 4.20 },
+        ],
+      },
+    ];
+    const ctx = createMockCtx(validIdentity(), { expenses });
+    const result = await priceTrends.handler(ctx as never, {}) as Array<{ description: string; purchaseCount: number; latestPrice: number }>;
+    const milk = result.find((t) => t.description === "Milk 2L");
+    expect(milk).toBeDefined();
+    expect(milk!.purchaseCount).toBe(2);
+    expect(milk!.latestPrice).toBe(4.20);
+    expect(milk!.firstPrice).toBe(3.50);
+  });
+
+  it("excludes items with fewer than 2 purchases", async () => {
+    const { priceTrends } = await import("../../convex/functions/analytics");
+    const now = Date.now();
+    const expenses = [
+      {
+        _id: "exp_1",
+        orgId: "org_1",
+        deletedAt: undefined,
+        date: new Date(now - 5 * 86400000).toISOString().split("T")[0],
+        store: "Coles",
+        lineItems: [
+          { description: "Single Purchase", quantity: 1, unitPrice: 9.99, totalPrice: 9.99 },
+        ],
+      },
+    ];
+    const ctx = createMockCtx(validIdentity(), { expenses });
+    const result = await priceTrends.handler(ctx as never, {}) as Array<{ description: string }>;
+    expect(result).toEqual([]);
+  });
+
+  it("excludes deleted expenses", async () => {
+    const { priceTrends } = await import("../../convex/functions/analytics");
+    const now = Date.now();
+    const expenses = [
+      {
+        _id: "exp_1",
+        orgId: "org_1",
+        deletedAt: 12345,
+        date: new Date(now - 5 * 86400000).toISOString().split("T")[0],
+        store: "Coles",
+        lineItems: [{ description: "Milk", quantity: 1, unitPrice: 3.50, totalPrice: 3.50 }],
+      },
+    ];
+    const ctx = createMockCtx(validIdentity(), { expenses });
+    const result = await priceTrends.handler(ctx as never, {}) as Array<{ description: string }>;
+    expect(result).toEqual([]);
   });
 });

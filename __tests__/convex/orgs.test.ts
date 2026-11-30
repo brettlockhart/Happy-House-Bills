@@ -55,6 +55,10 @@ vi.mock("../../convex/auth", () => ({
   requireAuthenticatedOrg,
 }));
 
+vi.mock("../../convex/functions/permissions", () => ({
+  assertOrgAdminAccess: vi.fn().mockResolvedValue(undefined),
+}));
+
 const mockFetch = vi.fn();
 global.fetch = mockFetch as unknown as typeof fetch;
 
@@ -623,5 +627,94 @@ describe("orgs:deleteAccount", () => {
     expect(result.export.settlements[1].id).toBe("set_2");
     expect(ctx.db.patch).toHaveBeenCalledTimes(4); // 1 expense + 2 settlements + 1 membership
     expect(ctx.db.insert).toHaveBeenCalledWith("auditLogs", expect.objectContaining({ action: "deleteAccount" }));
+  });
+});
+
+describe("orgs:updateBaseCurrency", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user_1", orgId: "org_1" });
+  });
+
+  it("validates currency is 3-letter ISO code", async () => {
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user_1", orgId: "org_1" });
+    const { updateBaseCurrency } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    await expect(
+      updateBaseCurrency.handler(ctx, { baseCurrency: "US" }),
+    ).rejects.toThrow("Currency must be a 3-letter");
+  });
+
+  it("uppercases the currency code and patches the org", async () => {
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user_1", orgId: "org_1" });
+    const { updateBaseCurrency } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({ _id: "org_doc_1", slug: "org_1" }),
+      }),
+    });
+    const result = await updateBaseCurrency.handler(ctx, { baseCurrency: "aud" });
+    expect(result).toEqual({ baseCurrency: "AUD" });
+    expect(ctx.db.patch).toHaveBeenCalledWith("org_doc_1", expect.objectContaining({
+      baseCurrency: "AUD",
+    }));
+  });
+
+  it("throws when org not found", async () => {
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user_1", orgId: "org_1" });
+    const { updateBaseCurrency } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue(null),
+      }),
+    });
+    await expect(
+      updateBaseCurrency.handler(ctx, { baseCurrency: "AUD" }),
+    ).rejects.toThrow("Organisation not found");
+  });
+});
+
+describe("orgs:getOrgCurrency", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user_1", orgId: "org_1" });
+  });
+
+  it("returns the org baseCurrency", async () => {
+    const { getOrgCurrency } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({ _id: "org_1", baseCurrency: "AUD" }),
+      }),
+    });
+    const result = await getOrgCurrency.handler(ctx, {});
+    expect(result).toBe("AUD");
+  });
+
+  it("defaults to USD when org has no baseCurrency", async () => {
+    const { getOrgCurrency } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({ _id: "org_1" }),
+      }),
+    });
+    const result = await getOrgCurrency.handler(ctx, {});
+    expect(result).toBe("USD");
+  });
+
+  it("defaults to USD when org not found", async () => {
+    const { getOrgCurrency } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue(null),
+      }),
+    });
+    const result = await getOrgCurrency.handler(ctx, {});
+    expect(result).toBe("USD");
   });
 });

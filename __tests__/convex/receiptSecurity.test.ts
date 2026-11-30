@@ -211,3 +211,133 @@ describe("safe AI upgrades", () => {
       .rejects.toThrow("Daily OCR limit");
   });
 });
+
+describe("sanitiseResult edge cases", () => {
+  function mockResponse(overrides: Record<string, unknown> = {}) {
+    return {
+      store: "Woolworths",
+      date: "2025-06-15",
+      total: 45.99,
+      line_items: [{ description: "Milk", quantity: 1, unit_price: 3.50, total_price: 3.50, category_hint: "groceries" }],
+      confidence: 90,
+      ...overrides,
+    };
+  }
+
+  function mockFetchResponse(data: unknown) {
+    return vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: JSON.stringify(data) } }],
+        usage: {},
+      }),
+    }) as unknown as typeof fetch;
+  }
+
+  it("includes voided items as negative line items (not excluded)", async () => {
+    globalThis.fetch = mockFetchResponse(mockResponse({
+      total: 0,
+      line_items: [
+        { description: "Item A", quantity: 1, unit_price: 19.99, total_price: 19.99 },
+        { description: "Item A Void", quantity: 1, unit_price: -19.99, total_price: -19.99 },
+      ],
+    }));
+    const { sanitiseResult } = await import("../../convex/functions/ocrOpenRouter");
+    const result = sanitiseResult(mockResponse({
+      total: 0,
+      line_items: [
+        { description: "Item A", quantity: 1, unit_price: 19.99, total_price: 19.99 },
+        { description: "Item A Void", quantity: 1, unit_price: -19.99, total_price: -19.99 },
+      ],
+    }));
+    expect(result.lineItems).toHaveLength(2);
+    expect(result.lineItems![1]!.totalPrice).toBe(-19.99);
+  });
+
+  it("flags total mismatch when items don't match any candidate", async () => {
+    const { sanitiseResult } = await import("../../convex/functions/ocrOpenRouter");
+    const result = sanitiseResult({
+      store: "Test",
+      date: "2025-06-15",
+      total: 100,
+      subtotal: 50,
+      line_items: [{ description: "Item", quantity: 1, unit_price: 10, total_price: 10 }],
+      confidence: 90,
+    });
+    expect(result.totalMismatch).toBeDefined();
+    expect(Math.abs(result.totalMismatch!.difference)).toBeGreaterThan(0.05);
+  });
+
+  it("does not flag mismatch when items match subtotal", async () => {
+    const { sanitiseResult } = await import("../../convex/functions/ocrOpenRouter");
+    const result = sanitiseResult({
+      store: "Test",
+      date: "2025-06-15",
+      total: 11.22,
+      subtotal: 9.99,
+      tax_total: 1.23,
+      tax_inclusive: false,
+      line_items: [{ description: "Item", quantity: 1, unit_price: 9.99, total_price: 9.99 }],
+      confidence: 90,
+    });
+    expect(result.totalMismatch).toBeUndefined();
+  });
+
+  it("strips store variant suffixes", async () => {
+    const { sanitiseResult } = await import("../../convex/functions/ocrOpenRouter");
+    const result = sanitiseResult({
+      store: "Woolworths Metro",
+      date: "2025-06-15",
+      total: 10,
+      line_items: [{ description: "Milk", quantity: 1, unit_price: 10, total_price: 10 }],
+      confidence: 90,
+    });
+    expect(result.store).toBe("Woolworths");
+    expect(result.storeNote).toContain("Normalised");
+  });
+
+  it("handles missing store name", async () => {
+    const { sanitiseResult } = await import("../../convex/functions/ocrOpenRouter");
+    const result = sanitiseResult({
+      store: null,
+      date: "2025-06-15",
+      total: 10,
+      line_items: [{ description: "Milk", quantity: 1, unit_price: 10, total_price: 10 }],
+      confidence: 90,
+    });
+    expect(result.store).toBeUndefined();
+    expect(result.storeNote).toContain("not found");
+  });
+
+  it("extracts tax fields", async () => {
+    const { sanitiseResult } = await import("../../convex/functions/ocrOpenRouter");
+    const result = sanitiseResult({
+      store: "Test",
+      date: "2025-06-15",
+      total: 11.22,
+      tax_total: 1.23,
+      tax_inclusive: false,
+      tax_rate: 10,
+      subtotal: 9.99,
+      line_items: [{ description: "Item", quantity: 1, unit_price: 9.99, total_price: 9.99 }],
+      confidence: 90,
+    });
+    expect(result.taxTotal).toBe(1.23);
+    expect(result.taxInclusive).toBe(false);
+    expect(result.taxRate).toBe(10);
+    expect(result.subtotal).toBe(9.99);
+  });
+
+  it("returns null tax fields when no tax shown", async () => {
+    const { sanitiseResult } = await import("../../convex/functions/ocrOpenRouter");
+    const result = sanitiseResult({
+      store: "Test",
+      date: "2025-06-15",
+      total: 10,
+      line_items: [{ description: "Item", quantity: 1, unit_price: 10, total_price: 10 }],
+      confidence: 90,
+    });
+    expect(result.taxTotal).toBeUndefined();
+    expect(result.taxInclusive).toBeUndefined();
+  });
+});
