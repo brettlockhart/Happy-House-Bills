@@ -8,7 +8,6 @@ import SettleUpModal from "~/components/SettleUpModal.vue";
 import AIReviewModal from "~/components/AIReviewModal.vue";
 import NotificationBell from "~/components/NotificationBell.vue";
 import NotificationPreferencesModal from "~/components/NotificationPreferencesModal.vue";
-import GroupSwitcher from "~/components/GroupSwitcher.vue";
 import { useDateFormat } from "~/composables/useDateFormat";
 import { useCurrency } from "~/composables/useCurrency";
 import type { Id } from "~/convex/_generated/dataModel";
@@ -246,7 +245,6 @@ function handleNotificationPreferencesOpen() {
             <option v-for="cur in currencies" :key="cur" :value="cur">{{ cur }} {{ currencyMeta[cur]?.name }}</option>
           </select>
         </label>
-        <GroupSwitcher />
       </div>
     </header>
 

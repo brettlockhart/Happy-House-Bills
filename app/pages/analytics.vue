@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import AnalyticsDashboard from "~/components/AnalyticsDashboard.vue";
 import NotificationBell from "~/components/NotificationBell.vue";
-import GroupSwitcher from "~/components/GroupSwitcher.vue";
 
 const isNotificationsOpen = ref(false);
 
@@ -19,7 +18,6 @@ function handleNotificationNavigate(path: string) {
       </div>
       <div class="hhb-page-header__actions">
         <NotificationBell v-model="isNotificationsOpen" @navigate="handleNotificationNavigate" />
-        <GroupSwitcher />
       </div>
     </header>
 
