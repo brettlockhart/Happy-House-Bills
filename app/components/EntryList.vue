@@ -82,6 +82,7 @@ const entries = computed(() => {
     categoryIcon?: string;
     categoryId?: Id<"categories">;
     isPending: boolean;
+    isSettled?: boolean;
     isMine: boolean;
     isPersonal: boolean;
     hasReceipt: boolean;
@@ -114,6 +115,7 @@ const entries = computed(() => {
   }
 
   for (const sett of settlements.value) {
+    const settStatus = (sett as Record<string, unknown>).status as string | undefined;
     all.push({
       type: "settlement",
       id: sett._id,
@@ -122,8 +124,11 @@ const entries = computed(() => {
       description: sett.fromUser === props.currentUserId
         ? `You paid your partner`
         : `Your partner paid you`,
-      isPending: false,
+      isPending: settStatus === "pending",
+      isSettled: settStatus === "settled",
       isMine: sett.fromUser === props.currentUserId,
+      hasReceipt: false,
+      isPersonal: false,
       paidBy: sett.fromUser,
     });
   }
@@ -302,26 +307,34 @@ async function handleQuickCategorise(category: Category) {
     </div>
 
     <ul v-else class="hhb-entries" role="list">
-      <li
-        v-for="entry in entries"
-        :key="entryKey(entry)"
-        class="hhb-entry"
-      >
-        <div class="hhb-entry__row">
-          <span
-            class="hhb-entry__avatar"
-            :class="`hhb-entry__avatar--${entry.type}`"
-            aria-hidden="true"
+        <li
+          v-for="entry in entries"
+          :key="entryKey(entry)"
+          class="hhb-entry"
+          :class="{ 'hhb-entry--settled': entry.type === 'settlement' && entry.isSettled }"
+        >
+          <div
+            v-if="entry.type === 'settlement' && entry.isSettled"
+            class="hhb-settlement-divider"
           >
-            {{ entry.type === "settlement" ? "⇄" : (entry.categoryIcon || "•") }}
-          </span>
+            <span class="hhb-settlement-divider__text">Settled up to here</span>
+          </div>
+          <div class="hhb-entry__row">
+            <span
+              class="hhb-entry__avatar"
+              :class="`hhb-entry__avatar--${entry.type}`"
+              aria-hidden="true"
+            >
+              {{ entry.type === "settlement" ? "⇄" : (entry.categoryIcon || "•") }}
+            </span>
 
-          <div class="hhb-entry-main">
-            <div class="hhb-entry__topline">
-              <span class="hhb-entry-type" :class="entry.type">
-                {{ entry.type === "settlement" ? "Settlement" : (entry.description || "Expense") }}
-              </span>
-              <span v-if="entry.isPending" class="hhb-badge hhb-badge--warning">Pending</span>
+            <div class="hhb-entry-main">
+              <div class="hhb-entry__topline">
+                <span class="hhb-entry-type" :class="entry.type">
+                  {{ entry.type === "settlement" ? "Settlement" : (entry.description || "Expense") }}
+                </span>
+                <span v-if="entry.type === 'settlement' && entry.isSettled" class="hhb-badge hhb-badge--settled">Settled</span>
+                <span v-else-if="entry.isPending" class="hhb-badge hhb-badge--warning">Pending</span>
               <span v-if="entry.isPersonal" class="hhb-badge hhb-badge--personal">Personal</span>
               <span v-if="entry.needsReview" class="hhb-badge hhb-badge--warning">Verify OCR</span>
             </div>
@@ -619,6 +632,28 @@ async function handleQuickCategorise(category: Category) {
   font-size: var(--hhb-text-xs);
   padding: 0.1rem 0.4rem;
   border-radius: var(--hhb-radius-sm);
+}
+.hhb-badge--settled {
+  background: var(--hhb-color-success-subtle, rgba(34,197,94,0.15));
+  color: var(--hhb-color-success);
+  font-size: var(--hhb-text-xs);
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--hhb-radius-sm);
+}
+.hhb-entry--settled {
+  opacity: 0.6;
+}
+.hhb-settlement-divider {
+  display: flex;
+  align-items: center;
+  padding: var(--hhb-space-2) var(--hhb-space-5);
+  border-bottom: 1px solid var(--hhb-color-border);
+}
+.hhb-settlement-divider__text {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 .hhb-entry__delete:hover { opacity: 1; }
 

@@ -40,6 +40,23 @@ vi.mock("~/composables/useAuth", () => ({
   }),
 }));
 
+vi.mock("~/composables/useExpenses", () => ({
+  useBalance: () => ({
+    balance: computed(() => 50),
+    owesWhom: computed(() => "user2"),
+  }),
+}));
+
+vi.mock("~/composables/useCurrency", () => ({
+  formatCurrencyAmount: (amount: number) => `$${amount.toFixed(2)}`,
+  useCurrency: () => ({
+    orgCurrency: { value: "USD" },
+    setOrgCurrency: vi.fn(),
+    currencies: ["USD"],
+    currencyMeta: { USD: { locale: "en-US", name: "US Dollar" } },
+  }),
+}));
+
 describe("SettleUpModal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -83,7 +100,8 @@ describe("SettleUpModal", () => {
       },
     });
 
-    await wrapper.find("button[type=\"button\"]").element.click();
+    const cancelBtn = wrapper.findAll("button[type=\"button\"]").find((b) => b.text().includes("Cancel"));
+    await cancelBtn!.element.click();
     expect(wrapper.emitted("close")).toBeTruthy();
   });
 

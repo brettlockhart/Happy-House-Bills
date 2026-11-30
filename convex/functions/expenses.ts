@@ -636,32 +636,51 @@ export const balance = query({
       .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .collect();
 
+    // Subtract settled settlements from the balance
+    const settlements = await ctx.db
+      .query("settlements")
+      .withIndex("by_org", (q) => q.eq("orgId", orgId))
+      .filter((q) => q.eq(q.field("status"), "settled"))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .collect();
+
     let balance = 0;
     for (const exp of expenses) {
       // Determine current user's share percent for this expense
       let ownPercent: number;
       if (exp.shares && exp.shares.length > 0) {
-        // N-party: use shares array
         const entry = exp.shares.find((s) => s.userId === userId);
         ownPercent = entry?.percent ?? 0;
       } else if (exp.share !== undefined) {
-        // Legacy 2-party: scalar share field represents payer's percentage
         if (exp.paidBy === userId) {
           ownPercent = exp.share;
         } else {
           ownPercent = 100 - exp.share;
         }
       } else {
-        // Legacy no-share: default 2-party where non-payer owes 100%
         ownPercent = exp.paidBy === userId ? 0 : 100;
       }
 
+      if (exp.isPersonal) {
+        // Personal expenses don't affect the shared balance
+        continue;
+      }
+
       if (exp.paidBy === userId) {
-        // Payer: others owe their share = (100 - ownPercent)%
         balance -= exp.amount * ((100 - ownPercent) / 100);
       } else {
-        // Non-payer: owes their own share = ownPercent%
         balance += exp.amount * (ownPercent / 100);
+      }
+    }
+
+    // Subtract settled payments: if I paid the other person, my balance decreases
+    for (const sett of settlements) {
+      if (sett.fromUser === userId) {
+        // I paid them — reduces what I'm owed
+        balance -= sett.amount;
+      } else if (sett.toUser === userId) {
+        // They paid me — increases what I owe
+        balance += sett.amount;
       }
     }
 

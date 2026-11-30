@@ -129,3 +129,76 @@ export const list = query({
       .collect();
   },
 });
+
+export const confirm = mutation({
+  args: { settlementId: v.id("settlements") },
+  handler: async (ctx, args) => {
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx);
+
+    const settlement = await ctx.db.get(args.settlementId);
+    if (!settlement) throw new Error("Settlement not found");
+    if (settlement.orgId !== orgId) throw new Error("Access denied");
+    if (settlement.deletedAt !== undefined) throw new Error("Settlement is deleted");
+    if (settlement.status === "settled") throw new Error("Settlement is already settled");
+    if (settlement.status === "canceled") throw new Error("Settlement is canceled");
+
+    // Only the recipient (toUser) can confirm — they're acknowledging they received the payment
+    if (settlement.toUser !== userId) {
+      throw new Error("Only the recipient can confirm a settlement");
+    }
+
+    await ctx.db.patch(args.settlementId, {
+      status: "settled",
+      confirmedBy: userId,
+      confirmedAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("auditLogs", {
+      orgId,
+      userId,
+      action: "confirmSettlement",
+      resource: "settlement",
+      resourceId: args.settlementId,
+      metadata: { amount: settlement.amount },
+      createdAt: Date.now(),
+    });
+
+    return { id: args.settlementId };
+  },
+});
+
+export const cancel = mutation({
+  args: { settlementId: v.id("settlements") },
+  handler: async (ctx, args) => {
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx);
+
+    const settlement = await ctx.db.get(args.settlementId);
+    if (!settlement) throw new Error("Settlement not found");
+    if (settlement.orgId !== orgId) throw new Error("Access denied");
+    if (settlement.deletedAt !== undefined) throw new Error("Settlement is deleted");
+    if (settlement.status === "settled") throw new Error("Cannot cancel a settled settlement");
+
+    // Either the sender or recipient can cancel a pending settlement
+    if (settlement.fromUser !== userId && settlement.toUser !== userId) {
+      throw new Error("Only settlement participants can cancel");
+    }
+
+    await ctx.db.patch(args.settlementId, {
+      status: "canceled",
+      updatedAt: Date.now(),
+    });
+
+    await ctx.db.insert("auditLogs", {
+      orgId,
+      userId,
+      action: "cancelSettlement",
+      resource: "settlement",
+      resourceId: args.settlementId,
+      metadata: {},
+      createdAt: Date.now(),
+    });
+
+    return { id: args.settlementId };
+  },
+});
