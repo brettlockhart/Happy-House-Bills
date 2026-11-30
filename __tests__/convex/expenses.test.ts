@@ -1180,3 +1180,236 @@ describe("SEC-D7-008: Return values contain no PII", () => {
     );
   });
 });
+
+describe("expenses.update", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  function ownExpense(overrides: Record<string, unknown> = {}) {
+    return {
+      _id: "exp_1",
+      orgId: "org_1",
+      enteredBy: "user_1",
+      amount: 50,
+      category: "groceries",
+      status: "approved",
+      deletedAt: undefined,
+      date: "2025-01-15",
+      ...overrides,
+    };
+  }
+
+  it("throws when expense not found", async () => {
+    const { update } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenseToGet: null });
+    await expect(
+      update.handler(ctx as never, { expenseId: "exp_1" as never, amount: 100 }),
+    ).rejects.toThrow("Expense not found");
+  });
+
+  it("throws when expense belongs to different org", async () => {
+    const { update } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: ownExpense({ orgId: "other_org" }),
+    });
+    await expect(
+      update.handler(ctx as never, { expenseId: "exp_1" as never, amount: 100 }),
+    ).rejects.toThrow("Access denied");
+  });
+
+  it("throws when caller is not the creator", async () => {
+    const { update } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: ownExpense({ enteredBy: "user_2" }),
+    });
+    await expect(
+      update.handler(ctx as never, { expenseId: "exp_1" as never, amount: 100 }),
+    ).rejects.toThrow("Only the expense creator can edit");
+  });
+
+  it("throws when expense is rejected", async () => {
+    const { update } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: ownExpense({ status: "rejected" }),
+    });
+    await expect(
+      update.handler(ctx as never, { expenseId: "exp_1" as never, amount: 100 }),
+    ).rejects.toThrow("Rejected expenses cannot be edited");
+  });
+
+  it("patches only supplied fields and inserts audit log", async () => {
+    const { update } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: ownExpense(),
+    });
+    const result = await update.handler(ctx as never, {
+      expenseId: "exp_1" as never,
+      amount: 75,
+      notes: "Updated notes",
+    });
+    expect(result).toEqual({ id: "exp_1" });
+    const patchCall = ctx._patchCalls?.find((p) => p.id === "exp_1");
+    expect(patchCall?.data.amount).toBe(75);
+    expect(patchCall?.data.notes).toBe("Updated notes");
+    expect(patchCall?.data.updatedAt).toBeDefined();
+    const auditInsert = ctx._insertCalls?.find((i) => i.action === "updateExpense");
+    expect(auditInsert).toBeDefined();
+    expect(auditInsert?.resourceId).toBe("exp_1");
+  });
+
+  it("validates amount bounds", async () => {
+    const { update } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenseToGet: ownExpense() });
+    await expect(
+      update.handler(ctx as never, { expenseId: "exp_1" as never, amount: 0 }),
+    ).rejects.toThrow("Amount must be a positive");
+    await expect(
+      update.handler(ctx as never, { expenseId: "exp_1" as never, amount: 2_000_000 }),
+    ).rejects.toThrow("Amount must be a positive");
+  });
+
+  it("validates currency is 3-letter ISO code", async () => {
+    const { update } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenseToGet: ownExpense() });
+    await expect(
+      update.handler(ctx as never, { expenseId: "exp_1" as never, currency: "US" }),
+    ).rejects.toThrow("Currency must be a 3-letter");
+  });
+
+  it("validates tax rate range", async () => {
+    const { update } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenseToGet: ownExpense() });
+    await expect(
+      update.handler(ctx as never, { expenseId: "exp_1" as never, taxRate: 150 }),
+    ).rejects.toThrow("Tax rate must be");
+  });
+});
+
+describe("expenses.remove", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("soft-deletes an expense owned by the caller", async () => {
+    const { remove } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: {
+        _id: "exp_1",
+        orgId: "org_1",
+        enteredBy: "user_1",
+        deletedAt: undefined,
+        amount: 50,
+      },
+    });
+    const result = await remove.handler(ctx as never, { expenseId: "exp_1" as never });
+    expect(result).toEqual({ id: "exp_1" });
+    const patch = ctx._patchCalls?.find((p) => p.id === "exp_1");
+    expect(patch?.data.deletedAt).toBeDefined();
+    expect(patch?.data.updatedAt).toBeDefined();
+    const audit = ctx._insertCalls?.find((i) => i.action === "deleteExpense");
+    expect(audit).toBeDefined();
+  });
+
+  it("throws when already deleted", async () => {
+    const { remove } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: {
+        _id: "exp_1",
+        orgId: "org_1",
+        enteredBy: "user_1",
+        deletedAt: 12345,
+        amount: 50,
+      },
+    });
+    await expect(
+      remove.handler(ctx as never, { expenseId: "exp_1" as never }),
+    ).rejects.toThrow("already deleted");
+  });
+
+  it("throws when not the creator", async () => {
+    const { remove } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: {
+        _id: "exp_1",
+        orgId: "org_1",
+        enteredBy: "user_2",
+        deletedAt: undefined,
+        amount: 50,
+      },
+    });
+    await expect(
+      remove.handler(ctx as never, { expenseId: "exp_1" as never }),
+    ).rejects.toThrow("Only the expense creator");
+  });
+});
+
+describe("expenses.getReceiptUrls", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("throws when expense not found", async () => {
+    const { getReceiptUrls } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenseToGet: null });
+    await expect(
+      getReceiptUrls.handler(ctx as never, { expenseId: "exp_1" as never }),
+    ).rejects.toThrow("Expense not found");
+  });
+
+  it("throws when expense belongs to different org", async () => {
+    const { getReceiptUrls } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: { _id: "exp_1", orgId: "other_org", receiptImageId: "img_1" },
+    });
+    await expect(
+      getReceiptUrls.handler(ctx as never, { expenseId: "exp_1" as never }),
+    ).rejects.toThrow("Expense not found");
+  });
+
+  it("returns empty array when no receipt images", async () => {
+    const { getReceiptUrls } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: { _id: "exp_1", orgId: "org_1" },
+    });
+    ctx.storage = { getUrl: () => Promise.resolve(null) } as never;
+    const result = await getReceiptUrls.handler(ctx as never, { expenseId: "exp_1" as never });
+    expect(result).toEqual([]);
+  });
+
+  it("returns URLs for receipt images", async () => {
+    const { getReceiptUrls } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: {
+        _id: "exp_1",
+        orgId: "org_1",
+        receiptImageIds: ["img_1", "img_2"],
+      },
+    });
+    ctx.storage = {
+      getUrl: (id: string) => Promise.resolve(
+        id === "img_1" ? "https://example.com/img1.jpg" : id === "img_2" ? "https://example.com/img2.jpg" : null,
+      ),
+    } as never;
+    const result = await getReceiptUrls.handler(ctx as never, { expenseId: "exp_1" as never });
+    expect(result).toEqual(["https://example.com/img1.jpg", "https://example.com/img2.jpg"]);
+  });
+
+  it("filters out null URLs", async () => {
+    const { getReceiptUrls } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: {
+        _id: "exp_1",
+        orgId: "org_1",
+        receiptImageIds: ["img_1", "img_expired"],
+      },
+    });
+    ctx.storage = {
+      getUrl: (id: string) => Promise.resolve(
+        id === "img_1" ? "https://example.com/img1.jpg" : null,
+      ),
+    } as never;
+    const result = await getReceiptUrls.handler(ctx as never, { expenseId: "exp_1" as never });
+    expect(result).toEqual(["https://example.com/img1.jpg"]);
+  });
+});
