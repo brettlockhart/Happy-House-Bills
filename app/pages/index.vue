@@ -231,9 +231,6 @@ async function handleAIReviewDismiss(id: string) {
         >
           Settle Up
         </button>
-        <NuxtLink to="/analytics" class="hhb-btn hhb-btn--secondary">
-          Analytics
-        </NuxtLink>
         <label class="hhb-date-format-selector">
           <span class="hhb-date-format-icon" aria-hidden="true">&#128197;</span>
           <select

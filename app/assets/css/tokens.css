@@ -94,10 +94,49 @@
   color-scheme: light;
 }
 
-/* Dark mode — opt-in via [data-theme="dark"] or prefers-color-scheme */
-[data-theme="dark"],
+/* Dark mode — explicit via [data-theme="dark"] on <html> */
+:root[data-theme="dark"] {
+  --hhb-color-primary: #818cf8;
+  --hhb-color-primary-dark: #6366f1;
+  --hhb-color-primary-light: #a5b4fc;
+  --hhb-color-primary-subtle: #1e1b4b;
+  --hhb-color-primary-contrast: #1e1b4b;
+  --hhb-color-primary-hover: #6366f1;
+
+  --hhb-color-bg: #0f172a;
+  --hhb-color-bg-alt: #131c31;
+  --hhb-color-bg-elevated: #1e293b;
+  --hhb-color-bg-sunken: #0f172a;
+  --hhb-color-border: #2d3a52;
+  --hhb-color-border-strong: #3d4d6a;
+
+  --hhb-color-text: #e2e8f0;
+  --hhb-color-text-secondary: #94a3b8;
+  --hhb-color-text-muted: #64748b;
+  --hhb-color-text-inverse: #0f172a;
+
+  --hhb-color-error: #f87171;
+  --hhb-color-error-subtle: #2a1414;
+  --hhb-color-warning: #fbbf24;
+  --hhb-color-warning-subtle: #2a1f08;
+  --hhb-color-success: #2dd4bf;
+  --hhb-color-success-subtle: #0a2e2a;
+  --hhb-color-info: #60a5fa;
+  --hhb-color-info-subtle: #172554;
+
+  --hhb-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+  --hhb-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4);
+  --hhb-shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4);
+  --hhb-shadow-lg: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+  --hhb-shadow-xl: 0 20px 40px -12px rgba(0, 0, 0, 0.6);
+  --hhb-ring: 0 0 0 3px rgba(129, 140, 248, 0.3);
+
+  color-scheme: dark;
+}
+
+/* Dark mode — auto via prefers-color-scheme (only when no explicit theme is set) */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) {
     --hhb-color-primary: #818cf8;
     --hhb-color-primary-dark: #6366f1;
     --hhb-color-primary-light: #a5b4fc;
