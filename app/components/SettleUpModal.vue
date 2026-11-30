@@ -28,6 +28,7 @@ const form = reactive({
   amount: 0,
   fromUser: props.currentUserId,
   toUser: props.partnerUserId,
+  notes: "",
 });
 
 const balanceText = computed(() => {
@@ -62,6 +63,7 @@ function handleSubmit() {
   if (form.amount <= 0) return;
   emit("submit", { ...form });
   form.amount = 0;
+  form.notes = "";
   form.fromUser = props.currentUserId;
   form.toUser = props.partnerUserId;
 }
@@ -99,6 +101,17 @@ function handleSubmit() {
               <span>{{ partnerName }} pays you</span>
             </label>
           </div>
+        </div>
+        <div class="hhb-field">
+          <label class="hhb-label" for="settle-notes">Notes <span class="hhb-hint">(optional)</span></label>
+          <textarea
+            id="settle-notes"
+            v-model="form.notes"
+            class="hhb-input settle-notes"
+            placeholder="e.g. Paid via Venmo, confirmation #12345"
+            maxlength="1000"
+            rows="2"
+          />
         </div>
         <p class="settle-hint">
           Recording a settlement adds it to the ledger. The recipient confirms
@@ -151,5 +164,10 @@ function handleSubmit() {
   color: var(--hhb-color-text-secondary);
   line-height: 1.4;
   margin: var(--hhb-space-1) 0;
+}
+.settle-notes {
+  width: 100%;
+  resize: vertical;
+  font-family: inherit;
 }
 </style>

@@ -23,6 +23,7 @@ export const create = mutation({
     fromUser: v.string(),
     toUser: v.string(),
     date: v.string(),
+    notes: v.optional(v.string()),
     status: v.optional(v.union(v.literal("pending"), v.literal("settled"), v.literal("canceled"))),
   },
   handler: async (ctx, args) => {
@@ -50,6 +51,7 @@ export const create = mutation({
       fromUser: args.fromUser,
       toUser: args.toUser,
       date: args.date,
+      notes: args.notes?.trim().slice(0, 1000) || undefined,
       status: settlementStatus,
       createdAt: now,
       updatedAt: now,

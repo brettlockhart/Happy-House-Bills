@@ -25,6 +25,10 @@ interface MockSettlement {
   date: string;
   fromUser: string;
   toUser: string;
+  status?: string;
+  notes?: string;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 const mockApprove = vi.fn().mockResolvedValue({});

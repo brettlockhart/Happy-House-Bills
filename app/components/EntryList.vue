@@ -86,6 +86,7 @@ const entries = computed(() => {
     isMine: boolean;
     isPersonal: boolean;
     hasReceipt: boolean;
+    notes?: string;
     paidBy: string;
     store?: string;
     lineItems?: EntryLineItem[];
@@ -129,6 +130,7 @@ const entries = computed(() => {
       isMine: sett.fromUser === props.currentUserId,
       hasReceipt: false,
       isPersonal: false,
+      notes: (sett as Record<string, unknown>).notes as string | undefined,
       paidBy: sett.fromUser,
     });
   }
@@ -360,6 +362,7 @@ async function handleQuickCategorise(category: Category) {
                 :icon="entry.categoryIcon"
               />
             </div>
+            <p v-if="entry.notes" class="hhb-entry-notes">{{ entry.notes }}</p>
           </div>
 
           <div class="hhb-entry__right">
@@ -599,6 +602,12 @@ async function handleQuickCategorise(category: Category) {
 .hhb-entry-date {
   font-size: var(--hhb-text-xs);
   color: var(--hhb-color-text-secondary);
+}
+.hhb-entry-notes {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+  margin-top: 2px;
+  line-height: 1.3;
 }
 
 .hhb-entry__right {

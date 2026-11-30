@@ -70,6 +70,7 @@ export default defineSchema({
     toUser: v.string(),
     date: v.string(),
     status: v.optional(v.union(v.literal("pending"), v.literal("settled"), v.literal("canceled"))),
+    notes: v.optional(v.string()),
     confirmedBy: v.optional(v.string()),
     confirmedAt: v.optional(v.number()),
     createdAt: v.number(),
