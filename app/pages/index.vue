@@ -239,7 +239,7 @@ function handleNotificationPreferencesOpen() {
           <select
             v-model="orgCurrency"
             class="hhb-input hhb-currency-select"
-            title="Group currency"
+            title="Currency"
             @change="setOrgCurrency(orgCurrency)"
           >
             <option v-for="cur in currencies" :key="cur" :value="cur">{{ cur }} {{ currencyMeta[cur]?.name }}</option>

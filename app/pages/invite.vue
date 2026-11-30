@@ -9,7 +9,7 @@
 
       <div v-else-if="loading" class="invite-loading">
         <h1 class="invite-title">Accepting invitation&hellip;</h1>
-        <p class="invite-subtitle">Please wait while we add you to your household.</p>
+        <p class="invite-subtitle">Please wait while we add you to your shared household.</p>
       </div>
 
       <div v-else-if="errorMessage" class="invite-error">
@@ -21,7 +21,7 @@
       <div v-else-if="accepted" class="invite-success">
         <h1 class="invite-title">Joined {{ orgName }}!</h1>
         <p class="invite-subtitle">
-          You've been added as {{ role }} to your household. You can now start tracking expenses.
+          You've joined {{ orgName || "your household" }}! You can now start tracking expenses together.
         </p>
         <button class="invite-btn" @click="goToDashboard">Go to dashboard</button>
       </div>
@@ -50,7 +50,6 @@ const loading = ref(false);
 const errorMessage = ref("");
 const accepted = ref(false);
 const orgName = ref("");
-const role = ref("member");
 
 async function handleAccept() {
   if (!token.value) return;
@@ -61,7 +60,6 @@ async function handleAccept() {
     const result = await acceptInvite({ token: token.value });
     accepted.value = true;
     orgName.value = result.orgName ?? "your household";
-    role.value = result.role ?? "member";
   } catch (e: unknown) {
     errorMessage.value =
       (e as Error)?.message ?? "Unable to accept invitation. Please try again.";

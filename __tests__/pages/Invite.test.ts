@@ -57,7 +57,7 @@ describe("Invite.vue page", () => {
     await wrapper.vm.$nextTick();
     expect(wrapper.find(".invite-success").exists()).toBe(true);
     expect(wrapper.text()).toContain("Joined Test Household!");
-    expect(wrapper.text()).toContain("member");
+    expect(wrapper.text()).toContain("tracking expenses together");
   });
 
   it("shows error state when accept fails", async () => {

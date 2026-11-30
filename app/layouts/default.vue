@@ -5,7 +5,7 @@ import NotificationBell from "~/components/NotificationBell.vue";
 const { user } = useAuth();
 const isNotificationsOpen = ref(false);
 
-const displayName = computed(() => user.value?.fullName || "Your household");
+const displayName = computed(() => user.value?.fullName || "Our Household");
 const initials = computed(() => {
   const name = displayName.value.trim();
   if (!name) return "HH";

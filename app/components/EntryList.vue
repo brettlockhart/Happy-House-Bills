@@ -120,8 +120,8 @@ const entries = computed(() => {
       date: sett.date,
       amount: sett.amount,
       description: sett.fromUser === props.currentUserId
-        ? `You paid ${sett.toUser === props.currentUserId ? "them" : "partner"}`
-        : `Partner paid you`,
+        ? `You paid your partner`
+        : `Your partner paid you`,
       isPending: false,
       isMine: sett.fromUser === props.currentUserId,
       paidBy: sett.fromUser,
