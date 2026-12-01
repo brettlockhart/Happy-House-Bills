@@ -243,6 +243,21 @@ export default defineSchema({
     .index("by_user_region", ["userId", "region"])
     .index("by_user_timezone", ["userId", "timezone"]),
 
+  // Settle-up reminders — recurring notifications to settle balances
+  settleUpReminders: defineTable({
+    orgId: v.string(),
+    frequency: v.string(),         // "weekly", "fortnightly", "monthly", "1st", "15th"
+    nextDate: v.string(),           // ISO date "2026-12-01"
+    active: v.boolean(),
+    createdBy: v.string(),
+    lastSentAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_org_active", ["orgId", "active"])
+    .index("by_nextDate", ["nextDate", "active"]),
+
   receiptUploads: defineTable({
     storageId: v.id("_storage"),
     orgId: v.string(),

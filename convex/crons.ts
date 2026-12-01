@@ -15,4 +15,10 @@ crons.daily(
   internal.functions.retention.scheduleRetention,
 );
 
+crons.daily(
+  "settle-up-reminders",
+  { hourUTC: 5, minuteUTC: 0 },
+  internal.settleUpReminders.checkAndSend,
+);
+
 export default crons;

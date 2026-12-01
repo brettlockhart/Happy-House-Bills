@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { reactive, computed } from "vue";
+import { reactive, computed, ref } from "vue";
 import { useBalance } from "~/composables/useExpenses";
+import { useSettlements } from "~/composables/useSettlements";
 import { formatCurrencyAmount } from "~/composables/useCurrency";
+
+const { reminder, createReminder, deleteReminder } = useSettlements();
+const reminderFrequency = ref("monthly");
+const reminderError = ref<string | null>(null);
 
 const props = withDefaults(defineProps<{
   isOpen?: boolean;
@@ -67,6 +72,27 @@ function handleSubmit() {
   form.fromUser = props.currentUserId;
   form.toUser = props.partnerUserId;
 }
+
+async function handleCreateReminder() {
+  reminderError.value = null;
+  try {
+    await createReminder({
+      frequency: reminderFrequency.value as "weekly" | "fortnightly" | "monthly" | "1st" | "15th",
+      bypass: import.meta.dev,
+    });
+  } catch (e: unknown) {
+    reminderError.value = (e as Error)?.message || "Failed to set reminder";
+  }
+}
+
+async function handleDeleteReminder() {
+  reminderError.value = null;
+  try {
+    await deleteReminder({ bypass: import.meta.dev });
+  } catch (e: unknown) {
+    reminderError.value = (e as Error)?.message || "Failed to remove reminder";
+  }
+}
 </script>
 
 <template>
@@ -117,6 +143,32 @@ function handleSubmit() {
           Recording a settlement adds it to the ledger. The recipient confirms
           it once they receive the payment, then it's marked as settled.
         </p>
+
+        <div class="settle-reminder">
+          <label class="hhb-label">Remind us to settle</label>
+          <div v-if="reminder" class="settle-reminder-active">
+            <span class="settle-reminder-status">
+              Reminder set: every {{ reminder.frequency }} (next: {{ reminder.nextDate }})
+            </span>
+            <button type="button" class="hhb-btn hhb-btn--sm hhb-btn--ghost" @click="handleDeleteReminder">
+              Turn off
+            </button>
+          </div>
+          <div v-else class="settle-reminder-setup">
+            <select v-model="reminderFrequency" class="hhb-input settle-reminder-select">
+              <option value="weekly">Every week</option>
+              <option value="fortnightly">Every 2 weeks</option>
+              <option value="monthly">Every month</option>
+              <option value="1st">On the 1st of each month</option>
+              <option value="15th">On the 15th of each month</option>
+            </select>
+            <button type="button" class="hhb-btn hhb-btn--sm hhb-btn--secondary" @click="handleCreateReminder">
+              Set reminder
+            </button>
+          </div>
+          <p v-if="reminderError" class="settle-reminder-error">{{ reminderError }}</p>
+        </div>
+
         <div class="hhb-modal-actions">
           <button type="button" class="hhb-btn hhb-btn--secondary" @click="() => emit('close')">Cancel</button>
           <button type="submit" class="hhb-btn hhb-btn--primary">Record Settlement</button>
@@ -169,5 +221,35 @@ function handleSubmit() {
   width: 100%;
   resize: vertical;
   font-family: inherit;
+}
+.settle-reminder {
+  margin-top: var(--hhb-space-3);
+  padding-top: var(--hhb-space-3);
+  border-top: 1px solid var(--hhb-color-border);
+}
+.settle-reminder-active {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hhb-space-2);
+}
+.settle-reminder-status {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+}
+.settle-reminder-setup {
+  display: flex;
+  gap: var(--hhb-space-2);
+  align-items: center;
+}
+.settle-reminder-select {
+  width: auto;
+  min-width: 10rem;
+  font-size: var(--hhb-text-sm);
+}
+.settle-reminder-error {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-error);
+  margin-top: var(--hhb-space-1);
 }
 </style>

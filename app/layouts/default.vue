@@ -60,6 +60,9 @@ function handleNotificationNavigate(path: string) {
           <NuxtLink to="/analytics" class="hhb-nav-link" active-class="is-active">
             Analytics
           </NuxtLink>
+          <NuxtLink to="/settings" class="hhb-nav-link" active-class="is-active">
+            Settings
+          </NuxtLink>
         </nav>
 
         <div class="hhb-spacer" />

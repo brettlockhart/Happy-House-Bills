@@ -126,6 +126,47 @@ export const updateBaseCurrency = mutation({
   },
 });
 
+export const renameOrg = mutation({
+  args: {
+    name: v.string(),
+    bypass: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    await assertOrgAdminAccess(ctx, orgId, userId);
+    if (!args.name || !args.name.trim() || args.name.trim().length > 100) {
+      throw new Error("Household name must be 1-100 characters");
+    }
+    const org = await ctx.db
+      .query("orgs")
+      .withIndex("by_slug", (q) => q.eq("slug", orgId))
+      .first();
+    if (!org) throw new Error("Organisation not found");
+    await ctx.db.patch(org._id, {
+      name: args.name.trim(),
+      updatedAt: Date.now(),
+    });
+    return { name: args.name.trim() };
+  },
+});
+
+export const getOrgDetails = query({
+  args: { bypass: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const { orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    const org = await ctx.db
+      .query("orgs")
+      .withIndex("by_slug", (q) => q.eq("slug", orgId))
+      .first();
+    if (!org) return null;
+    return {
+      name: org.name,
+      baseCurrency: org.baseCurrency ?? "USD",
+      orgId,
+    };
+  },
+});
+
 export const getOrgCurrency = query({
   args: { bypass: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
