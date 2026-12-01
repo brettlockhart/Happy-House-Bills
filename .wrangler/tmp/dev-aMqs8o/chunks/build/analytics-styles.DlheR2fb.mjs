@@ -1,2 +1,0 @@
-import{R as a}from"./analytics-styles-1.mjs-CU52Lbva.mjs";import{G as s,a as e}from"./analytics-styles-3.mjs-BxbFI16K.mjs";import{A as r}from"./analytics-styles-4.mjs-Cfz_KnrM.mjs";const t=[a,s,e,r,".hhb-page[data-v-447e0e58]{max-width:800px;padding:var(--hhb-space-4);margin:0 auto}.hhb-page-header[data-v-447e0e58]{padding:var(--hhb-space-4);border-bottom:1px solid var(--hhb-color-border);margin-bottom:var(--hhb-space-4)}.hhb-page-header__nav h1[data-v-447e0e58]{margin:0}"];export{t as default};
-//# sourceMappingURL=analytics-styles.DlheR2fb.mjs.map

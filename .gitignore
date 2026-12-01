@@ -34,3 +34,8 @@ coverage/
 
 # clerk configuration (can include secrets)
 /.clerk/
+
+# Build artifacts
+dist/
+.wrangler/tmp/
+
