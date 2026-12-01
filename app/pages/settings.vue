@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { useConvexQuery, useConvexMutation } from "convex-vue";
-import { api } from "~~/convex/_generated/api";
 import { useCurrency } from "~/composables/useCurrency";
+import { useMembers } from "~/composables/useTeams";
+import { useAuth } from "~/composables/useAuth";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
+const { data: members } = useMembers();
+const { userId } = useAuth();
 const bypass = import.meta.dev;
 
 const orgDetails = useConvexQuery(api.functions.orgs.getOrgDetails, () => ({ bypass }));
@@ -48,6 +51,18 @@ async function handleCurrencyChange(newCurrency: string) {
 }
 
 const currentCurrency = computed(() => orgCurrency.value);
+
+// Partner info
+const partner = computed(() => {
+  const me = userId.value;
+  return (members.value as Array<{ userId: string; role: string; status: string }>)
+    .find((m) => m.userId !== me);
+});
+
+const pendingInvite = computed(() => {
+  return (members.value as Array<{ userId: string; role: string; status: string }>)
+    .find((m) => m.status === "pending");
+});
 </script>
 
 <template>
@@ -104,9 +119,49 @@ const currentCurrency = computed(() => orgCurrency.value);
             </option>
           </select>
           <p class="hhb-hint">
-            All amounts are displayed in this currency. Each partner sees the same currency.
+            All amounts are displayed in this currency. Both partners see the same currency.
           </p>
         </div>
+      </section>
+
+      <!-- Partner -->
+      <section class="settings-section">
+        <h2 class="settings-section__title">Partner</h2>
+        <div v-if="partner" class="partner-info">
+          <div class="partner-info__row">
+            <span class="partner-info__label">Name</span>
+            <span class="partner-info__value">{{ partner.userId }}</span>
+          </div>
+          <div class="partner-info__row">
+            <span class="partner-info__label">Role</span>
+            <span class="partner-info__value">{{ partner.role }}</span>
+          </div>
+          <div class="partner-info__row">
+            <span class="partner-info__label">Status</span>
+            <span class="partner-info__value" :class="partner.status === 'active' ? 'partner-active' : 'partner-pending'">
+              {{ partner.status }}
+            </span>
+          </div>
+        </div>
+        <div v-else-if="pendingInvite" class="partner-info">
+          <p class="partner-info__pending">
+            Your partner has been invited but hasn't accepted yet.
+          </p>
+        </div>
+        <div v-else class="partner-info">
+          <p class="partner-info__none">
+            No partner yet. Invite someone from the dashboard to start sharing expenses.
+          </p>
+        </div>
+      </section>
+
+      <!-- Settle Up Reminder -->
+      <section class="settings-section">
+        <h2 class="settings-section__title">Settle Up Reminder</h2>
+        <p class="hhb-hint">
+          Get a periodic reminder to settle up when you have an outstanding balance.
+          Configure this in the Settle Up modal on the dashboard.
+        </p>
       </section>
     </div>
   </div>
@@ -189,5 +244,44 @@ const currentCurrency = computed(() => orgCurrency.value);
   font-size: var(--hhb-text-sm);
   color: var(--hhb-color-error);
   margin-top: var(--hhb-space-1);
+}
+
+.partner-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
+}
+
+.partner-info__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--hhb-space-2) 0;
+  border-bottom: 1px solid var(--hhb-color-border);
+}
+
+.partner-info__label {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+}
+
+.partner-info__value {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+}
+
+.partner-active {
+  color: var(--hhb-color-success);
+}
+
+.partner-pending {
+  color: var(--hhb-color-warning);
+}
+
+.partner-info__pending,
+.partner-info__none {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+  margin: 0;
 }
 </style>
