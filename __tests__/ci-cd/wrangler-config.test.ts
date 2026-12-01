@@ -14,26 +14,9 @@ describe("wrangler.toml — build configuration", () => {
     expect(wranglerContent).toMatch(/pages_build_output_dir\s*=\s*"\.output\/public"/);
   });
 
-  it("has main pointing to Nuxt cloudflare-module worker", () => {
-    expect(wranglerContent).toMatch(
-      /main\s*=\s*"\.output\/server\/pages\/_worker\.js"/,
-    );
-  });
-
   it("uses cloudflare-module preset (confirmed in nuxt.config.ts)", () => {
     const nuxtConfig = readFileSync(resolve(root, "nuxt.config.ts"), "utf-8");
     expect(nuxtConfig).toContain("cloudflare-module");
-  });
-});
-
-describe("wrangler.toml — worker configuration", () => {
-  it("has workers_dev set to true", () => {
-    expect(wranglerContent).toMatch(/workers_dev\s*=\s*true/);
-  });
-
-  it("has route configured", () => {
-    expect(wranglerContent).toContain("[[routes]]");
-    expect(wranglerContent).toContain("pattern");
   });
 });
 

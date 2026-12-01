@@ -1,13 +1,5 @@
 name = "tallyduo"
 pages_build_output_dir = ".output/public"
-main = ".output/server/pages/_worker.js"
-
-account_id = ""
-workers_dev = true
-
-[[routes]]
-pattern = "tallyduo.com/*"
-zone_id = ""
 
 [vars]
 NEXT_PUBLIC_APP_URL = "https://tallyduo.com"
