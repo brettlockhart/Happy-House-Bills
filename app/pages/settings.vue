@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { useConvexQuery, useConvexMutation } from "convex-vue";
+import { api } from "~~/convex/_generated/api";
 import { useCurrency } from "~/composables/useCurrency";
 import { useMembers } from "~/composables/useTeams";
 import { useAuth } from "~/composables/useAuth";
