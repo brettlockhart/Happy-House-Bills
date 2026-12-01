@@ -194,10 +194,10 @@ export function renderInviteEmail(
 
   return `<html>
 <body style="font-family: system-ui, sans-serif; color: #0f172a; max-width: 600px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #10b981;">You're invited to join Happy House Bills</h2>
+  <h2 style="color: #4f46e5;">You're invited to join TallyDuo</h2>
   <p>${inviter} has invited you to share household expense tracking with them${org ? ` for ${org}` : ""}.</p>
   <p>Click below to accept the invitation and create your account:</p>
-  <a href="${deepLink}" style="display: inline-block; padding: 12px 24px; background: #10b981; color: white; text-decoration: none; border-radius: 8px;">Accept Invite</a>
+  <a href="${deepLink}" style="display: inline-block; padding: 12px 24px; background: #4f46e5; color: white; text-decoration: none; border-radius: 8px;">Accept Invite</a>
   <p style="color: #64748b; font-size: 12px;">This link expires in 7 days.</p>
   <p style="color: #64748b; font-size: 12px;"><a href="${unsubscribeLink}" style="color: #64748b;">Unsubscribe</a></p>
 </body>
@@ -221,10 +221,10 @@ export function renderExpenseNotificationEmail(
 
   return `<html>
 <body style="font-family: system-ui, sans-serif; color: #0f172a; max-width: 600px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #10b981;">New expense pending your confirmation</h2>
+  <h2 style="color: #4f46e5;">New expense pending your confirmation</h2>
   <p><strong>${payer}</strong> added an expense of <strong>${formatCurrency(amount)}</strong> for <em>${cat}</em>${noteHtml}.</p>
   <p>Please review and confirm this expense:</p>
-  <a href="${deepLink}" style="display: inline-block; padding: 12px 24px; background: #10b981; color: white; text-decoration: none; border-radius: 8px;">Review Expense</a>
+  <a href="${deepLink}" style="display: inline-block; padding: 12px 24px; background: #4f46e5; color: white; text-decoration: none; border-radius: 8px;">Review Expense</a>
   <p style="color: #64748b; font-size: 12px;"><a href="${unsubscribeLink}" style="color: #64748b;">Unsubscribe</a></p>
 </body>
 </html>`;
@@ -243,9 +243,9 @@ export function renderSettlementNotificationEmail(
 
   return `<html>
 <body style="font-family: system-ui, sans-serif; color: #0f172a; max-width: 600px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #10b981;">Settlement recorded</h2>
+  <h2 style="color: #4f46e5;">Settlement recorded</h2>
   <p><strong>${from}</strong> has settled up with ${to} for <strong>${formatCurrency(amount)}</strong>.</p>
-  <a href="${appUrl}" style="display: inline-block; padding: 12px 24px; background: #10b981; color: white; text-decoration: none; border-radius: 8px;">View Balances</a>
+  <a href="${appUrl}" style="display: inline-block; padding: 12px 24px; background: #4f46e5; color: white; text-decoration: none; border-radius: 8px;">View Balances</a>
   <p style="color: #64748b; font-size: 12px;"><a href="${unsubscribeLink}" style="color: #64748b;">Unsubscribe</a></p>
 </body>
 </html>`;
@@ -266,9 +266,9 @@ export function renderExpenseApprovedEmail(
 
   return `<html>
 <body style="font-family: system-ui, sans-serif; color: #0f172a; max-width: 600px; margin: 0 auto; padding: 24px;">
-  <h2 style="color: #10b981;">Expense approved</h2>
+  <h2 style="color: #4f46e5;">Expense approved</h2>
   <p><strong>${approver}</strong> has approved your expense of <strong>${formatCurrency(amount)}</strong> for <em>${cat}</em>.</p>
-  <a href="${deepLink}" style="display: inline-block; padding: 12px 24px; background: #10b981; color: white; text-decoration: none; border-radius: 8px;">View Expense</a>
+  <a href="${deepLink}" style="display: inline-block; padding: 12px 24px; background: #4f46e5; color: white; text-decoration: none; border-radius: 8px;">View Expense</a>
   <p style="color: #64748b; font-size: 12px;"><a href="${unsubscribeLink}" style="color: #64748b;">Unsubscribe</a></p>
 </body>
 </html>`;
@@ -294,7 +294,7 @@ export function renderExpenseRejectedEmail(
   <h2 style="color: #ef4444;">Expense rejected</h2>
   <p><strong>${rejector}</strong> has rejected your expense of <strong>${formatCurrency(amount)}</strong> for <em>${cat}</em>.</p>
   ${reasonHtml}
-  <a href="${deepLink}" style="display: inline-block; padding: 12px 24px; background: #10b981; color: white; text-decoration: none; border-radius: 8px;">View Expense</a>
+  <a href="${deepLink}" style="display: inline-block; padding: 12px 24px; background: #4f46e5; color: white; text-decoration: none; border-radius: 8px;">View Expense</a>
   <p style="color: #64748b; font-size: 12px;"><a href="${unsubscribeLink}" style="color: #64748b;">Unsubscribe</a></p>
 </body>
 </html>`;

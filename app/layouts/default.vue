@@ -48,9 +48,9 @@ function handleNotificationNavigate(path: string) {
   <div class="hhb-app">
     <header class="hhb-app-header">
       <div class="hhb-container hhb-app-header__inner">
-        <NuxtLink to="/" class="hhb-brand" aria-label="Happy House Bills home">
+        <NuxtLink to="/" class="hhb-brand" aria-label="TallyDuo home">
           <span class="hhb-brand__mark" aria-hidden="true">&#8962;</span>
-          <span class="hhb-brand__text">Happy House Bills</span>
+          <span class="hhb-brand__text">TallyDuo</span>
         </NuxtLink>
 
         <nav class="hhb-nav shell-nav" aria-label="Primary">

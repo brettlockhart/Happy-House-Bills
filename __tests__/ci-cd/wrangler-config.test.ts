@@ -6,8 +6,8 @@ const root = resolve(process.cwd());
 const wranglerContent = readFileSync(resolve(root, "wrangler.toml"), "utf-8");
 
 describe("wrangler.toml — build configuration", () => {
-  it("has name set to happy-house-bills", () => {
-    expect(wranglerContent).toMatch(/name\s*=\s*"happy-house-bills"/);
+  it("has name set to tallyduo", () => {
+    expect(wranglerContent).toMatch(/name\s*=\s*"tallyduo"/);
   });
 
   it("has pages_build_output_dir pointing to Nuxt public output", () => {
@@ -41,7 +41,7 @@ describe("wrangler.toml — [vars]", () => {
   it("includes NEXT_PUBLIC_APP_URL var", () => {
     expect(wranglerContent).toContain("[vars]");
     expect(wranglerContent).toMatch(
-      /NEXT_PUBLIC_APP_URL\s*=\s*"https:\/\/app\.happyhousebills\.com"/,
+      /NEXT_PUBLIC_APP_URL\s*=\s*"https:\/\/tallyduo\.com"/,
     );
   });
 });

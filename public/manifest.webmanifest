@@ -1,6 +1,6 @@
 {
-  "name": "Happy House Bills",
-  "short_name": "HHB",
+  "name": "TallyDuo",
+  "short_name": "TallyDuo",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

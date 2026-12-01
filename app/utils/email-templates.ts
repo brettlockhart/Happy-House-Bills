@@ -42,7 +42,7 @@ export type EmailType =
   | "expenseRejected";
 
 export const emailSubjects: Record<EmailType, string> = {
-  invite: "You're invited to join Happy House Bills",
+  invite: "You're invited to join TallyDuo",
   expenseNotification: "New expense pending your confirmation",
   settlementNotification: "Settlement recorded",
   expenseApproved: "Expense approved",

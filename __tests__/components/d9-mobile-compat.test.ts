@@ -46,12 +46,12 @@ describe("D9: PWA manifest", () => {
 
   it("REQUIRES manifest has short_name", () => {
     expect(manifest).not.toBeNull();
-    expect(manifest.short_name).toBe("HHB");
+    expect(manifest.short_name).toBe("TallyDuo");
   });
 
   it("REQUIRES manifest has name", () => {
     expect(manifest).not.toBeNull();
-    expect(manifest.name).toBe("Happy House Bills");
+    expect(manifest.name).toBe("TallyDuo");
   });
 
   it("REQUIRES manifest has icons array with 192px and 512px", () => {

@@ -93,7 +93,7 @@ describe("MobileDashboard.vue", () => {
     
     expect(wrapper.find(".mobile-dashboard").exists()).toBe(true);
     expect(wrapper.find(".dashboard-header").exists()).toBe(true);
-    expect(wrapper.find("h1").text()).toContain("Happy House Bills");
+    expect(wrapper.find("h1").text()).toContain("TallyDuo");
   });
   
   it("renders font size selector", () => {

@@ -88,7 +88,7 @@ describe("email template functions", () => {
 
   describe("emailSubjects", () => {
     it("has all email type subjects", () => {
-      expect(emailSubjects.invite).toBe("You're invited to join Happy House Bills");
+      expect(emailSubjects.invite).toBe("You're invited to join TallyDuo");
       expect(emailSubjects.expenseNotification).toBe("New expense pending your confirmation");
       expect(emailSubjects.settlementNotification).toBe("Settlement recorded");
       expect(emailSubjects.expenseApproved).toBe("Expense approved");

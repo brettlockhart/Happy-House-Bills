@@ -87,7 +87,7 @@ interface ResolvedOutboxOptions {
   maxDelayMs: number;
 }
 
-const DATABASE_NAME = "happy-house-bills-offline-outbox";
+const DATABASE_NAME = "tallyduo-offline-outbox";
 const DATABASE_VERSION = 1;
 const OBJECT_STORE = "expenses";
 

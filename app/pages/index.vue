@@ -209,7 +209,7 @@ async function handleAIReviewDismiss(id: string) {
   <div class="hhb-page">
     <header class="hhb-header">
       <div class="flex items-center justify-between">
-        <h1>Happy House Bills</h1>
+        <h1>TallyDuo</h1>
       </div>
       <div v-if="balanceText" class="hhb-balance-banner" :class="balanceClass">
         <span class="hhb-balance-banner__text">{{ balanceText }}</span>

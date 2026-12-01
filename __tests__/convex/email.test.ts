@@ -188,7 +188,7 @@ describe("email templates", () => {
   describe("renderInviteEmail", () => {
     it("renders invite email with correct content", () => {
       const html = renderInviteEmail("test@example.com", "Alice", "Household", "token_123");
-      expect(html).toContain("You're invited to join Happy House Bills");
+      expect(html).toContain("You're invited to join TallyDuo");
       expect(html).toContain("Alice");
       expect(html).toContain("token_123");
       expect(html).toContain("Accept Invite");

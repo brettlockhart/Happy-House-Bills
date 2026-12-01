@@ -282,7 +282,7 @@ export const invite = action({
     const html = renderInviteEmail(args.email, inviterName, orgName, token);
     await ctx.runAction(internal.functions.email.send, {
       to: [args.email],
-      subject: "You're invited to join Happy House Bills",
+      subject: "You're invited to join TallyDuo",
       html,
       orgId: args.orgId,
     });
