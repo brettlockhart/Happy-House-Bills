@@ -1,5 +1,5 @@
 name = "tallyduo"
-pages_build_output_dir = ".output/public"
+pages_build_output_dir = "dist"
 
 [vars]
 NEXT_PUBLIC_APP_URL = "https://tallyduo.com"

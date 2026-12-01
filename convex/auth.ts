@@ -54,19 +54,25 @@ export async function requireAuthenticatedOrg(
   }
 
   const userId = identity.subject;
+  // org_id comes from Clerk Organizations. Since we're not using Clerk
+  // Organizations, fall back to using the user's subject as the org ID
+  // (one household per user). When Clerk Organizations are enabled later,
+  // this will automatically use the real org ID.
   const orgId = (identity as Record<string, unknown>)[CLERK_ORG_ID] as
     | string
     | undefined;
 
-  if (!userId || !orgId) {
+  if (!userId) {
     throw new Error("Unauthenticated or no organisation");
   }
+
+  const effectiveOrgId = orgId || userId;
 
   // SEC-007: verify local membership is active (revokes access for deleted users)
   if (ctx.db) {
     const membership = await ctx.db
       .query("memberships")
-      .withIndex("by_org_user", (q) => q.eq("orgId", orgId).eq("userId", userId))
+      .withIndex("by_org_user", (q) => q.eq("orgId", effectiveOrgId).eq("userId", userId))
       .first();
     if (
       !membership ||
@@ -77,5 +83,5 @@ export async function requireAuthenticatedOrg(
     }
   }
 
-  return { userId, orgId };
+  return { userId, orgId: effectiveOrgId };
 }

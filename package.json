@@ -34,7 +34,7 @@
     "vue-tsc": "^3.3.13"
   },
   "dependencies": {
-    "@clerk/nuxt": "^3.1.17",
+    "@clerk/vue": "^2.5.29",
     "@convex-dev/r2": "^0.10.4",
     "@google-cloud/documentai": "^10.2.0",
     "convex": "^1.0.0",

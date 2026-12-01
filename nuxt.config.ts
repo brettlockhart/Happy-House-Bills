@@ -4,7 +4,6 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   devServer: { host: 'localhost', port: 3000 },
   modules: [
-    '@clerk/nuxt',
     '@nuxt/eslint',
   ],
   css: [
@@ -19,8 +18,9 @@ export default defineNuxtConfig({
     },
   },
   nitro: {
-    preset: 'cloudflare-module',
+    preset: 'cloudflare-pages',
   },
+  ssr: false,
   app: {
     head: {
       meta: [
@@ -45,17 +45,17 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     public: {
-      clerkPublishableKey: process.env.NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+      clerkPublishableKey: "pk_test_dGFsZW50ZWQtbmV3dC01NjM4LmNsZXJrLmFjY291bnRzLmRldiQ",
       convexUrl: process.env.NUXT_PUBLIC_CONVEX_URL || process.env.CONVEX_URL || "https://marvelous-sparrow-497.convex.cloud",
-      authBypass: process.env.NUXT_PUBLIC_AUTH_BYPASS ?? "true",
-      authBypassUserId: process.env.NUXT_PUBLIC_AUTH_BYPASS_USER_ID || "dev-user",
-      authBypassOrgId: process.env.NUXT_PUBLIC_AUTH_BYPASS_ORG_ID || "dev-org",
+      authBypass: "false",
+      authBypassUserId: "dev-user",
+      authBypassOrgId: "dev-org",
     },
-    clerkSecretKey: process.env.NUXT_CLERK_SECRET_KEY,
-    resendApiKey: process.env.RESEND_API_KEY,
-    resendFromEmail: process.env.RESEND_FROM_EMAIL,
-    r2AccountId: process.env.R2_ACCOUNT_ID,
-    r2AccessKeyId: process.env.R2_ACCESS_KEY_ID,
-    r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+    clerkSecretKey: process.env.NUXT_CLERK_SECRET_KEY || "",
+    resendApiKey: process.env.RESEND_API_KEY || "",
+    resendFromEmail: process.env.RESEND_FROM_EMAIL || "",
+    r2AccountId: process.env.R2_ACCOUNT_ID || "",
+    r2AccessKeyId: process.env.R2_ACCESS_KEY_ID || "",
+    r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY || "",
   },
 })

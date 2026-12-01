@@ -1,0 +1,1 @@
+import{i as e,t}from"./Bz5u6Px_.js";function n(){let n=e();return{createOrg:e=>n.mutation(t.functions.orgs.createOrg,e),invitePartner:e=>n.action(t.functions.orgs.invite,e),acceptInvite:e=>n.action(t.functions.orgs.acceptInvite,e)}}export{n as t};

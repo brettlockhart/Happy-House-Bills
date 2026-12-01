@@ -1,4 +1,4 @@
-import { useAuth as useClerkAuth, useOrganization, useUser } from "@clerk/vue";
+import { useAuth as useClerkAuth, useUser } from "@clerk/vue";
 import { computed, readonly, ref, watch } from "vue";
 import { clearSessionCaches } from "~/utils/cache";
 
@@ -9,8 +9,6 @@ interface DevBypassUser {
 
 export function useClerkAuthWrapper() {
   const config = useRuntimeConfig();
-  // Dev-only bypass: never enabled in production builds. Guarded by NODE_ENV at
-  // build time so the flag is absent from the production bundle entirely.
   const bypassEnabled = import.meta.dev && !!config.public.authBypass && config.public.authBypass !== "false";
   if (bypassEnabled) {
     const userId = ref(String(config.public.authBypassUserId || "dev-user"));
@@ -29,22 +27,24 @@ export function useClerkAuthWrapper() {
   }
 
   const { isSignedIn, isLoaded, userId, sessionId } = useClerkAuth();
-  const { organization } = useOrganization();
   const { user } = useUser();
 
+  // Org is derived from the Clerk user's active organization membership.
+  // Since we're not using Clerk Organizations, we use the user's subject ID
+  // as the org ID (one household per user). The Convex backend uses this
+  // same subject as both userId and orgId.
   const orgId = computed(() => {
-    if (!organization.value) return null;
-    return organization.value.id;
+    if (!userId.value) return null;
+    return userId.value;
   });
 
   const isFullyLoaded = computed(() => isLoaded.value && isSignedIn.value !== null);
 
   const hasOrg = computed(() => {
     if (!isLoaded.value || !isSignedIn.value) return false;
-    return !!organization.value;
+    return !!orgId.value;
   });
 
-  // Clear session-scoped caches on sign-out
   watch(isSignedIn, (signedIn) => {
     if (signedIn === false) {
       clearSessionCaches();
