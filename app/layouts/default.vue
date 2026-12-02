@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { useAuth } from "~/composables/useAuth";
 import NotificationBell from "~/components/NotificationBell.vue";
+import { useClerk } from "@clerk/vue";
 
 const { user } = useAuth();
+const { signOut } = useClerk();
 const isNotificationsOpen = ref(false);
+const isUserMenuOpen = ref(false);
 
 const theme = ref<"light" | "dark">(
   typeof document !== "undefined"
@@ -25,7 +28,6 @@ function toggleTheme() {
   applyTheme(theme.value);
 }
 
-// Apply theme on mount
 if (typeof document !== "undefined") {
   applyTheme(theme.value);
 }
@@ -41,6 +43,24 @@ const initials = computed(() => {
 function handleNotificationNavigate(path: string) {
   isNotificationsOpen.value = false;
   navigateTo(path);
+}
+
+function closeUserMenu() {
+  isUserMenuOpen.value = false;
+}
+
+function handleSignOut() {
+  closeUserMenu();
+  signOut();
+}
+
+// Close menu when clicking outside
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (e) => {
+    if (isUserMenuOpen.value && !(e.target as HTMLElement)?.closest?.(".hhb-user-menu-container")) {
+      isUserMenuOpen.value = false;
+    }
+  });
 }
 </script>
 
@@ -60,31 +80,44 @@ function handleNotificationNavigate(path: string) {
           <NuxtLink to="/analytics" class="hhb-nav-link" active-class="is-active">
             Analytics
           </NuxtLink>
-          <NuxtLink to="/settings" class="hhb-nav-link" active-class="is-active">
-            Settings
-          </NuxtLink>
         </nav>
 
         <div class="hhb-spacer" />
-
-        <button
-          class="hhb-theme-toggle"
-          :aria-label="theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'"
-          :title="theme === 'light' ? 'Dark mode' : 'Light mode'"
-          @click="toggleTheme"
-        >
-          <span v-if="theme === 'light'" aria-hidden="true">&#9790;</span>
-          <span v-else aria-hidden="true">&#9728;</span>
-        </button>
 
         <NotificationBell
           v-model="isNotificationsOpen"
           @navigate="handleNotificationNavigate"
         />
 
-        <div class="hhb-user" :title="displayName">
-          <span class="hhb-user__avatar" aria-hidden="true">{{ initials.toUpperCase() }}</span>
-          <span class="hhb-user__name">{{ displayName }}</span>
+        <div class="hhb-user-menu-container">
+          <button
+            class="hhb-user"
+            :title="displayName"
+            :aria-expanded="isUserMenuOpen"
+            aria-haspopup="menu"
+            @click.stop="isUserMenuOpen = !isUserMenuOpen"
+          >
+            <span class="hhb-user__avatar" aria-hidden="true">{{ initials.toUpperCase() }}</span>
+            <span class="hhb-user__name">{{ displayName }}</span>
+            <span class="hhb-user__chevron" :class="{ 'is-open': isUserMenuOpen }" aria-hidden="true">&#9662;</span>
+          </button>
+
+          <div v-if="isUserMenuOpen" class="hhb-user-menu" role="menu" @click.stop>
+            <NuxtLink to="/settings" class="hhb-user-menu__item" role="menuitem" @click="closeUserMenu">
+              <span aria-hidden="true">&#9881;</span>
+              Settings
+            </NuxtLink>
+            <button class="hhb-user-menu__item" role="menuitem" @click="toggleTheme(); closeUserMenu()">
+              <span v-if="theme === 'light'" aria-hidden="true">&#9790;</span>
+              <span v-else aria-hidden="true">&#9728;</span>
+              {{ theme === 'light' ? 'Dark mode' : 'Light mode' }}
+            </button>
+            <div class="hhb-user-menu__divider" />
+            <button class="hhb-user-menu__item hhb-user-menu__item--danger" role="menuitem" @click="handleSignOut">
+              <span aria-hidden="true">&#8634;</span>
+              Sign Out
+            </button>
+          </div>
         </div>
       </div>
     </header>
@@ -98,6 +131,10 @@ function handleNotificationNavigate(path: string) {
 </template>
 
 <style scoped>
+.hhb-user-menu-container {
+  position: relative;
+}
+
 .hhb-user {
   display: inline-flex;
   align-items: center;
@@ -106,7 +143,15 @@ function handleNotificationNavigate(path: string) {
   border-radius: var(--hhb-radius-full);
   border: 1px solid var(--hhb-color-border);
   background: var(--hhb-color-bg-elevated);
+  cursor: pointer;
+  transition: border-color var(--hhb-transition);
+  min-height: 44px;
 }
+
+.hhb-user:hover {
+  border-color: var(--hhb-color-border-strong);
+}
+
 .hhb-user__avatar {
   display: inline-flex;
   align-items: center;
@@ -119,38 +164,77 @@ function handleNotificationNavigate(path: string) {
   font-size: var(--hhb-text-xs);
   font-weight: var(--hhb-font-semibold);
 }
+
 .hhb-user__name {
   font-size: var(--hhb-text-sm);
   font-weight: var(--hhb-font-medium);
-  max-width: 12rem;
+  max-width: 10rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.shell-nav {
-  margin-left: var(--hhb-space-4);
+.hhb-user__chevron {
+  font-size: 0.625rem;
+  color: var(--hhb-color-text-muted);
+  transition: transform var(--hhb-transition);
 }
 
-.hhb-theme-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
+.hhb-user__chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.hhb-user-menu {
+  position: absolute;
+  top: calc(100% + var(--hhb-space-1));
+  right: 0;
+  min-width: 12rem;
+  background: var(--hhb-color-bg-elevated);
   border: 1px solid var(--hhb-color-border);
   border-radius: var(--hhb-radius);
-  background: var(--hhb-color-bg-elevated);
-  color: var(--hhb-color-text-secondary);
-  cursor: pointer;
-  font-size: 1rem;
-  min-height: 2rem;
-  min-width: 2rem;
-  transition: all var(--hhb-transition);
+  box-shadow: var(--hhb-shadow-md);
+  padding: var(--hhb-space-1);
+  z-index: 1000;
 }
-.hhb-theme-toggle:hover {
-  border-color: var(--hhb-color-border-strong);
+
+.hhb-user-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  width: 100%;
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  border: none;
+  background: none;
   color: var(--hhb-color-text);
+  font-size: var(--hhb-text-sm);
+  font-family: var(--hhb-font-sans);
+  text-decoration: none;
+  border-radius: var(--hhb-radius-sm);
+  cursor: pointer;
+  transition: background var(--hhb-transition);
+  text-align: left;
+}
+
+.hhb-user-menu__item:hover {
+  background: var(--hhb-color-bg-alt);
+}
+
+.hhb-user-menu__item--danger {
+  color: var(--hhb-color-error);
+}
+
+.hhb-user-menu__item--danger:hover {
+  background: var(--hhb-color-error-subtle);
+}
+
+.hhb-user-menu__divider {
+  height: 1px;
+  background: var(--hhb-color-border);
+  margin: var(--hhb-space-1) 0;
+}
+
+.shell-nav {
+  margin-left: var(--hhb-space-4);
 }
 
 @media (max-width: 640px) {
