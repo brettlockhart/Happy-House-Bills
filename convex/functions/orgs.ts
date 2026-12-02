@@ -113,10 +113,16 @@ export const updateBaseCurrency = mutation({
     if (!args.baseCurrency || !/^[A-Z]{3}$/i.test(args.baseCurrency.trim())) {
       throw new Error("Currency must be a 3-letter ISO 4217 code (e.g. USD, AUD)");
     }
-    const org = await ctx.db
+    let org = await ctx.db
       .query("orgs")
       .withIndex("by_slug", (q) => q.eq("slug", orgId))
       .first();
+    if (!org) {
+      org = await ctx.db
+        .query("orgs")
+        .filter((q) => q.eq(q.field("createdBy"), userId))
+        .first();
+    }
     if (!org) throw new Error("Organisation not found");
     await ctx.db.patch(org._id, {
       baseCurrency: args.baseCurrency.toUpperCase(),
@@ -137,10 +143,19 @@ export const renameOrg = mutation({
     if (!args.name || !args.name.trim() || args.name.trim().length > 100) {
       throw new Error("Household name must be 1-100 characters");
     }
-    const org = await ctx.db
+    // Try by_slug first, then fall back to scanning all orgs for this orgId
+    let org = await ctx.db
       .query("orgs")
       .withIndex("by_slug", (q) => q.eq("slug", orgId))
       .first();
+    if (!org) {
+      // The slug might not match orgId if the org was created before
+      // the orgId fallback logic. Try finding by createdBy.
+      org = await ctx.db
+        .query("orgs")
+        .filter((q) => q.eq(q.field("createdBy"), userId))
+        .first();
+    }
     if (!org) throw new Error("Organisation not found");
     await ctx.db.patch(org._id, {
       name: args.name.trim(),
@@ -153,11 +168,17 @@ export const renameOrg = mutation({
 export const getOrgDetails = query({
   args: { bypass: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    const { orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
-    const org = await ctx.db
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    let org = await ctx.db
       .query("orgs")
       .withIndex("by_slug", (q) => q.eq("slug", orgId))
       .first();
+    if (!org) {
+      org = await ctx.db
+        .query("orgs")
+        .filter((q) => q.eq(q.field("createdBy"), userId))
+        .first();
+    }
     if (!org) return null;
     return {
       name: org.name,
@@ -170,11 +191,17 @@ export const getOrgDetails = query({
 export const getOrgCurrency = query({
   args: { bypass: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    const { orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
-    const org = await ctx.db
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    let org = await ctx.db
       .query("orgs")
       .withIndex("by_slug", (q) => q.eq("slug", orgId))
       .first();
+    if (!org) {
+      org = await ctx.db
+        .query("orgs")
+        .filter((q) => q.eq(q.field("createdBy"), userId))
+        .first();
+    }
     return org?.baseCurrency ?? "USD";
   },
 });
