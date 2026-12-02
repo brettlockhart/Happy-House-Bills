@@ -200,7 +200,7 @@ async function handleAIReviewDismiss(id: string) {
       </div>
       <div v-if="balanceText" class="hhb-balance-banner" :class="balanceClass">
         <span class="hhb-balance-banner__text">{{ balanceText }}</span>
-        <button v-if="Math.abs(balance) > 0.01" class="hhb-btn hhb-btn--sm hhb-btn--primary" @click="isSettleModalOpen = true">
+        <button v-if="Math.abs(balance) > 0.01" class="hhb-balance-banner__btn" @click="isSettleModalOpen = true">
           Settle Up
         </button>
       </div>
@@ -210,13 +210,6 @@ async function handleAIReviewDismiss(id: string) {
           @click="isAddModalOpen = true"
         >
           Add Expense
-        </button>
-        <button
-          v-if="userId"
-          class="hhb-btn hhb-btn--secondary"
-          @click="isSettleModalOpen = true"
-        >
-          Settle Up
         </button>
       </div>
     </header>
@@ -289,6 +282,21 @@ async function handleAIReviewDismiss(id: string) {
 .hhb-balance-banner__text {
   font-size: var(--hhb-text-base);
   font-weight: var(--hhb-font-medium);
+}
+.hhb-balance-banner__btn {
+  padding: var(--hhb-space-2) var(--hhb-space-4);
+  background: var(--hhb-color-primary);
+  color: white;
+  border: none;
+  border-radius: var(--hhb-radius);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  font-family: var(--hhb-font-sans);
+  cursor: pointer;
+  transition: background var(--hhb-transition);
+}
+.hhb-balance-banner__btn:hover {
+  background: var(--hhb-color-primary-dark);
 }
 .hhb-balance-banner--owe {
   background: rgba(239, 68, 68, 0.1);

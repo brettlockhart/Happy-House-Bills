@@ -235,6 +235,28 @@ if (typeof document !== "undefined") {
 
 .shell-nav {
   margin-left: var(--hhb-space-4);
+  display: flex;
+  gap: var(--hhb-space-1);
+}
+
+.hhb-nav-link {
+  padding: var(--hhb-space-1) var(--hhb-space-3);
+  border-radius: var(--hhb-radius-sm);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-text-secondary);
+  text-decoration: none;
+  transition: all var(--hhb-transition);
+}
+
+.hhb-nav-link:hover {
+  color: var(--hhb-color-text);
+  background: var(--hhb-color-bg-alt);
+}
+
+.hhb-nav-link.is-active {
+  color: var(--hhb-color-primary);
+  background: var(--hhb-color-primary-subtle);
 }
 
 @media (max-width: 640px) {
