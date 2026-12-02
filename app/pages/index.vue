@@ -9,7 +9,7 @@ import SettleUpModal from "~/components/SettleUpModal.vue";
 import AIReviewModal from "~/components/AIReviewModal.vue";
 import NotificationPreferencesModal from "~/components/NotificationPreferencesModal.vue";
 import { useDateFormat } from "~/composables/useDateFormat";
-import { useCurrency, formatCurrencyAmount } from "~/composables/useCurrency";
+import { formatCurrencyAmount } from "~/composables/useCurrency";
 import type { Id } from "~/convex/_generated/dataModel";
 
 const { userId, orgId } = useAuth();
@@ -56,7 +56,6 @@ const isSettleModalOpen = ref(false);
 const isNotificationPreferencesOpen = ref(false);
 const isAIReviewModalOpen = ref(false);
 const { format: dateFormat, setFormat, availableFormats } = useDateFormat();
-const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
 
 const formatLabels: Record<string, string> = {
   "dd/mm/yyyy": "25/12/2025",
@@ -240,16 +239,6 @@ async function handleAIReviewDismiss(id: string) {
             @change="setFormat(dateFormat)"
           >
             <option v-for="fmt in availableFormats" :key="fmt" :value="fmt">{{ formatLabels[fmt] }}</option>
-          </select>
-        </label>
-        <label class="hhb-currency-selector">
-          <select
-            v-model="orgCurrency"
-            class="hhb-input hhb-currency-select"
-            title="Currency"
-            @change="setOrgCurrency(orgCurrency)"
-          >
-            <option v-for="cur in currencies" :key="cur" :value="cur">{{ cur }} {{ currencyMeta[cur]?.name }}</option>
           </select>
         </label>
       </div>

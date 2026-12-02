@@ -12,18 +12,21 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   // Set up Clerk auth on the Convex client after it's initialized
   if (import.meta.client) {
-    nuxtApp.hook("app:mounted", () => {
-      const { isSignedIn, getToken } = useClerkAuth();
+    nuxtApp.hook("app:mounted", async () => {
+      const { isSignedIn, getToken } = useClerkAuth() as {
+        isSignedIn: { value: boolean | null };
+        getToken: () => Promise<string | null>;
+      };
       const client = useConvexClient();
 
-      const fetchToken = async () => {
+      const fetchToken = async ({ forceRefreshToken }: { forceRefreshToken?: boolean } = {}) => {
         if (!isSignedIn.value) return null;
-        const token = await getToken.value?.();
+        const token = await getToken({ forceRefreshToken } as never);
         return token ?? null;
       };
 
       client.setAuth(
-        fetchToken,
+        fetchToken as never,
         (authenticated: boolean) => {
           if (!authenticated) {
             client.clearAuth();
