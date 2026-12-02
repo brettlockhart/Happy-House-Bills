@@ -33,12 +33,12 @@ function handleFooterClick() {
 
 const clerkAppearance = {
   variables: {
-    colorPrimary: "#4f46e5",
-    colorText: "#0f172a",
-    colorTextSecondary: "#475569",
-    colorBackground: "#ffffff",
-    colorInputBackground: "#ffffff",
-    colorInputText: "#0f172a",
+    colorPrimary: "#F97316",
+    colorText: "#1C1917",
+    colorTextSecondary: "#57534E",
+    colorBackground: "#FFFBF5",
+    colorInputBackground: "#FFFBF5",
+    colorInputText: "#1C1917",
     borderRadius: "0.5rem",
     fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
     fontWeight: {
@@ -55,22 +55,22 @@ const clerkAppearance = {
   },
   elements: {
     card: {
-      boxShadow: "0 4px 6px -1px rgba(15,23,42,0.07), 0 2px 4px -1px rgba(15,23,42,0.03)",
-      border: "1px solid #e2e8f0",
+      boxShadow: "0 4px 6px -1px rgba(28,23,17,0.07), 0 2px 4px -1px rgba(28,23,17,0.03)",
+      border: "1px solid #E7E0D5",
     },
     socialButtonsButton: {
-      borderColor: "#e2e8f0",
+      borderColor: "#E7E0D5",
     },
     formButtonPrimary: {
-      backgroundColor: "#4f46e5",
+      backgroundColor: "#F97316",
       border: "none",
-      boxShadow: "0 1px 2px rgba(79,70,229,0.3)",
+      boxShadow: "0 1px 2px rgba(249,115,22,0.3)",
       ":hover": {
-        backgroundColor: "#4338ca",
+        backgroundColor: "#EA580C",
       },
     },
     footerActionLink: {
-      color: "#4f46e5",
+      color: "#F97316",
     },
     headerTitle: {
       fontSize: "1.5rem",
@@ -244,7 +244,7 @@ const clerkAppearance = {
   cursor: pointer;
   transition: background var(--hhb-transition);
   min-height: 44px;
-  box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.2);
+  box-shadow: 0 4px 6px -1px rgba(249, 115, 22, 0.2);
 }
 
 .hhb-landing-cta:hover {

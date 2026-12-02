@@ -25,7 +25,7 @@ export default defineNuxtConfig({
     head: {
       meta: [
         { name: "viewport", content: "width=device-width, initial-scale=1" },
-        { name: "theme-color", content: "#4f46e5" },
+        { name: "theme-color", content: "#F97316" },
         { name: "color-scheme", content: "light dark" },
       ],
       link: [
