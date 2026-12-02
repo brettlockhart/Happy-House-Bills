@@ -29,6 +29,10 @@ export function useClerkAuthWrapper() {
   const { isSignedIn, isLoaded, userId, sessionId } = useClerkAuth();
   const { user } = useUser();
 
+  // Org is derived from the Clerk user's active organization membership.
+  // Since we're not using Clerk Organizations, we use the user's subject ID
+  // as the org ID (one household per user). The Convex backend uses this
+  // same subject as both userId and orgId.
   const orgId = computed(() => {
     if (!userId.value) return null;
     return userId.value;
