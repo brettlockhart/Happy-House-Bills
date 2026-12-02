@@ -3,13 +3,25 @@ import { ref, computed, watch } from "vue";
 import { useConvexQuery, useConvexMutation } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { useCurrency } from "~/composables/useCurrency";
+import { useDateFormat } from "~/composables/useDateFormat";
 import { useMembers } from "~/composables/useTeams";
 import { useAuth } from "~/composables/useAuth";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
+const { format: dateFormat, setFormat, availableFormats } = useDateFormat();
 const { data: members } = useMembers();
 const { userId } = useAuth();
 const bypass = import.meta.dev;
+
+const formatLabels: Record<string, string> = {
+  "dd/mm/yyyy": "25/12/2025",
+  "mm/dd/yyyy": "12/25/2025",
+  "yyyy-mm-dd": "2025-12-25",
+  "dd-mm-yyyy": "25-12-2025",
+  "dd.mm.yyyy": "25.12.2025",
+  "dd mmm yyyy": "25 Dec 2025",
+  "mmm dd, yyyy": "December 25, 2025",
+};
 
 const orgDetails = useConvexQuery(api.functions.orgs.getOrgDetails, () => ({ bypass }));
 const orgName = ref("");
@@ -121,6 +133,25 @@ const pendingInvite = computed(() => {
           </select>
           <p class="hhb-hint">
             All amounts are displayed in this currency. Both partners see the same currency.
+          </p>
+        </div>
+      </section>
+
+      <!-- Date Format -->
+      <section class="settings-section">
+        <h2 class="settings-section__title">Date Format</h2>
+        <div class="hhb-field">
+          <label class="hhb-label" for="date-format-select">Date display format</label>
+          <select
+            id="date-format-select"
+            v-model="dateFormat"
+            class="hhb-input settings-currency-select"
+            @change="setFormat(dateFormat)"
+          >
+            <option v-for="fmt in availableFormats" :key="fmt" :value="fmt">{{ formatLabels[fmt] }}</option>
+          </select>
+          <p class="hhb-hint">
+            How dates are displayed throughout the app. Both partners see the same format.
           </p>
         </div>
       </section>

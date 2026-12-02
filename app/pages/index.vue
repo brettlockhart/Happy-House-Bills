@@ -8,7 +8,6 @@ import EntryList from "~/components/EntryList.vue";
 import SettleUpModal from "~/components/SettleUpModal.vue";
 import AIReviewModal from "~/components/AIReviewModal.vue";
 import NotificationPreferencesModal from "~/components/NotificationPreferencesModal.vue";
-import { useDateFormat } from "~/composables/useDateFormat";
 import { formatCurrencyAmount } from "~/composables/useCurrency";
 import type { Id } from "~/convex/_generated/dataModel";
 
@@ -55,17 +54,6 @@ const editingExpense = ref<{
 const isSettleModalOpen = ref(false);
 const isNotificationPreferencesOpen = ref(false);
 const isAIReviewModalOpen = ref(false);
-const { format: dateFormat, setFormat, availableFormats } = useDateFormat();
-
-const formatLabels: Record<string, string> = {
-  "dd/mm/yyyy": "25/12/2025",
-  "mm/dd/yyyy": "12/25/2025",
-  "yyyy-mm-dd": "2025-12-25",
-  "dd-mm-yyyy": "25-12-2025",
-  "dd.mm.yyyy": "25.12.2025",
-  "dd mmm yyyy": "25 Dec 2025",
-  "mmm dd, yyyy": "December 25, 2025",
-};
 
 const partnerUserId = computed(() => {
   const other = (members.value || []).find((m) => m.userId !== userId.value);
@@ -230,17 +218,6 @@ async function handleAIReviewDismiss(id: string) {
         >
           Settle Up
         </button>
-        <label class="hhb-date-format-selector">
-          <span class="hhb-date-format-icon" aria-hidden="true">&#128197;</span>
-          <select
-            v-model="dateFormat"
-            class="hhb-input hhb-date-format-select"
-            title="Date format preference"
-            @change="setFormat(dateFormat)"
-          >
-            <option v-for="fmt in availableFormats" :key="fmt" :value="fmt">{{ formatLabels[fmt] }}</option>
-          </select>
-        </label>
       </div>
     </header>
 
