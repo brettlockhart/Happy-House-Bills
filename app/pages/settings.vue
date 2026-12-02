@@ -183,7 +183,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
               @keyup.enter="handleRename"
             >
             <button
-              class="hhb-btn hhb-btn--primary"
+              class="hhb-btn hhb-btn--primary settings-save-btn"
               :disabled="savingName || !orgName.trim()"
               @click="handleRename"
             >
@@ -363,10 +363,10 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
           Download all your expenses and settlements. Useful for backups or importing into other tools.
         </p>
         <div class="settings-export-row">
-          <button class="hhb-btn hhb-btn--secondary" :disabled="exporting" @click="handleExport('csv')">
+          <button class="hhb-btn hhb-btn--secondary settings-export-btn" :disabled="exporting" @click="handleExport('csv')">
             {{ exporting ? "Exporting..." : "Export as CSV" }}
           </button>
-          <button class="hhb-btn hhb-btn--secondary" :disabled="exporting" @click="handleExport('json')">
+          <button class="hhb-btn hhb-btn--secondary settings-export-btn" :disabled="exporting" @click="handleExport('json')">
             {{ exporting ? "Exporting..." : "Export as JSON" }}
           </button>
         </div>
@@ -404,7 +404,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
             <button class="hhb-btn hhb-btn--secondary" :disabled="deleting" @click="showDeleteConfirm = false; deleteConfirmText = ''">
               Cancel
             </button>
-            <button class="hhb-btn hhb-btn--danger" :disabled="!canDelete || deleting" @click="handleDeleteAccount">
+            <button class="hhb-btn hhb-btn--danger settings-delete-btn" :disabled="!canDelete || deleting" @click="handleDeleteAccount">
               {{ deleting ? "Deleting..." : "Permanently Delete" }}
             </button>
           </div>
@@ -634,6 +634,9 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   display: flex;
   gap: var(--hhb-space-3);
 }
+.settings-export-btn {
+  min-width: 8.5rem;
+}
 
 /* Delete */
 .delete-confirm {
@@ -653,9 +656,16 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   margin-bottom: var(--hhb-space-1);
 }
 
+.settings-save-btn {
+  min-width: 5.5rem;
+}
+
 .delete-confirm__actions {
   display: flex;
   gap: var(--hhb-space-3);
+}
+.settings-delete-btn {
+  min-width: 9rem;
 }
 
 .hhb-btn--danger {
