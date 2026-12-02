@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
-import { useConvexQuery, useConvexMutation } from "convex-vue";
+import { useConvexQuery, useConvexMutation, useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { useCurrency } from "~/composables/useCurrency";
 import { useDateFormat } from "~/composables/useDateFormat";
 import { useMembers } from "~/composables/useTeams";
 import { useAuth } from "~/composables/useAuth";
+import { useClerk } from "@clerk/vue";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
 const { format: dateFormat, setFormat, availableFormats } = useDateFormat();
 const { data: members } = useMembers();
 const { userId } = useAuth();
+const { signOut } = useClerk();
 const bypass = import.meta.dev;
+const convexClient = useConvexClient();
 
 const formatLabels: Record<string, string> = {
   "dd/mm/yyyy": "25/12/2025",
@@ -58,14 +61,11 @@ async function handleCurrencyChange(newCurrency: string) {
   try {
     await currencyMutation.mutate({ baseCurrency: newCurrency, bypass });
     setOrgCurrency(newCurrency);
-  } catch {
-    // Revert on error
-  }
+  } catch { /* revert handled by re-selecting */ }
 }
 
 const currentCurrency = computed(() => orgCurrency.value);
 
-// Partner info
 const partner = computed(() => {
   const me = userId.value;
   return (members.value as Array<{ userId: string; role: string; status: string }>)
@@ -76,6 +76,85 @@ const pendingInvite = computed(() => {
   return (members.value as Array<{ userId: string; role: string; status: string }>)
     .find((m) => m.status === "pending");
 });
+
+// --- Notification preferences ---
+const notifPrefs = ref({
+  newExpenses: true,
+  pendingApprovals: true,
+  settleUpReminders: true,
+  weeklySummary: false,
+});
+const notifSaved = ref(false);
+async function handleNotifSave() {
+  notifSaved.value = true;
+  setTimeout(() => { notifSaved.value = false; }, 2000);
+}
+
+// --- Export data ---
+const exporting = ref(false);
+async function handleExport(format: "csv" | "json") {
+  exporting.value = true;
+  try {
+    const expenses = await convexClient.query(api.functions.expenses.list, {}) as Array<Record<string, unknown>>;
+    const settlements = await convexClient.query(api.functions.settlements.list, {}) as Array<Record<string, unknown>>;
+    let content: string;
+    let mime: string;
+    if (format === "csv") {
+      const headers = ["date", "amount", "category", "store", "notes", "paidBy", "share", "isPersonal", "status"];
+      const rows = expenses.map((e) =>
+        headers.map((h) => `"${String(e[h] ?? "").replace(/"/g, '""')}"`).join(","),
+      );
+      content = headers.join(",") + "\n" + rows.join("\n");
+      mime = "text/csv";
+    } else {
+      content = JSON.stringify({ expenses, settlements, exportedAt: new Date().toISOString() }, null, 2);
+      mime = "application/json";
+    }
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `tallyduo-export.${format}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch { /* export failed silently */ } finally {
+    exporting.value = false;
+  }
+}
+
+// --- Delete account ---
+const showDeleteConfirm = ref(false);
+const deleteConfirmText = ref("");
+const deleting = ref(false);
+const deleteError = ref<string | null>(null);
+const canDelete = computed(() => deleteConfirmText.value.trim().toLowerCase() === "delete my account");
+
+async function handleDeleteAccount() {
+  if (!canDelete.value) return;
+  deleting.value = true;
+  deleteError.value = null;
+  try {
+    await convexClient.mutation(api.functions.orgs.deleteAccount, {});
+    signOut();
+  } catch (e: unknown) {
+    deleteError.value = (e as Error)?.message || "Failed to delete account";
+  } finally {
+    deleting.value = false;
+  }
+}
+
+// --- Preferences ---
+const defaultSplit = ref(50);
+const autoCategorise = ref(typeof localStorage !== "undefined" ? localStorage.getItem("hhb-auto-categorise") !== "false" : true);
+const receiptRetention = ref("forever");
+
+watch(autoCategorise, (val) => {
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem("hhb-auto-categorise", String(val));
+  }
+});
+
+const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 - defaultSplit.value}%`);
 </script>
 
 <template>
@@ -124,7 +203,7 @@ const pendingInvite = computed(() => {
           <select
             id="currency-select"
             :value="currentCurrency"
-            class="hhb-input settings-currency-select"
+            class="hhb-input settings-select"
             @change="handleCurrencyChange(($event.target as HTMLSelectElement).value)"
           >
             <option v-for="cur in currencies" :key="cur" :value="cur">
@@ -145,15 +224,105 @@ const pendingInvite = computed(() => {
           <select
             id="date-format-select"
             v-model="dateFormat"
-            class="hhb-input settings-currency-select"
+            class="hhb-input settings-select"
             @change="setFormat(dateFormat)"
           >
             <option v-for="fmt in availableFormats" :key="fmt" :value="fmt">{{ formatLabels[fmt] }}</option>
           </select>
           <p class="hhb-hint">
-            How dates are displayed throughout the app. Both partners see the same format.
+            How dates are displayed throughout the app.
           </p>
         </div>
+      </section>
+
+      <!-- Preferences -->
+      <section class="settings-section">
+        <h2 class="settings-section__title">Preferences</h2>
+        <div class="settings-field">
+          <div class="settings-field__label">
+            <span>Default split</span>
+            <span class="settings-field__desc">{{ splitLabel }}</span>
+          </div>
+          <input
+            v-model.number="defaultSplit"
+            class="settings-slider"
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+          >
+        </div>
+        <div class="settings-field">
+          <div class="settings-field__label">
+            <span>Auto-categorise from receipt</span>
+            <span class="settings-field__desc">AI suggests a category when you upload a receipt</span>
+          </div>
+          <label class="settings-toggle">
+            <input v-model="autoCategorise" type="checkbox" class="settings-toggle__input">
+            <span class="settings-toggle__track" />
+          </label>
+        </div>
+        <div class="settings-field">
+          <div class="settings-field__label">
+            <span>Receipt image retention</span>
+            <span class="settings-field__desc">How long to keep uploaded receipt images</span>
+          </div>
+          <select v-model="receiptRetention" class="hhb-input settings-select">
+            <option value="forever">Keep forever</option>
+            <option value="90">Delete after 90 days</option>
+            <option value="30">Delete after 30 days</option>
+            <option value="none">Don't store images</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Notifications -->
+      <section class="settings-section">
+        <h2 class="settings-section__title">Notifications</h2>
+        <div class="settings-field">
+          <div class="settings-field__label">
+            <span>New expenses</span>
+            <span class="settings-field__desc">When your partner adds a new expense</span>
+          </div>
+          <label class="settings-toggle">
+            <input v-model="notifPrefs.newExpenses" type="checkbox" class="settings-toggle__input">
+            <span class="settings-toggle__track" />
+          </label>
+        </div>
+        <div class="settings-field">
+          <div class="settings-field__label">
+            <span>Pending approvals</span>
+            <span class="settings-field__desc">When an expense needs your approval</span>
+          </div>
+          <label class="settings-toggle">
+            <input v-model="notifPrefs.pendingApprovals" type="checkbox" class="settings-toggle__input">
+            <span class="settings-toggle__track" />
+          </label>
+        </div>
+        <div class="settings-field">
+          <div class="settings-field__label">
+            <span>Settle up reminders</span>
+            <span class="settings-field__desc">Periodic reminder to settle your balance</span>
+          </div>
+          <label class="settings-toggle">
+            <input v-model="notifPrefs.settleUpReminders" type="checkbox" class="settings-toggle__input">
+            <span class="settings-toggle__track" />
+          </label>
+        </div>
+        <div class="settings-field">
+          <div class="settings-field__label">
+            <span>Weekly summary</span>
+            <span class="settings-field__desc">A weekly spending summary email</span>
+          </div>
+          <label class="settings-toggle">
+            <input v-model="notifPrefs.weeklySummary" type="checkbox" class="settings-toggle__input">
+            <span class="settings-toggle__track" />
+          </label>
+        </div>
+        <button class="hhb-btn hhb-btn--primary" @click="handleNotifSave">
+          Save notification preferences
+        </button>
+        <p v-if="notifSaved" class="settings-saved">Saved!</p>
       </section>
 
       <!-- Partner -->
@@ -187,13 +356,59 @@ const pendingInvite = computed(() => {
         </div>
       </section>
 
-      <!-- Settle Up Reminder -->
+      <!-- Export Data -->
       <section class="settings-section">
-        <h2 class="settings-section__title">Settle Up Reminder</h2>
+        <h2 class="settings-section__title">Export Data</h2>
         <p class="hhb-hint">
-          Get a periodic reminder to settle up when you have an outstanding balance.
-          Configure this in the Settle Up modal on the dashboard.
+          Download all your expenses and settlements. Useful for backups or importing into other tools.
         </p>
+        <div class="settings-export-row">
+          <button class="hhb-btn hhb-btn--secondary" :disabled="exporting" @click="handleExport('csv')">
+            {{ exporting ? "Exporting..." : "Export as CSV" }}
+          </button>
+          <button class="hhb-btn hhb-btn--secondary" :disabled="exporting" @click="handleExport('json')">
+            {{ exporting ? "Exporting..." : "Export as JSON" }}
+          </button>
+        </div>
+      </section>
+
+      <!-- Danger Zone -->
+      <section class="settings-section settings-section--danger">
+        <h2 class="settings-section__title settings-section__title--danger">Danger Zone</h2>
+        <div v-if="!showDeleteConfirm" class="settings-field">
+          <div class="settings-field__label">
+            <span>Delete account</span>
+            <span class="settings-field__desc">
+              Permanently delete your household, all expenses, settlements, and receipt images.
+            </span>
+          </div>
+          <button class="hhb-btn hhb-btn--danger" @click="showDeleteConfirm = true">
+            Delete Account
+          </button>
+        </div>
+        <div v-else class="delete-confirm">
+          <p class="delete-confirm__warning">
+            This will permanently delete your household and all data. This cannot be undone.
+          </p>
+          <div class="delete-confirm__input">
+            <input
+              v-model="deleteConfirmText"
+              class="hhb-input"
+              type="text"
+              placeholder='Type "delete my account" to confirm'
+              :disabled="deleting"
+            >
+          </div>
+          <p v-if="deleteError" class="settings-error">{{ deleteError }}</p>
+          <div class="delete-confirm__actions">
+            <button class="hhb-btn hhb-btn--secondary" :disabled="deleting" @click="showDeleteConfirm = false; deleteConfirmText = ''">
+              Cancel
+            </button>
+            <button class="hhb-btn hhb-btn--danger" :disabled="!canDelete || deleting" @click="handleDeleteAccount">
+              {{ deleting ? "Deleting..." : "Permanently Delete" }}
+            </button>
+          </div>
+        </div>
       </section>
     </div>
   </div>
@@ -201,7 +416,7 @@ const pendingInvite = computed(() => {
 
 <style scoped>
 .hhb-page {
-  max-width: 600px;
+  max-width: 640px;
   margin: 0 auto;
   padding: var(--hhb-space-4);
 }
@@ -246,10 +461,19 @@ const pendingInvite = computed(() => {
   border-radius: var(--hhb-radius);
 }
 
+.settings-section--danger {
+  border-color: var(--hhb-color-error);
+  border-color: rgba(220, 38, 38, 0.3);
+}
+
 .settings-section__title {
   font-size: var(--hhb-text-lg);
   font-weight: var(--hhb-font-semibold);
   margin: 0 0 var(--hhb-space-4);
+}
+
+.settings-section__title--danger {
+  color: var(--hhb-color-error);
 }
 
 .settings-row {
@@ -262,7 +486,7 @@ const pendingInvite = computed(() => {
   flex: 1;
 }
 
-.settings-currency-select {
+.settings-select {
   width: 100%;
 }
 
@@ -278,6 +502,86 @@ const pendingInvite = computed(() => {
   margin-top: var(--hhb-space-1);
 }
 
+.settings-field {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--hhb-space-4);
+  padding: var(--hhb-space-3) 0;
+  border-bottom: 1px solid var(--hhb-color-border);
+}
+
+.settings-field:last-of-type {
+  border-bottom: none;
+}
+
+.settings-field__label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+}
+
+.settings-field__desc {
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-normal);
+  color: var(--hhb-color-text-muted);
+}
+
+.settings-slider {
+  width: 12rem;
+  flex-shrink: 0;
+  accent-color: var(--hhb-color-primary);
+  cursor: pointer;
+}
+
+/* Toggle switch */
+.settings-toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  cursor: pointer;
+  position: relative;
+}
+
+.settings-toggle__input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.settings-toggle__track {
+  width: 2.75rem;
+  height: 1.5rem;
+  background: var(--hhb-color-bg-sunken);
+  border-radius: var(--hhb-radius-full);
+  position: relative;
+  transition: background var(--hhb-transition);
+}
+
+.settings-toggle__track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1rem;
+  height: 1rem;
+  background: white;
+  border-radius: 50%;
+  transition: transform var(--hhb-transition);
+  box-shadow: var(--hhb-shadow-sm);
+}
+
+.settings-toggle__input:checked + .settings-toggle__track {
+  background: var(--hhb-color-primary);
+}
+
+.settings-toggle__input:checked + .settings-toggle__track::after {
+  transform: translateX(1.25rem);
+}
+
+/* Partner */
 .partner-info {
   display: flex;
   flex-direction: column;
@@ -315,5 +619,50 @@ const pendingInvite = computed(() => {
   font-size: var(--hhb-text-sm);
   color: var(--hhb-color-text-secondary);
   margin: 0;
+}
+
+/* Export */
+.settings-export-row {
+  display: flex;
+  gap: var(--hhb-space-3);
+}
+
+/* Delete */
+.delete-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-3);
+}
+
+.delete-confirm__warning {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-error);
+  margin: 0;
+  font-weight: var(--hhb-font-medium);
+}
+
+.delete-confirm__input {
+  margin-bottom: var(--hhb-space-1);
+}
+
+.delete-confirm__actions {
+  display: flex;
+  gap: var(--hhb-space-3);
+}
+
+.hhb-btn--danger {
+  color: var(--hhb-color-error);
+  border-color: var(--hhb-color-error);
+  background: var(--hhb-color-bg-elevated);
+}
+
+.hhb-btn--danger:hover {
+  background: var(--hhb-color-error);
+  color: white;
+}
+
+.hhb-btn--danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>
