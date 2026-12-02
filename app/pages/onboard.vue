@@ -1,95 +1,126 @@
-<template>
-  <div class="onboard-page">
-    <div class="onboard-container">
-      <h1>Create your household</h1>
-      <p class="subtitle">Enter your partner's email to share household expenses</p>
-
-      <form class="onboard-form" @submit.prevent="handleSubmit">
-        <div class="field-group">
-          <label for="household-name">Household name</label>
-          <input
-            id="household-name"
-            v-model="householdName"
-            type="text"
-            placeholder="e.g. Home"
-            :disabled="isSubmitting"
-          >
-        </div>
-
-        <div class="field-group">
-          <label for="partner-email">Partner's email</label>
-          <input
-            id="partner-email"
-            v-model="partnerEmail"
-            type="email"
-            placeholder="partner@example.com"
-            :disabled="isSubmitting"
-          >
-        </div>
-
-        <div class="field-group">
-          <label for="household-currency">Currency</label>
-          <select
-            id="household-currency"
-            v-model="selectedCurrency"
-            :disabled="isSubmitting"
-          >
-            <option v-for="cur in currencies" :key="cur" :value="cur">{{ cur }} {{ currencyMeta[cur]?.name }}</option>
-          </select>
-        </div>
-
-        <button type="submit" :disabled="isSubmitting || !canSubmit">
-          {{ isSubmitting ? 'Creating...' : 'Create & Send Invite' }}
-        </button>
-
-        <p v-if="errorMessage" class="error-message">{{ errorMessage }}</p>
-      </form>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { useCurrency } from "~/composables/useCurrency";
 
 const { currencies, currencyMeta, orgCurrency } = useCurrency();
 
+const step = ref(1);
 const householdName = ref("");
 const partnerEmail = ref("");
+const skipPartner = ref(false);
 const selectedCurrency = ref(orgCurrency.value);
 const isSubmitting = ref(false);
 const errorMessage = ref("");
 
 const { createOrg, invitePartner } = useOrgs();
 
-const canSubmit = computed(() => {
-  return householdName.value.trim().length > 0 &&
-    partnerEmail.value.includes("@");
+const canSubmitStep1 = computed(() => householdName.value.trim().length > 0);
+const canSubmitStep2 = computed(() => {
+  if (skipPartner.value) return true;
+  return partnerEmail.value.includes("@");
 });
 
-async function handleSubmit() {
-  if (!canSubmit.value) return;
-
+async function handleCreateHousehold() {
+  if (!canSubmitStep1.value) return;
   isSubmitting.value = true;
   errorMessage.value = "";
-
   try {
-    const { orgId } = await createOrg({ name: householdName.value.trim(), baseCurrency: selectedCurrency.value });
-    await invitePartner({
-      email: partnerEmail.value.trim(),
-      orgId,
-      orgName: householdName.value.trim(),
-    });
-
-    window.location.href = "/?invited=true";
+    await createOrg({ name: householdName.value.trim(), baseCurrency: selectedCurrency.value });
+    if (!skipPartner.value && partnerEmail.value.includes("@")) {
+      await invitePartner({
+        email: partnerEmail.value.trim(),
+        orgId: "",
+        orgName: householdName.value.trim(),
+      }).catch(() => { /* invite is optional */ });
+    }
+    window.location.href = "/";
   } catch (e: unknown) {
-    errorMessage.value =
-      (e as Error)?.message || "Failed to create household";
+    errorMessage.value = (e as Error)?.message || "Failed to create household";
   } finally {
     isSubmitting.value = false;
   }
 }
 </script>
+
+<template>
+  <div class="onboard-page">
+    <div class="onboard-container">
+      <div class="onboard-brand">
+        <span class="onboard-brand__icon">&#8962;</span>
+        <span class="onboard-brand__name">TallyDuo</span>
+      </div>
+
+      <div v-if="step === 1" class="onboard-step">
+        <h1 class="onboard-title">Welcome to TallyDuo</h1>
+        <p class="onboard-subtitle">
+          The simple way for couples to track shared expenses,
+          see who owes what, and settle up without the spreadsheet.
+        </p>
+
+        <form class="onboard-form" @submit.prevent="step = 2">
+          <div class="field-group">
+            <label for="household-name">Household name</label>
+            <input
+              id="household-name"
+              v-model="householdName"
+              type="text"
+              placeholder="e.g. Our Home"
+              maxlength="100"
+            >
+          </div>
+
+          <div class="field-group">
+            <label for="household-currency">Currency</label>
+            <select id="household-currency" v-model="selectedCurrency">
+              <option v-for="cur in currencies" :key="cur" :value="cur">
+                {{ cur }} {{ currencyMeta[cur]?.name }}
+              </option>
+            </select>
+            <p class="field-hint">We detected {{ selectedCurrency }} based on your browser. Change if needed.</p>
+          </div>
+
+          <button type="submit" class="onboard-btn" :disabled="!canSubmitStep1">
+            Continue
+          </button>
+        </form>
+      </div>
+
+      <div v-else-if="step === 2" class="onboard-step">
+        <h1 class="onboard-title">Invite your partner</h1>
+        <p class="onboard-subtitle">
+          Share expenses with {{ householdName || "your partner" }}.
+          Enter their email to send an invite, or skip this step for now.
+        </p>
+
+        <form class="onboard-form" @submit.prevent="handleCreateHousehold">
+          <div class="field-group">
+            <label for="partner-email">Partner's email (optional)</label>
+            <input
+              id="partner-email"
+              v-model="partnerEmail"
+              type="email"
+              placeholder="partner@example.com"
+              :disabled="skipPartner"
+            >
+          </div>
+
+          <label class="onboard-skip">
+            <input v-model="skipPartner" type="checkbox">
+            <span>Skip for now, I'll invite them later</span>
+          </label>
+
+          <button type="submit" class="onboard-btn" :disabled="!canSubmitStep2 || isSubmitting">
+            {{ isSubmitting ? "Setting up..." : skipPartner ? "Create Household" : "Create & Send Invite" }}
+          </button>
+
+          <p v-if="errorMessage" class="error-message">{{ errorMessage }}</p>
+        </form>
+
+        <button class="onboard-back" @click="step = 1">&larr; Back</button>
+      </div>
+    </div>
+  </div>
+</template>
 
 <style scoped>
 .onboard-page {
@@ -97,69 +128,157 @@ async function handleSubmit() {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  padding: var(--hhb-space-4);
+  font-family: var(--hhb-font-sans);
+  background: var(--hhb-color-bg);
+  color: var(--hhb-color-text);
 }
 
 .onboard-container {
-  max-width: 400px;
+  max-width: 26rem;
   width: 100%;
 }
 
-.onboard-container h1 {
-  font-size: 1.5rem;
-  color: #0f172a;
+.onboard-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  font-size: var(--hhb-text-xl);
+  font-weight: var(--hhb-font-bold);
+  color: var(--hhb-color-primary);
+  margin-bottom: var(--hhb-space-8);
 }
 
-.subtitle {
-  color: #64748b;
-  margin-bottom: 1.5rem;
+.onboard-brand__icon {
+  font-size: 1.25rem;
+}
+
+.onboard-step {
+  background: var(--hhb-color-bg-elevated);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius-lg);
+  padding: var(--hhb-space-8);
+  box-shadow: var(--hhb-shadow-md);
+}
+
+.onboard-title {
+  font-size: var(--hhb-text-2xl);
+  font-weight: var(--hhb-font-bold);
+  margin: 0 0 var(--hhb-space-3);
+  color: var(--hhb-color-text);
+}
+
+.onboard-subtitle {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+  line-height: var(--hhb-leading-relaxed);
+  margin: 0 0 var(--hhb-space-6);
+}
+
+.onboard-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-4);
 }
 
 .field-group {
-  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-1);
 }
 
 .field-group label {
-  display: block;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: #334159;
-  margin-bottom: 0.25rem;
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-text-secondary);
 }
 
-.field-group input {
+.field-group input,
+.field-group select {
   width: 100%;
-  padding: 0.75rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 4px;
-  font-size: 0.875rem;
+  padding: var(--hhb-space-3);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  font-size: var(--hhb-text-base);
+  font-family: var(--hhb-font-sans);
+  color: var(--hhb-color-text);
+  background: var(--hhb-color-bg);
+  transition: border-color var(--hhb-transition);
 }
 
-.field-group input:disabled {
-  background: #f1f5f9;
+.field-group input:focus,
+.field-group select:focus {
+  outline: none;
+  border-color: var(--hhb-color-primary);
+  box-shadow: var(--hhb-ring);
 }
 
-button {
-  width: 100%;
-  padding: 0.75rem;
-  background: #10b981;
-  color: white;
-  border: none;
-  border-radius: 4px;
-  font-size: 0.875rem;
-  font-weight: 500;
+.field-hint {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+}
+
+.onboard-skip {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
   cursor: pointer;
 }
 
-button:disabled {
+.onboard-skip input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--hhb-color-primary);
+}
+
+.onboard-btn {
+  padding: var(--hhb-space-3) var(--hhb-space-5);
+  background: var(--hhb-color-primary);
+  color: white;
+  border: none;
+  border-radius: var(--hhb-radius);
+  font-size: var(--hhb-text-base);
+  font-weight: var(--hhb-font-semibold);
+  font-family: var(--hhb-font-sans);
+  cursor: pointer;
+  transition: background var(--hhb-transition);
+  min-height: 44px;
+  min-width: 8rem;
+}
+
+.onboard-btn:hover:not(:disabled) {
+  background: var(--hhb-color-primary-dark);
+}
+
+.onboard-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.error-message {
-  color: #ef4444;
-  font-size: 0.75rem;
-  margin-top: 0.5rem;
+.onboard-back {
+  display: block;
+  width: 100%;
+  margin-top: var(--hhb-space-3);
+  padding: var(--hhb-space-2);
+  background: none;
+  border: none;
+  color: var(--hhb-color-text-muted);
+  font-size: var(--hhb-text-sm);
+  font-family: var(--hhb-font-sans);
+  cursor: pointer;
   text-align: center;
+}
+
+.onboard-back:hover {
+  color: var(--hhb-color-text);
+}
+
+.error-message {
+  color: var(--hhb-color-error);
+  font-size: var(--hhb-text-sm);
+  text-align: center;
+  margin: 0;
 }
 </style>

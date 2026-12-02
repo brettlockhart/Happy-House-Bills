@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useAuth } from "~/composables/useAuth";
 import NotificationToast from "~/components/NotificationToast.vue";
 
@@ -11,6 +11,13 @@ const redirectUrl = computed(() => {
 });
 const SignIn = defineAsyncComponent(async () => (await import("@clerk/vue")).SignIn);
 const showAuth = ref(false);
+
+// Redirect to onboarding when signed in but no org
+watch([isLoaded, isSignedIn, hasOrg], ([loaded, signedIn, org]) => {
+  if (loaded && signedIn && !org && route.path !== "/onboard") {
+    navigateTo("/onboard");
+  }
+});
 let footerClicks = 0;
 let footerClickTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -129,7 +136,10 @@ const clerkAppearance = {
     <NuxtPage />
     <NotificationToast />
   </NuxtLayout>
-  <NuxtPage v-else />
+  <div v-else class="hhb-noorg-redirect">
+    <div class="hhb-loading-spinner" />
+    <p>Setting up your household...</p>
+  </div>
 </template>
 
 <style scoped>
