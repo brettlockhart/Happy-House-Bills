@@ -1,0 +1,36 @@
+import { convexVue, useConvexClient } from "convex-vue";
+import { useAuth as useClerkAuth } from "@clerk/vue";
+
+export default defineNuxtPlugin((nuxtApp) => {
+  const config = useRuntimeConfig();
+  const url = String(config.public.convexUrl || "");
+  if (!url) {
+    console.warn("[convex] Missing runtime config public.convexUrl");
+  }
+
+  nuxtApp.vueApp.use(convexVue, { url, server: false });
+
+  // Set up Clerk auth on the Convex client after it's initialized
+  nuxtApp.hook("app:mounted", async () => {
+    const { isSignedIn, getToken } = useClerkAuth() as {
+      isSignedIn: { value: boolean | null };
+      getToken: () => Promise<string | null>;
+    };
+    const client = useConvexClient();
+
+    const fetchToken = async () => {
+      if (!isSignedIn.value) return null;
+      const token = await getToken();
+      return token ?? null;
+    };
+
+    client.setAuth(
+      fetchToken as never,
+      (authenticated: boolean) => {
+        if (!authenticated) {
+          client.clearAuth();
+        }
+      },
+    );
+  });
+});
