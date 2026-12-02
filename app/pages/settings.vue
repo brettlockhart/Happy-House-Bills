@@ -488,6 +488,12 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 
 .settings-select {
   width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M2 4l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  padding-right: 2rem;
 }
 
 .settings-saved {
@@ -539,6 +545,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 /* Toggle switch */
 .settings-toggle {
   display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
   cursor: pointer;
   position: relative;
@@ -552,12 +559,13 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 }
 
 .settings-toggle__track {
-  width: 2.75rem;
-  height: 1.5rem;
+  width: 2.5rem;
+  height: 1.375rem;
   background: var(--hhb-color-bg-sunken);
   border-radius: var(--hhb-radius-full);
   position: relative;
   transition: background var(--hhb-transition);
+  flex-shrink: 0;
 }
 
 .settings-toggle__track::after {
@@ -565,12 +573,12 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 1rem;
-  height: 1rem;
+  width: calc(1.375rem - 4px);
+  height: calc(1.375rem - 4px);
   background: white;
   border-radius: 50%;
   transition: transform var(--hhb-transition);
-  box-shadow: var(--hhb-shadow-sm);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 
 .settings-toggle__input:checked + .settings-toggle__track {
@@ -578,7 +586,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 }
 
 .settings-toggle__input:checked + .settings-toggle__track::after {
-  transform: translateX(1.25rem);
+  transform: translateX calc(2.5rem - 1.375rem);
 }
 
 /* Partner */
