@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useAuth } from "~/composables/useAuth";
+import { useConvexClient } from "convex-vue";
+import { api } from "~~/convex/_generated/api";
 import NotificationToast from "~/components/NotificationToast.vue";
 
-const { isSignedIn, isLoaded, hasOrg } = useAuth();
+const { isSignedIn, isLoaded } = useAuth();
 const route = useRoute();
 const redirectUrl = computed(() => {
   const r = route.query.redirect;
@@ -12,10 +14,24 @@ const redirectUrl = computed(() => {
 const SignIn = defineAsyncComponent(async () => (await import("@clerk/vue")).SignIn);
 const showAuth = ref(false);
 
-// Redirect to onboarding when signed in but no org
-watch([isLoaded, isSignedIn, hasOrg], ([loaded, signedIn, org]) => {
-  if (loaded && signedIn && !org && route.path !== "/onboard") {
-    navigateTo("/onboard");
+const convexClient = useConvexClient();
+const orgExists = ref<boolean | null>(null);
+
+watch([isLoaded, isSignedIn], async ([loaded, signedIn]) => {
+  if (loaded && signedIn && route.path !== "/onboard") {
+    try {
+      const details = await convexClient.query(api.functions.orgs.getOrgDetails, {}) as { name?: string } | null;
+      if (!details || !details.name) {
+        // No org exists — redirect to onboarding
+        navigateTo("/onboard");
+        orgExists.value = false;
+      } else {
+        orgExists.value = true;
+      }
+    } catch {
+      // If query fails (e.g. no auth yet), don't redirect
+      orgExists.value = null;
+    }
   }
 });
 let footerClicks = 0;
@@ -132,13 +148,17 @@ const clerkAppearance = {
       </div>
     </div>
   </div>
-  <NuxtLayout v-else-if="hasOrg">
+  <NuxtLayout v-else-if="orgExists === true">
     <NuxtPage />
     <NotificationToast />
   </NuxtLayout>
-  <div v-else class="hhb-noorg-redirect">
+  <div v-else-if="orgExists === false" class="hhb-noorg-redirect">
     <div class="hhb-loading-spinner" />
     <p>Setting up your household...</p>
+  </div>
+  <div v-else class="hhb-loading-screen">
+    <div class="hhb-loading-spinner" />
+    <p>Loading TallyDuo...</p>
   </div>
 </template>
 
