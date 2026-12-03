@@ -17,6 +17,13 @@ const showAuth = ref(false);
 const convexClient = useConvexClient();
 const orgExists = ref<boolean | null>(null);
 
+// Handle Clerk SSO callback hash — clean it up and reload
+if (typeof window !== "undefined" && window.location.hash.includes("sso-callback")) {
+  // Clerk completed the SSO callback — remove the hash and let the app re-render
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  window.location.reload();
+}
+
 watch([isLoaded, isSignedIn], async ([loaded, signedIn]) => {
   if (loaded && signedIn && route.path !== "/onboard") {
     try {
