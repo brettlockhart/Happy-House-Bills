@@ -683,4 +683,35 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+@media (max-width: 640px) {
+  .hhb-page {
+    padding: var(--hhb-space-3);
+  }
+  .settings-section {
+    padding: var(--hhb-space-4);
+  }
+  .settings-field {
+    flex-direction: column;
+    gap: var(--hhb-space-2);
+  }
+  .settings-field__label {
+    width: 100%;
+  }
+  .settings-slider {
+    width: 100%;
+  }
+  .settings-export-row {
+    flex-direction: column;
+  }
+  .settings-export-btn {
+    width: 100%;
+  }
+  .delete-confirm__actions {
+    flex-direction: column;
+  }
+  .settings-delete-btn {
+    width: 100%;
+  }
+}
 </style>

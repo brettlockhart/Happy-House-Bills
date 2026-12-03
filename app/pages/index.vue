@@ -346,4 +346,24 @@ async function handleAIReviewDismiss(id: string) {
 .hhb-entry-list-container {
   margin-top: var(--hhb-space-4);
 }
+
+@media (max-width: 640px) {
+  .hhb-page {
+    padding: var(--hhb-space-3);
+  }
+  .hhb-header {
+    padding: var(--hhb-space-3);
+  }
+  .hhb-balance-banner {
+    padding: var(--hhb-space-2) var(--hhb-space-3);
+    margin: var(--hhb-space-2) 0;
+  }
+  .hhb-balance-banner__text {
+    font-size: var(--hhb-text-sm);
+  }
+  .hhb-actions {
+    gap: var(--hhb-space-2);
+    margin-top: var(--hhb-space-3);
+  }
+}
 </style>

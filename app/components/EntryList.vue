@@ -592,6 +592,26 @@ async function handleQuickCategorise(category: Category) {
   gap: var(--hhb-space-3);
   padding: var(--hhb-space-3) var(--hhb-space-5);
 }
+@media (max-width: 640px) {
+  .hhb-entry__row {
+    padding: var(--hhb-space-3) var(--hhb-space-3);
+    gap: var(--hhb-space-2);
+  }
+  .hhb-entry__avatar {
+    width: 2rem;
+    height: 2rem;
+  }
+  .hhb-entries {
+    font-size: var(--hhb-text-sm);
+  }
+  .hhb-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .hhb-toolbar__group {
+    flex-wrap: wrap;
+  }
+}
 
 .hhb-entry__avatar {
   flex-shrink: 0;

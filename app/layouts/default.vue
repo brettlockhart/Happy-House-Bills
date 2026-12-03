@@ -263,11 +263,25 @@ if (typeof document !== "undefined") {
   .hhb-user__name {
     display: none;
   }
+  .hhb-user__chevron {
+    display: none;
+  }
   .hhb-brand__text {
     font-size: var(--hhb-text-base);
   }
   .shell-nav {
-    margin-left: var(--hhb-space-2);
+    margin-left: var(--hhb-space-1);
+  }
+  .hhb-nav-link {
+    padding: var(--hhb-space-1) var(--hhb-space-2);
+    font-size: var(--hhb-text-xs);
+  }
+  .hhb-user {
+    padding: var(--hhb-space-1);
+  }
+  .hhb-user__avatar {
+    width: 1.5rem;
+    height: 1.5rem;
   }
 }
 </style>

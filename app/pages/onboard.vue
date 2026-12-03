@@ -281,4 +281,18 @@ async function handleCreateHousehold() {
   text-align: center;
   margin: 0;
 }
+
+@media (max-width: 640px) {
+  .onboard-page {
+    padding: var(--hhb-space-3);
+    align-items: flex-start;
+  }
+  .onboard-brand {
+    margin-bottom: var(--hhb-space-4);
+    margin-top: var(--hhb-space-4);
+  }
+  .onboard-step {
+    padding: var(--hhb-space-5);
+  }
+}
 </style>
