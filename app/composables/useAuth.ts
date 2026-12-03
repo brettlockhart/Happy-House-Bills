@@ -1,65 +1,49 @@
-import { useAuth as useClerkAuth, useUser } from "@clerk/vue";
-import { computed, readonly, ref, watch } from "vue";
-import { clearSessionCaches } from "~/utils/cache";
+import { computed, inject, ref, readonly } from "vue";
 
-interface DevBypassUser {
-  id: string;
-  fullName: string;
+interface Session {
+  userId: string;
+  email: string;
+  fullName: string | null;
 }
 
 export function useClerkAuthWrapper() {
-  const config = useRuntimeConfig();
-  const bypassEnabled = import.meta.dev && !!config.public.authBypass && config.public.authBypass !== "false";
-  if (bypassEnabled) {
-    const userId = ref(String(config.public.authBypassUserId || "dev-user"));
-    const orgId = ref(String(config.public.authBypassOrgId || "dev-org"));
-    const user = ref<DevBypassUser>({ id: userId.value, fullName: "Dev Bypass User" });
+  // Get session from app.vue's provide
+  const session = inject<import("vue").Ref<Session | null>>("tallyduo-session", ref(null));
+  const signOut = inject<() => void>("tallyduo-signout", () => {});
+
+  const isSignedIn = computed(() => !!session?.value);
+  const isLoaded = readonly(ref(true));
+
+  const userId = computed(() => session?.value?.userId ?? null);
+
+  const user = computed(() => {
+    if (!session?.value) return null;
     return {
-      isSignedIn: readonly(ref(true)),
-      isLoaded: readonly(ref(true)),
-      user: readonly(user),
-      userId: readonly(userId),
-      sessionId: readonly(ref("dev-session")),
-      orgId,
-      hasOrg: computed(() => !!orgId.value),
-      isFullyLoaded: computed(() => true),
+      id: session.value.userId,
+      fullName: session.value.fullName || session.value.email,
+      email: session.value.email,
     };
-  }
+  });
 
-  const { isSignedIn, isLoaded, userId, sessionId } = useClerkAuth();
-  const { user } = useUser();
-
-  // Org is derived from the Clerk user's active organization membership.
-  // Since we're not using Clerk Organizations, we use the user's subject ID
-  // as the org ID (one household per user). The Convex backend uses this
-  // same subject as both userId and orgId.
   const orgId = computed(() => {
     if (!userId.value) return null;
     return userId.value;
   });
 
-  const isFullyLoaded = computed(() => isLoaded.value && isSignedIn.value !== null);
+  const hasOrg = computed(() => !!orgId.value);
 
-  const hasOrg = computed(() => {
-    if (!isLoaded.value || !isSignedIn.value) return false;
-    return !!orgId.value;
-  });
-
-  watch(isSignedIn, (signedIn) => {
-    if (signedIn === false) {
-      clearSessionCaches();
-    }
-  });
+  const isFullyLoaded = computed(() => true);
 
   return {
-    isSignedIn: readonly(isSignedIn),
-    isLoaded: readonly(isLoaded),
+    isSignedIn,
+    isLoaded,
     user: readonly(user),
     userId: readonly(userId),
-    sessionId: readonly(sessionId),
+    sessionId: readonly(ref("session")),
     orgId,
     hasOrg,
     isFullyLoaded,
+    signOut,
   };
 }
 

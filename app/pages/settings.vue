@@ -6,13 +6,11 @@ import { useCurrency } from "~/composables/useCurrency";
 import { useDateFormat } from "~/composables/useDateFormat";
 import { useMembers } from "~/composables/useTeams";
 import { useAuth } from "~/composables/useAuth";
-import { useClerk } from "@clerk/vue";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
 const { format: dateFormat, setFormat, availableFormats } = useDateFormat();
 const { data: members } = useMembers();
-const { userId } = useAuth();
-const { signOut } = useClerk();
+const { userId, signOut } = useAuth();
 const bypass = import.meta.dev;
 const convexClient = useConvexClient();
 

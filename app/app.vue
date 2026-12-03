@@ -1,37 +1,53 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useAuth } from "~/composables/useAuth";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
+import AuthForm from "~/components/AuthForm.vue";
 import NotificationToast from "~/components/NotificationToast.vue";
 
-const { isSignedIn, isLoaded } = useAuth();
-const route = useRoute();
-const redirectUrl = computed(() => {
-  const r = route.query.redirect;
-  return typeof r === "string" ? r : "/";
-});
-const SignIn = defineAsyncComponent(async () => (await import("@clerk/vue")).SignIn);
-const showAuth = ref(false);
-
 const convexClient = useConvexClient();
-const orgExists = ref<boolean | null>(null);
+const route = useRoute();
 
-// Handle Clerk SSO callback hash — clean it up and reload
-if (typeof window !== "undefined" && window.location.hash.includes("sso-callback")) {
-  // Clerk completed the SSO callback — remove the hash and let the app re-render
-  window.history.replaceState(null, "", window.location.pathname + window.location.search);
-  window.location.reload();
+// Session state — stored in localStorage, no Clerk SDK needed
+interface Session {
+  userId: string;
+  email: string;
+  fullName: string | null;
 }
 
-watch([isLoaded, isSignedIn], async ([loaded, signedIn]) => {
-  if (!loaded || !signedIn) return;
+const session = ref<Session | null>(null);
+const isLoaded = ref(false);
+const orgExists = ref<boolean | null>(null);
+const showAuth = ref(false);
+
+// Load session from localStorage on mount
+if (typeof window !== "undefined") {
+  const stored = localStorage.getItem("tallyduo-session");
+  if (stored) {
+    try {
+      session.value = JSON.parse(stored) as Session;
+    } catch {
+      localStorage.removeItem("tallyduo-session");
+    }
+  }
+  isLoaded.value = true;
+}
+
+// Handle Clerk SSO callback hash
+if (typeof window !== "undefined" && window.location.hash.includes("sso-callback")) {
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+}
+
+// Check if org exists when session changes
+watch(session, async (sess) => {
+  if (!sess) {
+    orgExists.value = null;
+    return;
+  }
   if (route.path === "/onboard") {
     orgExists.value = false;
     return;
   }
-
-  // Try to check if org exists. If it fails or times out, redirect to onboarding.
   try {
     const details = await Promise.race([
       convexClient.query(api.functions.orgs.getOrgDetails, {}),
@@ -40,16 +56,32 @@ watch([isLoaded, isSignedIn], async ([loaded, signedIn]) => {
     if (details && details.name) {
       orgExists.value = true;
     } else {
-      // No org found (or timed out) — redirect to onboarding
       orgExists.value = false;
       navigateTo("/onboard");
     }
   } catch {
-    // Query failed — assume no org, redirect to onboarding
     orgExists.value = false;
     navigateTo("/onboard");
   }
-});
+}, { immediate: true });
+
+function handleAuthenticated(user: Session) {
+  session.value = user;
+  showAuth.value = false;
+}
+
+function handleSignOut() {
+  session.value = null;
+  orgExists.value = null;
+  if (typeof localStorage !== "undefined") {
+    localStorage.removeItem("tallyduo-session");
+  }
+}
+
+// Provide session to composables via inject/provide
+provide("tallyduo-session", session);
+provide("tallyduo-signout", handleSignOut);
+
 let footerClicks = 0;
 let footerClickTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -63,56 +95,7 @@ function handleFooterClick() {
   }
 }
 
-const clerkAppearance = {
-  variables: {
-    colorPrimary: "#F97316",
-    colorText: "#1C1917",
-    colorTextSecondary: "#57534E",
-    colorBackground: "#FFFBF5",
-    colorInputBackground: "#FFFBF5",
-    colorInputText: "#1C1917",
-    borderRadius: "0.5rem",
-    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-    fontWeight: {
-      bold: "600",
-      medium: "500",
-      normal: "400",
-    },
-    fontSize: {
-      x1: "0.875rem",
-      x2: "1rem",
-      x3: "1.125rem",
-    },
-    spacingUnit: "0.25rem",
-  },
-  elements: {
-    card: {
-      boxShadow: "0 4px 6px -1px rgba(28,23,17,0.07), 0 2px 4px -1px rgba(28,23,17,0.03)",
-      border: "1px solid #E7E0D5",
-    },
-    socialButtonsButton: {
-      borderColor: "#E7E0D5",
-    },
-    formButtonPrimary: {
-      backgroundColor: "#F97316",
-      border: "none",
-      boxShadow: "0 1px 2px rgba(249,115,22,0.3)",
-      ":hover": {
-        backgroundColor: "#EA580C",
-      },
-    },
-    footerActionLink: {
-      color: "#F97316",
-    },
-    headerTitle: {
-      fontSize: "1.5rem",
-      fontWeight: "600",
-    },
-    logoBox: {
-      display: "none",
-    },
-  },
-};
+const isAuthenticated = computed(() => !!session.value);
 </script>
 
 <template>
@@ -120,7 +103,9 @@ const clerkAppearance = {
     <div class="hhb-loading-spinner" />
     <p>Loading TallyDuo...</p>
   </div>
-  <div v-else-if="!isSignedIn" class="hhb-landing">
+
+  <!-- Not signed in: landing page -->
+  <div v-else-if="!isAuthenticated" class="hhb-landing">
     <nav class="hhb-landing-nav">
       <div class="hhb-landing-brand">
         <span class="hhb-landing-brand__icon">&#8962;</span>
@@ -157,25 +142,33 @@ const clerkAppearance = {
     <footer class="hhb-landing-footer" @click="handleFooterClick">
       <p>&copy; 2026 TallyDuo. Made for couples.</p>
     </footer>
+
+    <!-- Custom auth modal -->
     <div v-if="showAuth" class="hhb-auth-overlay" @click.self="showAuth = false">
       <div class="hhb-auth-modal">
         <button class="hhb-auth-close" @click="showAuth = false">&times;</button>
-        <SignIn :redirect-url="redirectUrl" :appearance="clerkAppearance" />
+        <AuthForm @authenticated="handleAuthenticated" />
       </div>
     </div>
   </div>
-  <NuxtLayout v-else-if="orgExists === true">
-    <NuxtPage />
-    <NotificationToast />
-  </NuxtLayout>
-  <div v-else-if="orgExists === false" class="hhb-noorg-redirect">
-    <div class="hhb-loading-spinner" />
-    <p>Setting up your household...</p>
-  </div>
-  <div v-else class="hhb-loading-screen">
+
+  <!-- Signed in but checking org -->
+  <div v-else-if="orgExists === null" class="hhb-loading-screen">
     <div class="hhb-loading-spinner" />
     <p>Loading TallyDuo...</p>
   </div>
+
+  <!-- Signed in, no org: redirect to onboarding -->
+  <div v-else-if="orgExists === false" class="hhb-loading-screen">
+    <div class="hhb-loading-spinner" />
+    <p>Setting up your household...</p>
+  </div>
+
+  <!-- Signed in with org: show app -->
+  <NuxtLayout v-else>
+    <NuxtPage />
+    <NotificationToast />
+  </NuxtLayout>
 </template>
 
 <style scoped>
@@ -268,25 +261,6 @@ const clerkAppearance = {
   margin-bottom: var(--hhb-space-10);
 }
 
-.hhb-landing-cta {
-  background: var(--hhb-color-primary);
-  color: white;
-  border: none;
-  padding: var(--hhb-space-3) var(--hhb-space-6);
-  font-size: var(--hhb-text-base);
-  font-weight: var(--hhb-font-semibold);
-  font-family: var(--hhb-font-sans);
-  border-radius: var(--hhb-radius);
-  cursor: pointer;
-  transition: background var(--hhb-transition);
-  min-height: 44px;
-  box-shadow: 0 4px 6px -1px rgba(249, 115, 22, 0.2);
-}
-
-.hhb-landing-cta:hover {
-  background: var(--hhb-color-primary-dark);
-}
-
 .hhb-landing-cta-hint {
   font-size: var(--hhb-text-sm);
   color: var(--hhb-color-text-muted);
@@ -337,13 +311,14 @@ const clerkAppearance = {
   text-align: center;
   font-size: var(--hhb-text-xs);
   color: var(--hhb-color-text-muted);
+  cursor: default;
 }
 
 /* Auth modal */
 .hhb-auth-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(28, 25, 23, 0.6);
   display: flex;
   align-items: center;
   justify-content: center;

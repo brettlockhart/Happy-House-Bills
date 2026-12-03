@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { useAuth } from "~/composables/useAuth";
 import NotificationBell from "~/components/NotificationBell.vue";
-import { useClerk } from "@clerk/vue";
 
-const { user } = useAuth();
-const { signOut } = useClerk();
+const { user, signOut } = useAuth();
 const isNotificationsOpen = ref(false);
 const isUserMenuOpen = ref(false);
 
