@@ -25,20 +25,29 @@ if (typeof window !== "undefined" && window.location.hash.includes("sso-callback
 }
 
 watch([isLoaded, isSignedIn], async ([loaded, signedIn]) => {
-  if (loaded && signedIn && route.path !== "/onboard") {
-    try {
-      const details = await convexClient.query(api.functions.orgs.getOrgDetails, {}) as { name?: string } | null;
-      if (!details || !details.name) {
-        // No org exists — redirect to onboarding
-        navigateTo("/onboard");
-        orgExists.value = false;
-      } else {
-        orgExists.value = true;
-      }
-    } catch {
-      // If query fails (e.g. no auth yet), don't redirect
-      orgExists.value = null;
+  if (!loaded || !signedIn) return;
+  if (route.path === "/onboard") {
+    orgExists.value = false;
+    return;
+  }
+
+  // Try to check if org exists. If it fails or times out, redirect to onboarding.
+  try {
+    const details = await Promise.race([
+      convexClient.query(api.functions.orgs.getOrgDetails, {}),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+    ]) as { name?: string } | null;
+    if (details && details.name) {
+      orgExists.value = true;
+    } else {
+      // No org found (or timed out) — redirect to onboarding
+      orgExists.value = false;
+      navigateTo("/onboard");
     }
+  } catch {
+    // Query failed — assume no org, redirect to onboarding
+    orgExists.value = false;
+    navigateTo("/onboard");
   }
 });
 let footerClicks = 0;
