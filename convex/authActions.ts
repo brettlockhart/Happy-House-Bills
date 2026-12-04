@@ -181,7 +181,7 @@ export const getOAuthRedirectUrl = action({
     redirectUrl: v.string(),
   },
   handler: async (_ctx, args): Promise<{ url: string }> => {
-    const clerkFrontendUrl = process.env.CLERK_FRONTEND_URL || "https://talented-newt-5638.clerk.accounts.dev";
+    const clerkFrontendUrl = process.env.CLERK_FRONTEND_URL || "https://talented-newt-5638.accounts.dev";
     // Redirect to Clerk's hosted sign-in page with the OAuth strategy
     const url = `${clerkFrontendUrl}/sign-in?strategy=oauth_${args.provider}&redirect_url=${encodeURIComponent(args.redirectUrl)}`;
     return { url };
