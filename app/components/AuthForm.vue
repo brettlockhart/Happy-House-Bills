@@ -20,6 +20,9 @@ const form = reactive({
   lastName: "",
 });
 
+// Clerk Frontend API URL (for client-side calls — no JS SDK needed)
+const CLERK_FAPI = "https://talented-newt-5638.clerk.accounts.dev";
+
 async function handleSubmit() {
   if (loading.value) return;
   loading.value = true;
@@ -60,27 +63,80 @@ async function handleSubmit() {
   }
 }
 
-// OAuth handlers disabled for now — social sign-in requires Clerk Frontend API
-// which loads external scripts. Email/password is the primary auth method.
-
-function toggleMode() {
-  mode.value = mode.value === "signup" ? "signin" : "signup";
-  error.value = null;
-}
-
+/**
+ * Start OAuth sign-in via Clerk Frontend API.
+ * Uses direct fetch() calls — no external JS SDK loaded.
+ * The user sees Google/Apple/Facebook/X's consent screen, not Clerk's UI.
+ *
+ * Flow:
+ * 1. POST /v1/client/sign_ins (creates sign-in attempt, sets client cookie)
+ * 2. POST /v1/client/sign_ins/{id}/prepare_first_factor (gets OAuth redirect URL)
+ * 3. Browser navigates to Google/Apple/etc (full-page redirect)
+ * 4. Provider authenticates and redirects back to /auth-callback
+ * 5. auth-callback page completes the sign-in
+ */
 async function handleOAuth(provider: string) {
   oauthRedirecting.value = provider;
   error.value = null;
+
   try {
-    const result = await convexClient.action(api.authActions.getOAuthRedirectUrl, {
-      provider,
-      redirectUrl: window.location.origin + "/auth-callback",
-    }) as { url: string };
-    window.location.href = result.url;
+    // Step 1: Create a sign-in attempt
+    const signInRes = await fetch(`${CLERK_FAPI}/v1/client/sign_ins`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({}),
+    });
+
+    if (!signInRes.ok) {
+      throw new Error(`Failed to start sign-in (${signInRes.status})`);
+    }
+
+    const signInData = await signInRes.json() as { response: { id: string } };
+    const signInId = signInData.response.id;
+
+    // Store the sign-in ID so the callback page can complete the flow
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem("clerk-signin-id", signInId);
+    }
+
+    // Step 2: Prepare the OAuth first factor (gets the provider redirect URL)
+    const prepareRes = await fetch(`${CLERK_FAPI}/v1/client/sign_ins/${signInId}/prepare_first_factor`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        strategy: `oauth_${provider}`,
+        redirect_url: `${window.location.origin}/auth-callback`,
+      }),
+    });
+
+    if (!prepareRes.ok) {
+      const errData = await prepareRes.json().catch(() => ({})) as { errors?: Array<{ message?: string }> };
+      throw new Error(errData.errors?.[0]?.message || `Failed to start ${provider} sign-in`);
+    }
+
+    const prepareData = await prepareRes.json() as { response?: { redirect_url?: string; first_factor_verification?: { redirect_url?: string } } };
+
+    // The OAuth redirect URL (goes to Google/Apple/etc directly)
+    const redirectUrl = prepareData.response?.redirect_url
+      || prepareData.response?.first_factor_verification?.redirect_url;
+
+    if (!redirectUrl) {
+      throw new Error(`No redirect URL returned for ${provider}`);
+    }
+
+    // Step 3: Full-page redirect to the provider
+    window.location.href = redirectUrl;
   } catch (e: unknown) {
     error.value = (e as Error)?.message || `${provider} sign-in failed`;
     oauthRedirecting.value = null;
   }
+}
+
+function toggleMode() {
+  mode.value = mode.value === "signup" ? "signin" : "signup";
+  error.value = null;
 }
 </script>
 
@@ -97,7 +153,7 @@ async function handleOAuth(provider: string) {
         {{ mode === "signup" ? "Create your account" : "Welcome back" }}
       </h2>
 
-      <!-- Social sign-in — redirect based, no external scripts -->
+      <!-- Social sign-in — direct redirect to provider, no Clerk UI -->
       <div class="auth-form__social">
         <button
           class="auth-form__social-btn"
@@ -126,13 +182,21 @@ async function handleOAuth(provider: string) {
           <span v-else class="auth-form__social-icon">f</span>
           Facebook
         </button>
+        <button
+          class="auth-form__social-btn"
+          :disabled="!!oauthRedirecting"
+          @click="handleOAuth('x')"
+        >
+          <span v-if="oauthRedirecting === 'x'" class="auth-form__spinner" />
+          <span v-else class="auth-form__social-icon">X</span>
+          X
+        </button>
       </div>
 
       <div class="auth-form__divider">
         <span>or continue with email</span>
       </div>
 
-      <!-- Email form -->
       <form class="auth-form__form" @submit.prevent="handleSubmit">
         <div v-if="mode === 'signup'" class="auth-form__row">
           <div class="auth-form__field">

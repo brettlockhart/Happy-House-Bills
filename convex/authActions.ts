@@ -266,3 +266,28 @@ export const createSessionForLatestUser = action({
     };
   },
 });
+
+/**
+ * Create a JWT from an existing Clerk session ID and user ID.
+ * Used by the OAuth callback — the Frontend API already created the
+ * session, we just need a JWT token we can store locally.
+ */
+export const createSessionTokenFromSessionId = action({
+  args: {
+    sessionId: v.string(),
+    userId: v.string(),
+  },
+  handler: async (_ctx, args): Promise<AuthResult> => {
+    // Create a session token (JWT) from the existing session
+    const tokenResponse = await clerkApiCall(`/sessions/${args.sessionId}/tokens`, "POST", {}) as { jwt: string };
+
+    // Get the user details
+    const user = await clerkApiCall(`/users/${args.userId}`) as ClerkUser;
+    const userInfo = extractUser(user);
+
+    return {
+      ...userInfo,
+      sessionToken: tokenResponse.jwt,
+    };
+  },
+});

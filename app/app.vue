@@ -2,10 +2,12 @@
 import { computed, ref, watch } from "vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
+import AuthForm from "~/components/AuthForm.vue";
 import NotificationToast from "~/components/NotificationToast.vue";
 
 const convexClient = useConvexClient();
 const route = useRoute();
+const showAuth = ref(false);
 
 // Session state — stored in localStorage, no Clerk SDK needed
 interface Session {
@@ -64,6 +66,11 @@ watch(session, async (sess) => {
   }
 }, { immediate: true });
 
+function handleAuthenticated(user: Session) {
+  session.value = user;
+  showAuth.value = false;
+}
+
 function handleSignOut() {
   session.value = null;
   orgExists.value = null;
@@ -85,10 +92,7 @@ function handleFooterClick() {
   footerClickTimer = setTimeout(() => { footerClicks = 0; }, 1000);
   if (footerClicks >= 3) {
     footerClicks = 0;
-    // Redirect to Clerk's hosted sign-in page on their domain
-    // No scripts loaded on our domain — Brave/script-blockers can't block it
-    const clerkUrl = "https://talented-newt-5638.accounts.dev/sign-in?redirect_url=" + encodeURIComponent(window.location.origin + "/auth-callback");
-    window.location.href = clerkUrl;
+    showAuth.value = true;
   }
 }
 
@@ -139,6 +143,14 @@ const isAuthenticated = computed(() => !!session.value);
     <footer class="hhb-landing-footer" @click="handleFooterClick">
       <p>&copy; 2026 TallyDuo. Made for couples.</p>
     </footer>
+
+    <!-- Custom auth modal — no external scripts -->
+    <div v-if="showAuth" class="hhb-auth-overlay" @click.self="showAuth = false">
+      <div class="hhb-auth-modal">
+        <button class="hhb-auth-close" @click="showAuth = false">&times;</button>
+        <AuthForm @authenticated="handleAuthenticated" />
+      </div>
+    </div>
   </div>
 
   <!-- Signed in but checking org -->

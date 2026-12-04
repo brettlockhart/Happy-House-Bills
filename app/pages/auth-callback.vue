@@ -5,32 +5,101 @@ import { api } from "~~/convex/_generated/api";
 const convexClient = useConvexClient();
 const error = ref<string | null>(null);
 
+const CLERK_FAPI = "https://talented-newt-5638.clerk.accounts.dev";
+
 onMounted(async () => {
   if (typeof window === "undefined") return;
 
-  // Clerk's hosted sign-in uses cookies, not URL tokens.
-  // We can't read Clerk's cookies from our domain.
-  // But we CAN create a session for the most recent active user
-  // via the Backend API — Clerk authenticated them, so they exist.
+  const url = new URL(window.location.href);
+  const signInId = typeof sessionStorage !== "undefined"
+    ? sessionStorage.getItem("clerk-signin-id")
+    : null;
+
+  if (!signInId) {
+    // No stored sign-in ID — can't complete OAuth. Fall back to home.
+    window.location.href = "/";
+    return;
+  }
 
   try {
-    // Create a session for the latest user (Clerk already authenticated them)
-    const result = await convexClient.action(api.authActions.createSessionForLatestUser, {}) as {
-      userId: string; email: string; fullName: string | null; sessionToken: string;
-    };
+    // Complete the OAuth sign-in — the provider redirected back with
+    // the OAuth result in the URL. Clerk's Frontend API needs us to
+    // attempt the first factor verification to complete the sign-in.
+    const attemptRes = await fetch(
+      `${CLERK_FAPI}/v1/client/sign_ins/${signInId}/attempt_first_factor`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          strategy: "oauth_callback",
+        }),
+      },
+    );
 
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem("tallyduo-session", JSON.stringify(result));
+    if (!attemptRes.ok) {
+      // Try with the full redirect URL as a parameter
+      const attemptRes2 = await fetch(
+        `${CLERK_FAPI}/v1/client/sign_ins/${signInId}/attempt_first_factor`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            strategy: "oauth_callback",
+            redirect_url: url.origin + url.pathname + url.search + url.hash,
+          }),
+        },
+      );
+
+      if (!attemptRes2.ok) {
+        const errData = await attemptRes2.json().catch(() => ({})) as { errors?: Array<{ message?: string }> };
+        throw new Error(errData.errors?.[0]?.message || "Failed to complete OAuth sign-in");
+      }
+
+      await processResult(await attemptRes2.json());
+      return;
     }
 
-    window.location.href = "/";
+    await processResult(await attemptRes.json());
   } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Sign-in callback failed. Please try the email/password option.";
+    error.value = (e as Error)?.message || "Sign-in callback failed. Please try again.";
     setTimeout(() => {
       window.location.href = "/";
     }, 5000);
   }
 });
+
+async function processResult(data: { client?: { sessions?: Array<{ id: string; user?: { id: string } }> }; response?: { created_session_id?: string; user_data?: { id: string } } }) {
+  // Extract the session from Clerk's response
+  const sessionId = data.response?.created_session_id
+    || data.client?.sessions?.[0]?.id;
+
+  const userId = data.response?.user_data?.id
+    || data.client?.sessions?.[0]?.user?.id;
+
+  if (!sessionId || !userId) {
+    throw new Error("OAuth sign-in completed but no session was created");
+  }
+
+  // Create a JWT token via the Backend API
+  const tokenResponse = await convexClient.action(api.authActions.createSessionTokenFromSessionId, {
+    sessionId,
+    userId,
+  }) as { userId: string; email: string; fullName: string | null; sessionToken: string };
+
+  // Store session in localStorage
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem("tallyduo-session", JSON.stringify(tokenResponse));
+  }
+
+  // Clean up
+  if (typeof sessionStorage !== "undefined") {
+    sessionStorage.removeItem("clerk-signin-id");
+  }
+
+  window.location.href = "/";
+}
 </script>
 
 <template>
