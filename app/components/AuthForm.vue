@@ -11,7 +11,6 @@ const convexClient = useConvexClient();
 const mode = ref<"signin" | "signup">("signup");
 const loading = ref(false);
 const error = ref<string | null>(null);
-const oauthLoading = ref<string | null>(null);
 
 const form = reactive({
   email: "",
@@ -60,20 +59,8 @@ async function handleSubmit() {
   }
 }
 
-async function handleOAuth(provider: string) {
-  oauthLoading.value = provider;
-  error.value = null;
-  try {
-    const result = await convexClient.action(api.authActions.getOAuthUrl, {
-      provider,
-      redirectUrl: window.location.origin + "/",
-    }) as { url: string };
-    window.location.href = result.url;
-  } catch (e: unknown) {
-    error.value = (e as Error)?.message || `${provider} sign-in failed`;
-    oauthLoading.value = null;
-  }
-}
+// OAuth handlers disabled for now — social sign-in requires Clerk Frontend API
+// which loads external scripts. Email/password is the primary auth method.
 
 function toggleMode() {
   mode.value = mode.value === "signup" ? "signin" : "signup";
@@ -94,31 +81,7 @@ function toggleMode() {
         {{ mode === "signup" ? "Create your account" : "Welcome back" }}
       </h2>
 
-      <!-- Social buttons -->
-      <div class="auth-form__social">
-        <button
-          class="auth-form__social-btn"
-          :disabled="!!oauthLoading"
-          @click="handleOAuth('google')"
-        >
-          <span v-if="oauthLoading === 'google'" class="auth-form__spinner" />
-          <span v-else class="auth-form__social-icon">G</span>
-          Google
-        </button>
-        <button
-          class="auth-form__social-btn"
-          :disabled="!!oauthLoading"
-          @click="handleOAuth('apple')"
-        >
-          <span v-if="oauthLoading === 'apple'" class="auth-form__spinner" />
-          <span v-else class="auth-form__social-icon" />
-          Apple
-        </button>
-      </div>
-
-      <div class="auth-form__divider">
-        <span>or continue with email</span>
-      </div>
+      <!-- Social sign-in coming soon -->
 
       <!-- Email form -->
       <form class="auth-form__form" @submit.prevent="handleSubmit">

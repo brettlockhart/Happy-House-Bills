@@ -179,11 +179,13 @@ export const getOAuthUrl = action({
     redirectUrl: v.string(),
   },
   handler: async (_ctx, args): Promise<{ url: string }> => {
-    // Create a sign-in token
+    // Create a sign-in token with a redirect URL
     const tokenResponse = await clerkApiCall("/sign_in_tokens", "POST", {
       redirect_url: args.redirectUrl,
-    }) as { id: string; url: string };
+    }) as { id: string; url: string; sign_in_url?: string; token?: string };
 
-    return { url: tokenResponse.url };
+    // The sign_in_token response includes a URL field
+    const url = tokenResponse.url || tokenResponse.sign_in_url || `https://talented-newt-5638.clerk.accounts.dev/sign_in_tokens/${tokenResponse.id}`;
+    return { url };
   },
 });
