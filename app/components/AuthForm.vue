@@ -4,7 +4,7 @@ import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 
 const emit = defineEmits<{
-  (e: "authenticated", user: { userId: string; email: string; fullName: string | null }): void;
+  (e: "authenticated", user: { userId: string; email: string; fullName: string | null; sessionToken: string }): void;
 }>();
 
 const convexClient = useConvexClient();
@@ -33,12 +33,18 @@ async function handleSubmit() {
         password: form.password,
         firstName: form.firstName.trim() || undefined,
         lastName: form.lastName.trim() || undefined,
-      }) as { userId: string; email: string; fullName: string | null };
+      }) as { userId: string; email: string; fullName: string | null; sessionToken: string };
     } else {
       result = await convexClient.action(api.authActions.signIn, {
         email: form.email.trim(),
         password: form.password,
-      }) as { userId: string; email: string; fullName: string | null };
+      }) as { userId: string; email: string; fullName: string | null; sessionToken: string };
+    }
+
+    // Set auth on the Convex client
+    if (result.sessionToken) {
+      const client = convexClient as unknown as { setAuth?: (fn: () => Promise<string | null>) => void };
+      client.setAuth?.(() => Promise.resolve(result.sessionToken));
     }
 
     // Store session in localStorage

@@ -13,6 +13,7 @@ interface Session {
   userId: string;
   email: string;
   fullName: string | null;
+  sessionToken: string;
 }
 
 const session = ref<Session | null>(null);
