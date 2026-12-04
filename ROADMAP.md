@@ -39,6 +39,15 @@ The data we're gathering is structured to be analytically valuable, not just use
 - **Priority:** High
 - **Blocker:** Requires `CLOUDFLARE_API_TOKEN` and domain decision
 
+### Auth Migration: Clerk → Better Auth
+- Migrate from Clerk to Better Auth (self-hosted on Convex)
+- Full in-app OAuth for Google, Apple, Facebook, X (no external scripts, no Clerk UI)
+- Email/password via argon2id hashing
+- Session management in Convex database
+- **Prerequisite:** Obtain OAuth credentials from Google, Apple, Facebook, X
+- **Priority:** High — after OAuth credentials obtained
+- **Details:** See `docs/AUTH_MIGRATION_PLAN.md` and `docs/AUTH_CONFIG.md`
+
 ### Acquisition Data Audit
 - Audit all data tables for acquisition value
 - Ensure all data is structured per the 4 design principles above
