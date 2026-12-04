@@ -10,6 +10,7 @@ const emit = defineEmits<{
 const convexClient = useConvexClient();
 const mode = ref<"signin" | "signup">("signup");
 const loading = ref(false);
+const oauthRedirecting = ref<string | null>(null);
 const error = ref<string | null>(null);
 
 const form = reactive({
@@ -66,6 +67,21 @@ function toggleMode() {
   mode.value = mode.value === "signup" ? "signin" : "signup";
   error.value = null;
 }
+
+async function handleOAuth(provider: string) {
+  oauthRedirecting.value = provider;
+  error.value = null;
+  try {
+    const result = await convexClient.action(api.authActions.getOAuthRedirectUrl, {
+      provider,
+      redirectUrl: window.location.origin + "/auth-callback",
+    }) as { url: string };
+    window.location.href = result.url;
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || `${provider} sign-in failed`;
+    oauthRedirecting.value = null;
+  }
+}
 </script>
 
 <template>
@@ -81,7 +97,40 @@ function toggleMode() {
         {{ mode === "signup" ? "Create your account" : "Welcome back" }}
       </h2>
 
-      <!-- Social sign-in coming soon -->
+      <!-- Social sign-in — redirect based, no external scripts -->
+      <div class="auth-form__social">
+        <button
+          class="auth-form__social-btn"
+          :disabled="!!oauthRedirecting"
+          @click="handleOAuth('google')"
+        >
+          <span v-if="oauthRedirecting === 'google'" class="auth-form__spinner" />
+          <span v-else class="auth-form__social-icon">G</span>
+          Google
+        </button>
+        <button
+          class="auth-form__social-btn"
+          :disabled="!!oauthRedirecting"
+          @click="handleOAuth('apple')"
+        >
+          <span v-if="oauthRedirecting === 'apple'" class="auth-form__spinner" />
+          <span v-else class="auth-form__social-icon">&#63743;</span>
+          Apple
+        </button>
+        <button
+          class="auth-form__social-btn"
+          :disabled="!!oauthRedirecting"
+          @click="handleOAuth('facebook')"
+        >
+          <span v-if="oauthRedirecting === 'facebook'" class="auth-form__spinner" />
+          <span v-else class="auth-form__social-icon">f</span>
+          Facebook
+        </button>
+      </div>
+
+      <div class="auth-form__divider">
+        <span>or continue with email</span>
+      </div>
 
       <!-- Email form -->
       <form class="auth-form__form" @submit.prevent="handleSubmit">

@@ -170,22 +170,74 @@ export const signIn = action({
 });
 
 /**
- * Sign in with OAuth (Google, Apple, etc.) — redirect URL for SSO.
- * Uses sign_in_tokens which creates a one-time sign-in URL.
+ * Get the Clerk hosted sign-in URL with a specific OAuth provider.
+ * Redirects the user to Clerk's domain (not our domain), which handles
+ * the OAuth flow with Google/Apple/Facebook, then redirects back.
+ * No external scripts loaded on our domain — Brave/script-blockers can't block it.
  */
-export const getOAuthUrl = action({
+export const getOAuthRedirectUrl = action({
   args: {
     provider: v.string(),
     redirectUrl: v.string(),
   },
   handler: async (_ctx, args): Promise<{ url: string }> => {
-    // Create a sign-in token with a redirect URL
-    const tokenResponse = await clerkApiCall("/sign_in_tokens", "POST", {
-      redirect_url: args.redirectUrl,
-    }) as { id: string; url: string; sign_in_url?: string; token?: string };
-
-    // The sign_in_token response includes a URL field
-    const url = tokenResponse.url || tokenResponse.sign_in_url || `https://talented-newt-5638.clerk.accounts.dev/sign_in_tokens/${tokenResponse.id}`;
+    const clerkFrontendUrl = process.env.CLERK_FRONTEND_URL || "https://talented-newt-5638.clerk.accounts.dev";
+    // Redirect to Clerk's hosted sign-in page with the OAuth strategy
+    const url = `${clerkFrontendUrl}/sign-in?strategy=oauth_${args.provider}&redirect_url=${encodeURIComponent(args.redirectUrl)}`;
     return { url };
+  },
+});
+
+/**
+ * Exchange a Clerk session for a JWT token (used after SSO callback).
+ * The SSO flow redirects back with a `__clerk_token` in the URL.
+ */
+export const createSessionFromToken = action({
+  args: {
+    signInToken: v.string(),
+  },
+  handler: async (_ctx, args): Promise<AuthResult> => {
+    // The sign-in token from Clerk's SSO redirect
+    // Create a session using the sign-in token
+    // Clerk's Backend API can create a session from a sign_in token
+    const response = await fetch(`${CLERK_API_URL}/sign_ins`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        strategy: "ticket",
+        ticket: args.signInToken,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({})) as { errors?: Array<{ message?: string }> };
+      throw new Error(errorData.errors?.[0]?.message || "Failed to create session from SSO");
+    }
+
+    const signInData = await response.json() as { status: string; created_user_id?: string; user_id?: string };
+    const userId = signInData.created_user_id || signInData.user_id;
+    if (!userId) {
+      throw new Error("SSO sign-in did not return a user ID");
+    }
+
+    // Get the user details
+    const user = await clerkApiCall(`/users/${userId}`) as ClerkUser;
+
+    // Create a session
+    const session = await clerkApiCall("/sessions", "POST", {
+      user_id: userId,
+    }) as { id: string };
+
+    // Create a session token (JWT)
+    const tokenResponse = await clerkApiCall(`/sessions/${session.id}/tokens`, "POST", {}) as { jwt: string };
+
+    const userInfo = extractUser(user);
+    return {
+      ...userInfo,
+      sessionToken: tokenResponse.jwt,
+    };
   },
 });
