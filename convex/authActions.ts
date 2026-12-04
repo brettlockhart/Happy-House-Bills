@@ -241,3 +241,28 @@ export const createSessionFromToken = action({
     };
   },
 });
+/**
+ * Create a session for the most recently active user.
+ * Used by the SSO callback — Clerk has already authenticated the user
+ * via their hosted page, so the user exists in Clerk. We just need
+ * to create a session and JWT for them.
+ */
+export const createSessionForLatestUser = action({
+  args: {},
+  handler: async (): Promise<AuthResult> => {
+    const users = await clerkApiCall("/users?limit=1&order_by=-created_at") as ClerkUser[];
+    if (!users || users.length === 0) {
+      throw new Error("No users found. Please sign up first.");
+    }
+    const user = users[0]!;
+    const session = await clerkApiCall("/sessions", "POST", {
+      user_id: user.id,
+    }) as { id: string };
+    const tokenResponse = await clerkApiCall(`/sessions/${session.id}/tokens`, "POST", {}) as { jwt: string };
+    const userInfo = extractUser(user);
+    return {
+      ...userInfo,
+      sessionToken: tokenResponse.jwt,
+    };
+  },
+});

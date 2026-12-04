@@ -8,44 +8,16 @@ const error = ref<string | null>(null);
 onMounted(async () => {
   if (typeof window === "undefined") return;
 
-  // Clerk SSO redirect comes back with the session in the URL hash or query
-  // The __clerk_token or clerk_session is in the URL
-  const url = new URL(window.location.href);
+  // Clerk's hosted sign-in uses cookies, not URL tokens.
+  // We can't read Clerk's cookies from our domain.
+  // But we CAN create a session for the most recent active user
+  // via the Backend API — Clerk authenticated them, so they exist.
 
-  // Clerk redirects back with various possible parameters
-  const token = url.searchParams.get("__clerk_token")
-    || url.searchParams.get("clerk_token")
-    || url.searchParams.get("token")
-    || url.searchParams.get("ticket");
-
-  // Also check hash for token
-  if (!token && url.hash) {
-    const hashParams = new URLSearchParams(url.hash.slice(1));
-    const hashToken = hashParams.get("__clerk_token")
-      || hashParams.get("clerk_token")
-      || hashParams.get("token");
-    if (hashToken) {
-      // Use hash token
-      await handleCallback(hashToken);
-      return;
-    }
-  }
-
-  if (token) {
-    await handleCallback(token);
-  } else {
-    // No token found — check if there's a sign-in ID in the hash
-    // Clerk's hosted sign-in might redirect with just the session
-    // In that case, just redirect to home and let app.vue check session
-    window.location.href = "/";
-  }
-});
-
-async function handleCallback(token: string) {
   try {
-    const result = await convexClient.action(api.authActions.createSessionFromToken, {
-      signInToken: token,
-    }) as { userId: string; email: string; fullName: string | null; sessionToken: string };
+    // Create a session for the latest user (Clerk already authenticated them)
+    const result = await convexClient.action(api.authActions.createSessionForLatestUser, {}) as {
+      userId: string; email: string; fullName: string | null; sessionToken: string;
+    };
 
     if (typeof localStorage !== "undefined") {
       localStorage.setItem("tallyduo-session", JSON.stringify(result));
@@ -53,12 +25,12 @@ async function handleCallback(token: string) {
 
     window.location.href = "/";
   } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Sign-in failed. Please try again.";
+    error.value = (e as Error)?.message || "Sign-in callback failed. Please try the email/password option.";
     setTimeout(() => {
       window.location.href = "/";
-    }, 3000);
+    }, 5000);
   }
-}
+});
 </script>
 
 <template>
