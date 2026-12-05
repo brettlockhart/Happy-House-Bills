@@ -175,14 +175,14 @@ const isAuthenticated = computed(() => !!session.value);
     </div>
   </div>
 
-  <!-- Signed in but checking org -->
-  <div v-else-if="orgExists === null" class="hhb-loading-screen">
+  <!-- Signed in but checking org (or not signed in yet) -->
+  <div v-else-if="!isPublicPage && orgExists === null" class="hhb-loading-screen">
     <div class="hhb-loading-spinner" />
     <p>Loading TallyDuo...</p>
   </div>
 
   <!-- Signed in, no org: show loading while redirecting to onboarding -->
-  <div v-else-if="orgExists === false" class="hhb-loading-screen">
+  <div v-else-if="!isPublicPage && orgExists === false" class="hhb-loading-screen">
     <div class="hhb-loading-spinner" />
     <p>Setting up your household...</p>
   </div>
