@@ -80,9 +80,6 @@ async function handleReset() {
     }
 
     success.value = true;
-    // Don't redirect — the original app tab will detect the session
-    // via the storage event and load the dashboard. This tab just
-    // shows a "done" message and lets the user close it.
   } catch (e: unknown) {
     const msg = (e as Error)?.message || "Failed to reset password";
     if (msg.includes("Invalid or expired")) {
@@ -93,6 +90,10 @@ async function handleReset() {
   } finally {
     loading.value = false;
   }
+}
+
+function goToApp() {
+  window.location.href = "/";
 }
 </script>
 
@@ -109,14 +110,14 @@ async function handleReset() {
         <h2>Password Reset!</h2>
         <p>Your password has been updated successfully.</p>
         <p class="reset-success__hint">
-          Return to the TallyDuo tab to continue.
-          You can close this tab.
+          You're all set. TallyDuo should already be open in another tab.
         </p>
-        <button type="button" class="reset-success__close" @click="window.close()">
-          Close this tab
+        <button type="button" class="reset-success__btn" @click="goToApp">
+          Open TallyDuo
         </button>
         <p class="reset-success__alt">
-          Or <a href="/">open TallyDuo in this tab</a>
+          On mobile? Switch to your browser tabs and look for TallyDuo.
+          You can also tap the button above to open it here.
         </p>
       </div>
 
@@ -391,21 +392,22 @@ async function handleReset() {
   line-height: var(--hhb-leading-normal);
 }
 
-.reset-success__close {
+.reset-success__btn {
   margin-top: var(--hhb-space-4);
-  padding: var(--hhb-space-2) var(--hhb-space-5);
+  padding: var(--hhb-space-3) var(--hhb-space-6);
   background: var(--hhb-color-primary);
   color: var(--hhb-color-primary-contrast);
   border: none;
   border-radius: var(--hhb-radius);
-  font-size: var(--hhb-text-sm);
+  font-size: var(--hhb-text-base);
   font-weight: var(--hhb-font-semibold);
   font-family: var(--hhb-font-sans);
   cursor: pointer;
   min-height: 44px;
+  min-width: 10rem;
 }
 
-.reset-success__close:hover {
+.reset-success__btn:hover {
   background: var(--hhb-color-primary-dark);
 }
 
