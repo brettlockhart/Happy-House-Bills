@@ -70,11 +70,16 @@ watch(session, async (sess) => {
       orgExists.value = true;
     } else {
       orgExists.value = false;
-      navigateTo("/onboard");
+      // Use window.location for reliable redirect after full page load
+      if (typeof window !== "undefined" && window.location.pathname !== "/onboard") {
+        window.location.href = "/onboard";
+      }
     }
   } catch {
     orgExists.value = false;
-    navigateTo("/onboard");
+    if (typeof window !== "undefined" && window.location.pathname !== "/onboard") {
+      window.location.href = "/onboard";
+    }
   }
 }, { immediate: true });
 
