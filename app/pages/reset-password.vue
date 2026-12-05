@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, computed } from "vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 
@@ -9,10 +9,52 @@ const newPassword = ref("");
 const loading = ref(false);
 const error = ref<string | null>(null);
 const success = ref(false);
+const showPassword = ref(false);
+
+const passwordScore = ref(0);
+const passwordErrors = ref<string[]>([]);
+
+function onPasswordInput() {
+  const pwd = newPassword.value;
+  if (!pwd || pwd.length < 6) {
+    passwordScore.value = 0;
+    passwordErrors.value = [];
+    return;
+  }
+  let score = 0;
+  if (pwd.length >= 8) score++;
+  if (pwd.length >= 12) score++;
+  if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score++;
+  if (/[0-9]/.test(pwd)) score++;
+  if (/[^a-zA-Z0-9]/.test(pwd)) score++;
+  passwordScore.value = Math.min(score, 4);
+
+  const errors: string[] = [];
+  if (pwd.length < 8) errors.push("At least 8 characters");
+  if (!/[A-Z]/.test(pwd)) errors.push("Add an uppercase letter");
+  if (!/[a-z]/.test(pwd)) errors.push("Add a lowercase letter");
+  if (!/[0-9]/.test(pwd)) errors.push("Add a number");
+  passwordErrors.value = errors;
+}
+
+const passwordStrengthLabel = computed(() => {
+  if (!newPassword.value) return "";
+  if (passwordScore.value <= 1) return "Weak";
+  if (passwordScore.value === 2) return "Fair";
+  if (passwordScore.value === 3) return "Good";
+  return "Strong";
+});
+
+const passwordStrengthClass = computed(() => {
+  if (!newPassword.value) return "";
+  if (passwordScore.value <= 1) return "pw-weak";
+  if (passwordScore.value === 2) return "pw-fair";
+  if (passwordScore.value === 3) return "pw-good";
+  return "pw-strong";
+});
 
 onMounted(() => {
   if (typeof window !== "undefined") {
-    // Clear any stale session — this page handles its own auth via the reset token
     localStorage.removeItem("tallyduo-session");
     const url = new URL(window.location.href);
     token.value = url.searchParams.get("token") || "";
@@ -41,7 +83,12 @@ async function handleReset() {
       window.location.href = "/";
     }, 2000);
   } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Failed to reset password";
+    const msg = (e as Error)?.message || "Failed to reset password";
+    if (msg.includes("Invalid or expired")) {
+      error.value = "This reset link has expired or was already used. Please request a new password reset link.";
+    } else {
+      error.value = msg;
+    }
   } finally {
     loading.value = false;
   }
@@ -52,7 +99,7 @@ async function handleReset() {
   <div class="reset-page">
     <div class="reset-card">
       <div class="reset-brand">
-        <span class="reset-brand__icon">&#8962;</span>
+        <span class="reset-brand__icon" aria-hidden="true">&#8962;</span>
         <span class="reset-brand__name">TallyDuo</span>
       </div>
 
@@ -64,22 +111,48 @@ async function handleReset() {
         <h2>Reset your password</h2>
 
         <div class="reset-field">
-          <label>New password</label>
-          <input
-            v-model="newPassword"
-            type="password"
-            placeholder="At least 8 characters"
-            required
-            :minlength="8"
-            :disabled="loading"
-          >
+          <label for="reset-password">New password</label>
+          <div class="reset-pw-wrap">
+            <input
+              id="reset-password"
+              v-model="newPassword"
+              :type="showPassword ? 'text' : 'password'"
+              placeholder="At least 8 characters"
+              required
+              :minlength="8"
+              :disabled="loading"
+              autocomplete="new-password"
+              @input="onPasswordInput"
+            >
+            <button
+              type="button"
+              class="reset-pw-toggle"
+              :aria-label="showPassword ? 'Hide password' : 'Show password'"
+              @click="showPassword = !showPassword"
+            >
+              {{ showPassword ? '🙈' : '👁' }}
+            </button>
+          </div>
+          <div v-if="newPassword" class="reset-pw-strength">
+            <div class="reset-pw-bar">
+              <div class="reset-pw-fill" :class="passwordStrengthClass" :style="{ width: (passwordScore / 4) * 100 + '%' }" />
+            </div>
+            <span class="reset-pw-label" :class="passwordStrengthClass">{{ passwordStrengthLabel }}</span>
+          </div>
+          <ul v-if="newPassword && passwordErrors.length > 0" class="reset-pw-hints">
+            <li v-for="err in passwordErrors" :key="err">{{ err }}</li>
+          </ul>
         </div>
 
-        <p v-if="error" class="reset-error">{{ error }}</p>
+        <p v-if="error" class="reset-error" role="alert">{{ error }}</p>
 
-        <button type="submit" class="reset-submit" :disabled="loading || !newPassword">
+        <button type="submit" class="reset-submit" :disabled="loading || !newPassword || !token">
           {{ loading ? "Resetting..." : "Reset Password" }}
         </button>
+
+        <p class="reset-hint">
+          This link expires in 15 minutes and can only be used once.
+        </p>
       </form>
     </div>
   </div>
@@ -139,9 +212,16 @@ async function handleReset() {
   color: var(--hhb-color-text-secondary);
 }
 
-.reset-field input {
+.reset-pw-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.reset-pw-wrap input {
   width: 100%;
   padding: var(--hhb-space-3);
+  padding-right: 2.75rem;
   border: 1px solid var(--hhb-color-border-strong);
   border-radius: var(--hhb-radius);
   font-size: var(--hhb-text-base);
@@ -151,16 +231,75 @@ async function handleReset() {
   min-height: 2.75rem;
 }
 
-.reset-field input:focus {
+.reset-pw-wrap input:focus {
   outline: none;
   border-color: var(--hhb-color-primary);
   box-shadow: var(--hhb-ring);
+}
+
+.reset-pw-toggle {
+  position: absolute;
+  right: 0.5rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 1rem;
+  padding: 0.25rem;
+  min-height: 0;
+  min-width: 0;
+}
+
+.reset-pw-strength {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  margin-top: var(--hhb-space-1);
+}
+
+.reset-pw-bar {
+  flex: 1;
+  height: 4px;
+  background: var(--hhb-color-bg-sunken);
+  border-radius: var(--hhb-radius-full);
+  overflow: hidden;
+}
+
+.reset-pw-fill {
+  height: 100%;
+  border-radius: var(--hhb-radius-full);
+  transition: width var(--hhb-transition), background var(--hhb-transition);
+}
+
+.reset-pw-label {
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-medium);
+  white-space: nowrap;
+}
+
+.pw-weak { background: var(--hhb-color-error); }
+.pw-fair { background: var(--hhb-color-warning); }
+.pw-good { background: #0d9488; }
+.pw-strong { background: var(--hhb-color-success); }
+
+.reset-pw-hints {
+  list-style: none;
+  margin: var(--hhb-space-1) 0 0;
+  padding: 0;
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+}
+
+.reset-pw-hints li {
+  margin: 2px 0;
 }
 
 .reset-error {
   font-size: var(--hhb-text-sm);
   color: var(--hhb-color-error);
   margin-bottom: var(--hhb-space-3);
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  background: var(--hhb-color-error-subtle);
+  border-radius: var(--hhb-radius-sm);
 }
 
 .reset-submit {
@@ -184,6 +323,13 @@ async function handleReset() {
 .reset-submit:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.reset-hint {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+  text-align: center;
+  margin-top: var(--hhb-space-3);
 }
 
 .reset-success {
