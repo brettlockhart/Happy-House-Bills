@@ -346,7 +346,7 @@ export const setPassword = action({
     sessionToken: v.string(),
     newPassword: v.string(),
   },
-  handler: async (ctx, args): Promise<{ success: boolean }> => {
+  handler: async (ctx, args): Promise<AuthResult> => {
     if (args.newPassword.length < 8) {
       throw new Error("Password must be at least 8 characters");
     }
@@ -365,7 +365,28 @@ export const setPassword = action({
       passwordHash,
     });
 
-    return { success: true };
+    // Security: invalidate ALL existing sessions (including the current one).
+    // The caller gets a fresh session below.
+    await ctx.runMutation(internal.authMutations.invalidateAllSessions, {
+      userId: session.userId as never,
+    });
+
+    // Create a new session for the current user
+    const newSessionToken = generateToken();
+    await ctx.runMutation(internal.authMutations.createSession, {
+      userId: session.userId as never,
+      token: newSessionToken,
+      expiresAt: Date.now() + SESSION_DURATION_MS,
+    });
+
+    const user = await ctx.runQuery(internal.authQueries.getUserById, {
+      userId: session.userId as never,
+    });
+
+    return {
+      ...extractUserInfo(user!),
+      sessionToken: newSessionToken,
+    };
   },
 });
 
@@ -440,6 +461,14 @@ export const resetPassword = action({
     await ctx.runMutation(internal.authMutations.updateUserPassword, {
       userId: userId as never,
       passwordHash,
+    });
+
+    // Security: invalidate ALL existing sessions for this user.
+    // This ensures any stolen session tokens (from before the password
+    // change) are no longer valid. Only the new session we're about to
+    // create will be valid.
+    await ctx.runMutation(internal.authMutations.invalidateAllSessions, {
+      userId: userId as never,
     });
 
     const user = await ctx.runQuery(internal.authQueries.getUserById, {

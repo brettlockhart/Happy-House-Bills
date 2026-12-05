@@ -69,6 +69,19 @@ export const updateUserPassword = internalMutation({
   },
 });
 
+export const invalidateAllSessions = internalMutation({
+  args: { userId: v.id("authUsers") },
+  handler: async (ctx, args) => {
+    const sessions = await ctx.db
+      .query("authSessions")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const s of sessions) {
+      await ctx.db.delete(s._id);
+    }
+  },
+});
+
 export const createPasswordReset = internalMutation({
   args: {
     userId: v.id("authUsers"),
