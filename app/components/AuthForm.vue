@@ -21,12 +21,15 @@ const forgotEmail = ref("");
 const forgotSent = ref(false);
 const forgotLoading = ref(false);
 const forgotResendCountdown = ref(0);
+const forgotExpiryCountdown = ref(0);
+const forgotExpired = ref(false);
+let forgotCountdownTimer: ReturnType<typeof setInterval> | null = null;
+let forgotExpiryTimer: ReturnType<typeof setInterval> | null = null;
 const showVerify = ref(false);
 const verifyCode = ref("");
 const verifyLoading = ref(false);
 const verifyError = ref<string | null>(null);
 const currentSession = ref<{ sessionToken: string; email: string } | null>(null);
-let forgotCountdownTimer: ReturnType<typeof setInterval> | null = null;
 const showPassword = ref(false);
 const passwordScore = ref(0);
 const passwordErrors = ref<string[]>([]);
@@ -133,12 +136,33 @@ async function handleForgotPassword() {
       email: forgotEmail.value.trim(),
     });
     forgotSent.value = true;
+    forgotExpired.value = false;
     startResendCountdown();
+    startExpiryCountdown();
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Failed to send reset email";
   } finally {
     forgotLoading.value = false;
   }
+}
+
+function startExpiryCountdown() {
+  if (forgotExpiryTimer) clearInterval(forgotExpiryTimer);
+  forgotExpiryCountdown.value = 15 * 60; // 15 minutes
+  forgotExpiryTimer = setInterval(() => {
+    forgotExpiryCountdown.value--;
+    if (forgotExpiryCountdown.value <= 0) {
+      if (forgotExpiryTimer) clearInterval(forgotExpiryTimer);
+      forgotExpiryTimer = null;
+      forgotExpired.value = true;
+    }
+  }, 1000);
+}
+
+function formatExpiry(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
 function startResendCountdown() {
@@ -160,7 +184,10 @@ async function handleResendReset() {
     await convexClient.action(api.authAuth.requestPasswordReset, {
       email: forgotEmail.value.trim(),
     });
+    forgotExpired.value = false;
+    forgotSent.value = true;
     startResendCountdown();
+    startExpiryCountdown();
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Failed to resend";
   } finally {
@@ -171,8 +198,41 @@ async function handleResendReset() {
 function closeForgot() {
   showForgot.value = false;
   forgotSent.value = false;
+  forgotExpired.value = false;
   if (forgotCountdownTimer) clearInterval(forgotCountdownTimer);
   forgotCountdownTimer = null;
+  if (forgotExpiryTimer) clearInterval(forgotExpiryTimer);
+  forgotExpiryTimer = null;
+}
+
+// Listen for session changes in localStorage (cross-tab: password reset
+// completes in the email link tab, which stores the session — this tab
+// detects it and auto-closes the modal).
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e: StorageEvent) => {
+    if (e.key === "tallyduo-session" && e.newValue && showForgot.value) {
+      // Reset completed in another tab — close the modal
+      closeForgot();
+      // Emit authenticated so the app updates
+      try {
+        const session = JSON.parse(e.newValue);
+        emit("authenticated", session);
+      } catch { /* ignore parse errors */ }
+    }
+  });
+
+  // Also check on tab focus (in case storage event doesn't fire)
+  window.addEventListener("focus", () => {
+    if (showForgot.value && typeof localStorage !== "undefined") {
+      const session = localStorage.getItem("tallyduo-session");
+      if (session) {
+        closeForgot();
+        try {
+          emit("authenticated", JSON.parse(session));
+        } catch { /* ignore */ }
+      }
+    }
+  });
 }
 
 async function handleVerifyEmail() {
@@ -310,7 +370,7 @@ async function handleResendCode() {
         </div>
 
         <!-- Forgot password sent — success state -->
-        <div v-else-if="showForgot && forgotSent" class="auth-form__verify">
+        <div v-else-if="showForgot && forgotSent && !forgotExpired" class="auth-form__verify">
           <div class="auth-form__verify-icon" aria-hidden="true">&#9993;</div>
           <p class="auth-form__verify-text">
             Check your email
@@ -318,6 +378,9 @@ async function handleResendCode() {
           <p class="auth-form__verify-subtext">
             We sent a password reset link to <strong>{{ forgotEmail }}</strong>.
             Click the link in the email to set a new password.
+          </p>
+          <p class="auth-form__verify-expiry">
+            Link expires in <strong>{{ formatExpiry(forgotExpiryCountdown) }}</strong>
           </p>
           <button
             v-if="forgotResendCountdown > 0"
@@ -335,6 +398,26 @@ async function handleResendCode() {
             @click="handleResendReset"
           >
             {{ forgotLoading ? "Sending..." : "Resend Email" }}
+          </button>
+          <button type="button" class="auth-form__toggle-btn" @click="closeForgot">
+            &larr; Back to sign in
+          </button>
+        </div>
+
+        <!-- Forgot password link expired -->
+        <div v-else-if="showForgot && forgotExpired" class="auth-form__verify">
+          <div class="auth-form__verify-icon auth-form__verify-icon--expired" aria-hidden="true">&#9888;</div>
+          <p class="auth-form__verify-text">Link expired</p>
+          <p class="auth-form__verify-subtext">
+            The password reset link has expired. Please request a new one.
+          </p>
+          <button
+            type="button"
+            class="auth-form__submit"
+            :disabled="forgotLoading"
+            @click="handleResendReset"
+          >
+            {{ forgotLoading ? "Sending..." : "Send New Link" }}
           </button>
           <button type="button" class="auth-form__toggle-btn" @click="closeForgot">
             &larr; Back to sign in
@@ -615,6 +698,16 @@ async function handleResendCode() {
   font-size: 2.5rem;
   color: var(--hhb-color-primary);
   margin-bottom: var(--hhb-space-2);
+}
+
+.auth-form__verify-icon--expired {
+  color: var(--hhb-color-error);
+}
+
+.auth-form__verify-expiry {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+  margin: 0;
 }
 
 .auth-form__verify-text {
