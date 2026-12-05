@@ -214,3 +214,94 @@ export const setPassword = action({
     return { success: true };
   },
 });
+
+/**
+ * Request a password reset — generates a token and sends an email.
+ */
+export const requestPasswordReset = action({
+  args: { email: v.string() },
+  handler: async (ctx, args): Promise<{ success: boolean }> => {
+    const email = args.email.trim().toLowerCase();
+    const user = await ctx.runQuery(internal.authQueries.findByEmail, { email });
+    if (!user) {
+      return { success: true };
+    }
+
+    const token = generateToken();
+    await ctx.runMutation(internal.authMutations.createPasswordReset, {
+      userId: user._id as never,
+      token,
+    });
+
+    const resendKey = process.env.RESEND_API_KEY;
+    const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@tallyduo.com";
+    const resetUrl = `${process.env.PUBLIC_URL || "https://tallyduo.com"}/reset-password?token=${token}`;
+
+    if (resendKey) {
+      try {
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: fromEmail,
+            to: email,
+            subject: "Reset your TallyDuo password",
+            html: `<p>Click the link below to reset your password:</p><p><a href="${resetUrl}">${resetUrl}</a></p><p>This link expires in 15 minutes. If you didn't request a reset, ignore this email.</p>`,
+          }),
+        });
+      } catch {
+        /* Non-critical — email send failure doesn't block reset token creation */
+      }
+    }
+
+    return { success: true };
+  },
+});
+
+/**
+ * Reset password with a token from the email.
+ */
+export const resetPassword = action({
+  args: {
+    token: v.string(),
+    newPassword: v.string(),
+  },
+  handler: async (ctx, args): Promise<AuthResult> => {
+    if (args.newPassword.length < 8) {
+      throw new Error("Password must be at least 8 characters");
+    }
+
+    const userId = await ctx.runMutation(internal.authMutations.verifyPasswordResetToken, {
+      token: args.token,
+    });
+
+    if (!userId) {
+      throw new Error("Invalid or expired reset link. Please request a new one.");
+    }
+
+    const passwordHash = await hashPassword(args.newPassword);
+    await ctx.runMutation(internal.authMutations.updateUserPassword, {
+      userId: userId as never,
+      passwordHash,
+    });
+
+    const user = await ctx.runQuery(internal.authQueries.getUserById, {
+      userId: userId as never,
+    });
+
+    const sessionToken = generateToken();
+    await ctx.runMutation(internal.authMutations.createSession, {
+      userId: userId as never,
+      token: sessionToken,
+      expiresAt: Date.now() + SESSION_DURATION_MS,
+    });
+
+    return {
+      ...extractUserInfo(user!),
+      sessionToken,
+    };
+  },
+});

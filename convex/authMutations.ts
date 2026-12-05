@@ -68,3 +68,52 @@ export const updateUserPassword = internalMutation({
     });
   },
 });
+
+export const createPasswordReset = internalMutation({
+  args: {
+    userId: v.id("authUsers"),
+    token: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("authPasswordResets")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .filter((q) => q.eq(q.field("used"), false))
+      .collect();
+    for (const r of existing) {
+      await ctx.db.patch(r._id, { used: true });
+    }
+    await ctx.db.insert("authPasswordResets", {
+      userId: args.userId,
+      token: args.token,
+      used: false,
+      expiresAt: Date.now() + 15 * 60 * 1000,
+      createdAt: Date.now(),
+    });
+  },
+});
+
+export const verifyPasswordResetToken = internalMutation({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    const reset = await ctx.db
+      .query("authPasswordResets")
+      .withIndex("by_token", (q) => q.eq("token", args.token))
+      .first();
+    if (!reset || reset.used || reset.expiresAt < Date.now()) {
+      return null;
+    }
+    await ctx.db.patch(reset._id, { used: true });
+    return reset.userId;
+  },
+});
+
+export const updateUserEmailVerified = internalMutation({
+  args: { userId: v.id("authUsers") },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.userId, {
+      emailVerified: true,
+      updatedAt: Date.now(),
+    });
+  },
+});

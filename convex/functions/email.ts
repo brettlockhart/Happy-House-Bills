@@ -130,7 +130,7 @@ export async function sendEmail(
     throw new Error("RESEND_API_KEY not configured");
   }
 
-  const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@happyhousebills.com";
+  const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@tallyduo.com";
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.happyhousebills.com";
 
   if (appUrl && !appUrl.startsWith("https://")) {

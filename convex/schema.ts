@@ -510,4 +510,14 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_userId", ["userId"]),
+
+  authPasswordResets: defineTable({
+    userId: v.id("authUsers"),
+    token: v.string(),
+    used: v.boolean(),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_token", ["token"])
+    .index("by_userId", ["userId"]),
 });

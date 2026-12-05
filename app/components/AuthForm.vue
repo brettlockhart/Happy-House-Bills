@@ -16,6 +16,10 @@ const convexClient = useConvexClient();
 const mode = ref<"signin" | "signup">("signup");
 const loading = ref(false);
 const error = ref<string | null>(null);
+const showForgot = ref(false);
+const forgotEmail = ref("");
+const forgotSent = ref(false);
+const forgotLoading = ref(false);
 
 const form = reactive({
   email: "",
@@ -61,6 +65,23 @@ async function handleSubmit() {
 function toggleMode() {
   mode.value = mode.value === "signup" ? "signin" : "signup";
   error.value = null;
+  showForgot.value = false;
+}
+
+async function handleForgotPassword() {
+  if (!forgotEmail.value.includes("@")) return;
+  forgotLoading.value = true;
+  error.value = null;
+  try {
+    await convexClient.action(api.authAuth.requestPasswordReset, {
+      email: forgotEmail.value.trim(),
+    });
+    forgotSent.value = true;
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to send reset email";
+  } finally {
+    forgotLoading.value = false;
+  }
 }
 </script>
 
@@ -103,42 +124,81 @@ function toggleMode() {
           </div>
         </div>
 
-        <div class="auth-form__field">
-          <label class="auth-form__label">Email</label>
+        <!-- Forgot password flow -->
+        <div v-if="showForgot" class="auth-form__field">
+          <label class="auth-form__label">Enter your email</label>
           <input
-            v-model="form.email"
+            v-model="forgotEmail"
             type="email"
             class="auth-form__input"
             placeholder="jane@example.com"
             required
-            :disabled="loading"
+            :disabled="forgotLoading"
             autocomplete="email"
           >
-        </div>
-
-        <div class="auth-form__field">
-          <label class="auth-form__label">Password</label>
-          <input
-            v-model="form.password"
-            type="password"
-            class="auth-form__input"
-            :placeholder="mode === 'signup' ? 'At least 8 characters' : 'Your password'"
-            required
-            :minlength="mode === 'signup' ? 8 : undefined"
-            :disabled="loading"
-            autocomplete="current-password"
+          <p v-if="forgotSent" class="auth-form__success">
+            If an account exists with that email, a reset link has been sent.
+          </p>
+          <button
+            type="button"
+            class="auth-form__submit"
+            :disabled="forgotLoading || !forgotEmail"
+            @click="handleForgotPassword"
           >
+            {{ forgotLoading ? "Sending..." : "Send Reset Link" }}
+          </button>
+          <button type="button" class="auth-form__toggle-btn" @click="showForgot = false; forgotSent = false">
+            &larr; Back to sign in
+          </button>
         </div>
 
-        <p v-if="error" class="auth-form__error">{{ error }}</p>
+        <!-- Normal sign-in/sign-up -->
+        <template v-if="!showForgot">
+          <div class="auth-form__field">
+            <label class="auth-form__label">Email</label>
+            <input
+              v-model="form.email"
+              type="email"
+              class="auth-form__input"
+              placeholder="jane@example.com"
+              required
+              :disabled="loading"
+              autocomplete="email"
+            >
+          </div>
 
-        <button
-          type="submit"
-          class="auth-form__submit"
-          :disabled="loading || !form.email || !form.password"
-        >
-          {{ loading ? "Please wait..." : (mode === "signup" ? "Create Account" : "Sign In") }}
-        </button>
+          <div class="auth-form__field">
+            <label class="auth-form__label">Password</label>
+            <input
+              v-model="form.password"
+              type="password"
+              class="auth-form__input"
+              :placeholder="mode === 'signup' ? 'At least 8 characters' : 'Your password'"
+              required
+              :minlength="mode === 'signup' ? 8 : undefined"
+              :disabled="loading"
+              autocomplete="current-password"
+            >
+            <button
+              v-if="mode === 'signin'"
+              type="button"
+              class="auth-form__forgot"
+              @click="showForgot = true; forgotEmail = form.email"
+            >
+              Forgot password?
+            </button>
+          </div>
+
+          <p v-if="error" class="auth-form__error">{{ error }}</p>
+
+          <button
+            type="submit"
+            class="auth-form__submit"
+            :disabled="loading || !form.email || !form.password"
+          >
+            {{ loading ? "Please wait..." : (mode === "signup" ? "Create Account" : "Sign In") }}
+          </button>
+        </template>
       </form>
 
       <p class="auth-form__toggle">
@@ -294,6 +354,29 @@ function toggleMode() {
 
 .auth-form__toggle-btn:hover {
   text-decoration: underline;
+}
+
+.auth-form__forgot {
+  background: none;
+  border: none;
+  color: var(--hhb-color-text-muted);
+  font-size: var(--hhb-text-xs);
+  font-family: var(--hhb-font-sans);
+  cursor: pointer;
+  padding: var(--hhb-space-1) 0;
+  text-align: right;
+  width: 100%;
+}
+
+.auth-form__forgot:hover {
+  color: var(--hhb-color-primary);
+}
+
+.auth-form__success {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-success);
+  margin: var(--hhb-space-2) 0;
+  text-align: center;
 }
 
 @media (max-width: 640px) {
