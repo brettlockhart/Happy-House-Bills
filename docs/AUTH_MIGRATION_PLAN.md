@@ -66,7 +66,7 @@ npx convex env set X_CLIENT_SECRET <api-secret>
 - `GET /api/auth/callback/facebook` — OAuth callback handler
 - `GET /api/auth/callback/x` — OAuth callback handler
 
-## Phase 2: Replace frontend auth
+## Phase 2: Replace frontend auth + Account Recovery
 
 ### 2.1 Replace AuthForm.vue
 - Email/password → calls Better Auth Convex action directly
@@ -86,6 +86,15 @@ npx convex env set X_CLIENT_SECRET <api-secret>
 ### 2.4 Update layout (Sign Out)
 - Calls Better Auth signOut action
 - Clears local session
+
+### 2.5 Account Recovery (see docs/ACCOUNT_RECOVERY.md)
+- Email-based password reset (Tier 1)
+- "Set Password" for OAuth-only users (Settings page)
+- Backup recovery codes (generated at signup)
+- Account linking by email (connect new SSO to existing account)
+- Partner-verified recovery (Tier 3) — post-migration
+- Dual-approval sensitive actions (Tier 4) — post-migration
+- Support-assisted recovery (Tier 5) — when support team exists
 
 ## Phase 3: Migrate existing users
 

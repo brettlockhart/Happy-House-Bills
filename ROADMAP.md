@@ -46,7 +46,7 @@ The data we're gathering is structured to be analytically valuable, not just use
 - Session management in Convex database
 - **Prerequisite:** Obtain OAuth credentials from Google, Apple, Facebook, X
 - **Priority:** High — after OAuth credentials obtained
-- **Details:** See `docs/AUTH_MIGRATION_PLAN.md` and `docs/AUTH_CONFIG.md`
+- **Details:** See `docs/AUTH_MIGRATION_PLAN.md`, `docs/AUTH_CONFIG.md`, and `docs/ACCOUNT_RECOVERY.md`
 
 ### Acquisition Data Audit
 - Audit all data tables for acquisition value
