@@ -1,12 +1,7 @@
-import type { UserIdentity } from "convex/server";
 import type { DatabaseReader } from "./_generated/server";
-
-const CLERK_ORG_ID = "org_id";
 
 function getBypassAuth(): { userId: string; orgId: string } | null {
   // Dev-only bypass. Set HHB_DEV_BYPASS=1 in Convex env.
-  // The bypass param from clients is gated by this env var (see requireAuthenticatedOrg),
-  // so it cannot be exploited unless this env var is set server-side.
   if (process.env.HHB_DEV_BYPASS !== "1") return null;
   const userId = process.env.HHB_DEV_BYPASS_USER_ID?.trim() || "dev-user";
   const orgId = process.env.HHB_DEV_BYPASS_ORG_ID?.trim() || "dev-org";
@@ -14,11 +9,27 @@ function getBypassAuth(): { userId: string; orgId: string } | null {
 }
 
 export async function requireAuthenticatedUser(
-  ctx: { auth: { getUserIdentity: () => Promise<UserIdentity | null> } },
+  ctx: {
+    auth: { getUserIdentity: () => Promise<{ subject: string } | null> };
+    db?: DatabaseReader;
+  },
+  sessionToken?: string,
 ): Promise<{ userId: string }> {
   const bypass = getBypassAuth();
   if (bypass) return { userId: bypass.userId };
 
+  // Try session token from Better Auth
+  if (sessionToken && ctx.db) {
+    const session = await ctx.db
+      .query("authSessions")
+      .withIndex("by_token", (q) => q.eq("token", sessionToken))
+      .first();
+    if (session && session.expiresAt > Date.now()) {
+      return { userId: session.userId };
+    }
+  }
+
+  // Fall back to Clerk identity (for backward compatibility during migration)
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) {
     throw new Error("Unauthenticated");
@@ -32,47 +43,54 @@ export async function requireAuthenticatedUser(
 
 export async function requireAuthenticatedOrg(
   ctx: {
-    auth: { getUserIdentity: () => Promise<UserIdentity | null> };
+    auth: { getUserIdentity: () => Promise<{ subject: string } | null> };
     db?: DatabaseReader;
   },
   bypass?: boolean,
+  sessionToken?: string,
 ): Promise<{ userId: string; orgId: string }> {
-  // Env-based bypass (only works on local dev backends).
+  // Env-based bypass
   const envBypass = getBypassAuth();
   if (envBypass) return envBypass;
 
-  // Client-supplied bypass param: ONLY honored when HHB_DEV_BYPASS=1 is set
-  // server-side. This prevents any client from bypassing auth on a deployment
-  // where the dev bypass is not enabled.
+  // Client-supplied bypass param
   if (bypass && process.env.HHB_DEV_BYPASS === "1") {
     return { userId: "dev-user", orgId: "dev-org" };
   }
 
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) {
+  let userId: string | null = null;
+
+  // Try session token from Better Auth
+  if (sessionToken && ctx.db) {
+    const session = await ctx.db
+      .query("authSessions")
+      .withIndex("by_token", (q) => q.eq("token", sessionToken))
+      .first();
+    if (session && session.expiresAt > Date.now()) {
+      userId = session.userId;
+    }
+  }
+
+  // Fall back to Clerk identity
+  if (!userId) {
+    const identity = await ctx.auth.getUserIdentity();
+    if (identity?.subject) {
+      userId = identity.subject;
+    }
+  }
+
+  if (!userId) {
     throw new Error("Unauthenticated");
   }
 
-  const userId = identity.subject;
-  // org_id comes from Clerk Organizations. Since we're not using Clerk
-  // Organizations, fall back to using the user's subject as the org ID
-  // (one household per user). When Clerk Organizations are enabled later,
-  // this will automatically use the real org ID.
-  const orgId = (identity as Record<string, unknown>)[CLERK_ORG_ID] as
-    | string
-    | undefined;
+  // Use the user's ID as the org ID (one household per user)
+  const orgId = userId;
 
-  if (!userId) {
-    throw new Error("Unauthenticated or no organisation");
-  }
-
-  const effectiveOrgId = orgId || userId;
-
-  // SEC-007: verify local membership is active (revokes access for deleted users)
+  // SEC-007: verify local membership is active
   if (ctx.db) {
     const membership = await ctx.db
       .query("memberships")
-      .withIndex("by_org_user", (q) => q.eq("orgId", effectiveOrgId).eq("userId", userId))
+      .withIndex("by_org_user", (q) => q.eq("orgId", orgId).eq("userId", userId))
       .first();
     if (
       !membership ||
@@ -83,5 +101,5 @@ export async function requireAuthenticatedOrg(
     }
   }
 
-  return { userId, orgId: effectiveOrgId };
+  return { userId, orgId };
 }

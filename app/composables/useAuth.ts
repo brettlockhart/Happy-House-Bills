@@ -4,12 +4,13 @@ interface Session {
   userId: string;
   email: string;
   fullName: string | null;
+  sessionToken: string;
 }
 
 export function useClerkAuthWrapper() {
   // Get session from app.vue's provide
-  const session = inject<import("vue").Ref<Session | null>>("tallyduo-session", ref(null));
-  const signOut = inject<() => void>("tallyduo-signout", () => {});
+  const session = ref<Session | null>(null);
+  const signOutFn = inject<() => void>("tallyduo-signout", () => {});
 
   const isSignedIn = computed(() => !!session?.value);
   const isLoaded = readonly(ref(true));
@@ -31,7 +32,6 @@ export function useClerkAuthWrapper() {
   });
 
   const hasOrg = computed(() => !!orgId.value);
-
   const isFullyLoaded = computed(() => true);
 
   return {
@@ -43,7 +43,8 @@ export function useClerkAuthWrapper() {
     orgId,
     hasOrg,
     isFullyLoaded,
-    signOut,
+    sessionToken: computed(() => session?.value?.sessionToken ?? null),
+    signOut: signOutFn,
   };
 }
 

@@ -4,13 +4,17 @@ import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 
 const emit = defineEmits<{
-  (e: "authenticated", user: { userId: string; email: string; fullName: string | null; sessionToken: string }): void;
+  (e: "authenticated", user: {
+    userId: string;
+    email: string;
+    fullName: string | null;
+    sessionToken: string;
+  }): void;
 }>();
 
 const convexClient = useConvexClient();
 const mode = ref<"signin" | "signup">("signup");
 const loading = ref(false);
-const oauthRedirecting = ref<string | null>(null);
 const error = ref<string | null>(null);
 
 const form = reactive({
@@ -20,9 +24,6 @@ const form = reactive({
   lastName: "",
 });
 
-// Clerk Frontend API URL (for client-side calls — no JS SDK needed)
-const CLERK_FAPI = "https://talented-newt-5638.clerk.accounts.dev";
-
 async function handleSubmit() {
   if (loading.value) return;
   loading.value = true;
@@ -31,23 +32,17 @@ async function handleSubmit() {
   try {
     let result;
     if (mode.value === "signup") {
-      result = await convexClient.action(api.authActions.signUp, {
+      result = await convexClient.action(api.authAuth.signUp, {
         email: form.email.trim(),
         password: form.password,
         firstName: form.firstName.trim() || undefined,
         lastName: form.lastName.trim() || undefined,
       }) as { userId: string; email: string; fullName: string | null; sessionToken: string };
     } else {
-      result = await convexClient.action(api.authActions.signIn, {
+      result = await convexClient.action(api.authAuth.signIn, {
         email: form.email.trim(),
         password: form.password,
       }) as { userId: string; email: string; fullName: string | null; sessionToken: string };
-    }
-
-    // Set auth on the Convex client
-    if (result.sessionToken) {
-      const client = convexClient as unknown as { setAuth?: (fn: () => Promise<string | null>) => void };
-      client.setAuth?.(() => Promise.resolve(result.sessionToken));
     }
 
     // Store session in localStorage
@@ -60,77 +55,6 @@ async function handleSubmit() {
     error.value = (e as Error)?.message || "Authentication failed. Please try again.";
   } finally {
     loading.value = false;
-  }
-}
-
-/**
- * Start OAuth sign-in via Clerk Frontend API.
- * Uses direct fetch() calls — no external JS SDK loaded.
- * The user sees Google/Apple/Facebook/X's consent screen, not Clerk's UI.
- *
- * Flow:
- * 1. POST /v1/client/sign_ins (creates sign-in attempt, sets client cookie)
- * 2. POST /v1/client/sign_ins/{id}/prepare_first_factor (gets OAuth redirect URL)
- * 3. Browser navigates to Google/Apple/etc (full-page redirect)
- * 4. Provider authenticates and redirects back to /auth-callback
- * 5. auth-callback page completes the sign-in
- */
-async function handleOAuth(provider: string) {
-  oauthRedirecting.value = provider;
-  error.value = null;
-
-  try {
-    // Step 1: Create a sign-in attempt
-    const signInRes = await fetch(`${CLERK_FAPI}/v1/client/sign_ins`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({}),
-    });
-
-    if (!signInRes.ok) {
-      throw new Error(`Failed to start sign-in (${signInRes.status})`);
-    }
-
-    const signInData = await signInRes.json() as { response: { id: string } };
-    const signInId = signInData.response.id;
-
-    // Store the sign-in ID so the callback page can complete the flow
-    if (typeof sessionStorage !== "undefined") {
-      sessionStorage.setItem("clerk-signin-id", signInId);
-    }
-
-    // Step 2: Prepare the OAuth first factor (gets the provider redirect URL)
-    const prepareRes = await fetch(`${CLERK_FAPI}/v1/client/sign_ins/${signInId}/prepare_first_factor`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({
-        strategy: `oauth_${provider}`,
-        redirect_url: `${window.location.origin}/auth-callback`,
-      }),
-    });
-
-    if (!prepareRes.ok) {
-      const errData = await prepareRes.json().catch(() => ({})) as { errors?: Array<{ message?: string }> };
-      throw new Error(errData.errors?.[0]?.message || `Failed to start ${provider} sign-in`);
-    }
-
-    const prepareData = await prepareRes.json() as { response?: { redirect_url?: string; first_factor_verification?: { redirect_url?: string } } };
-
-    // The OAuth redirect URL (goes to Google/Apple/etc directly)
-    const redirectUrl = prepareData.response?.redirect_url
-      || prepareData.response?.first_factor_verification?.redirect_url;
-
-    if (!redirectUrl) {
-      throw new Error(`No redirect URL returned for ${provider}`);
-    }
-
-    // Step 3: Full-page redirect to the provider
-    window.location.href = redirectUrl;
-  } catch (e: unknown) {
-    error.value = (e as Error)?.message || `${provider} sign-in failed`;
-    oauthRedirecting.value = null;
   }
 }
 
@@ -152,50 +76,6 @@ function toggleMode() {
       <h2 class="auth-form__title">
         {{ mode === "signup" ? "Create your account" : "Welcome back" }}
       </h2>
-
-      <!-- Social sign-in — direct redirect to provider, no Clerk UI -->
-      <div class="auth-form__social">
-        <button
-          class="auth-form__social-btn"
-          :disabled="!!oauthRedirecting"
-          @click="handleOAuth('google')"
-        >
-          <span v-if="oauthRedirecting === 'google'" class="auth-form__spinner" />
-          <span v-else class="auth-form__social-icon">G</span>
-          Google
-        </button>
-        <button
-          class="auth-form__social-btn"
-          :disabled="!!oauthRedirecting"
-          @click="handleOAuth('apple')"
-        >
-          <span v-if="oauthRedirecting === 'apple'" class="auth-form__spinner" />
-          <span v-else class="auth-form__social-icon">&#63743;</span>
-          Apple
-        </button>
-        <button
-          class="auth-form__social-btn"
-          :disabled="!!oauthRedirecting"
-          @click="handleOAuth('facebook')"
-        >
-          <span v-if="oauthRedirecting === 'facebook'" class="auth-form__spinner" />
-          <span v-else class="auth-form__social-icon">f</span>
-          Facebook
-        </button>
-        <button
-          class="auth-form__social-btn"
-          :disabled="!!oauthRedirecting"
-          @click="handleOAuth('x')"
-        >
-          <span v-if="oauthRedirecting === 'x'" class="auth-form__spinner" />
-          <span v-else class="auth-form__social-icon">X</span>
-          X
-        </button>
-      </div>
-
-      <div class="auth-form__divider">
-        <span>or continue with email</span>
-      </div>
 
       <form class="auth-form__form" @submit.prevent="handleSubmit">
         <div v-if="mode === 'signup'" class="auth-form__row">
@@ -317,66 +197,6 @@ function toggleMode() {
   text-align: center;
 }
 
-.auth-form__social {
-  display: flex;
-  gap: var(--hhb-space-3);
-  margin-bottom: var(--hhb-space-4);
-}
-
-.auth-form__social-btn {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--hhb-space-2);
-  padding: var(--hhb-space-3);
-  border: 1px solid var(--hhb-color-border-strong);
-  border-radius: var(--hhb-radius);
-  background: var(--hhb-color-bg);
-  color: var(--hhb-color-text);
-  font-size: var(--hhb-text-sm);
-  font-weight: var(--hhb-font-medium);
-  font-family: var(--hhb-font-sans);
-  cursor: pointer;
-  transition: all var(--hhb-transition);
-  min-height: 44px;
-}
-
-.auth-form__social-btn:hover:not(:disabled) {
-  background: var(--hhb-color-bg-alt);
-}
-
-.auth-form__social-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.auth-form__social-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.25rem;
-  height: 1.25rem;
-  font-weight: var(--hhb-font-bold);
-}
-
-.auth-form__divider {
-  display: flex;
-  align-items: center;
-  gap: var(--hhb-space-3);
-  margin: var(--hhb-space-4) 0;
-  color: var(--hhb-color-text-muted);
-  font-size: var(--hhb-text-xs);
-}
-
-.auth-form__divider::before,
-.auth-form__divider::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--hhb-color-border);
-}
-
 .auth-form__row {
   display: flex;
   gap: var(--hhb-space-3);
@@ -476,24 +296,8 @@ function toggleMode() {
   text-decoration: underline;
 }
 
-.auth-form__spinner {
-  width: 1rem;
-  height: 1rem;
-  border: 2px solid var(--hhb-color-border);
-  border-top-color: var(--hhb-color-primary);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
 @media (max-width: 640px) {
   .auth-form__row {
-    flex-direction: column;
-  }
-  .auth-form__social {
     flex-direction: column;
   }
 }

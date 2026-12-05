@@ -9,7 +9,6 @@ const convexClient = useConvexClient();
 const route = useRoute();
 const showAuth = ref(false);
 
-// Session state — stored in localStorage, no Clerk SDK needed
 interface Session {
   userId: string;
   email: string;
@@ -34,11 +33,6 @@ if (typeof window !== "undefined") {
   isLoaded.value = true;
 }
 
-// Handle Clerk SSO callback hash
-if (typeof window !== "undefined" && window.location.hash.includes("sso-callback")) {
-  window.history.replaceState(null, "", window.location.pathname + window.location.search);
-}
-
 // Check if org exists when session changes
 watch(session, async (sess) => {
   if (!sess) {
@@ -49,6 +43,14 @@ watch(session, async (sess) => {
     orgExists.value = false;
     return;
   }
+
+  // Set auth on Convex client
+  const client = convexClient;
+  if (sess.sessionToken) {
+    (client as unknown as { setAuth?: (fn: () => Promise<string | null>) => void })
+      .setAuth?.(() => Promise.resolve(sess.sessionToken));
+  }
+
   try {
     const details = await Promise.race([
       convexClient.query(api.functions.orgs.getOrgDetails, {}),
@@ -72,6 +74,11 @@ function handleAuthenticated(user: Session) {
 }
 
 function handleSignOut() {
+  // Call Better Auth signOut action
+  if (session.value?.sessionToken) {
+    convexClient.action(api.authAuth.signOut, { sessionToken: session.value.sessionToken })
+      .catch(() => { /* non-critical */ });
+  }
   session.value = null;
   orgExists.value = null;
   if (typeof localStorage !== "undefined") {
@@ -79,7 +86,7 @@ function handleSignOut() {
   }
 }
 
-// Provide session to composables via inject/provide
+// Provide session + signOut to composables
 provide("tallyduo-session", session);
 provide("tallyduo-signout", handleSignOut);
 
@@ -144,7 +151,7 @@ const isAuthenticated = computed(() => !!session.value);
       <p>&copy; 2026 TallyDuo. Made for couples.</p>
     </footer>
 
-    <!-- Custom auth modal — no external scripts -->
+    <!-- Custom auth modal -->
     <div v-if="showAuth" class="hhb-auth-overlay" @click.self="showAuth = false">
       <div class="hhb-auth-modal">
         <button class="hhb-auth-close" @click="showAuth = false">&times;</button>
@@ -159,7 +166,7 @@ const isAuthenticated = computed(() => !!session.value);
     <p>Loading TallyDuo...</p>
   </div>
 
-  <!-- Signed in, no org: redirect to onboarding -->
+  <!-- Signed in, no org: show loading while redirecting -->
   <div v-else-if="orgExists === false" class="hhb-loading-screen">
     <div class="hhb-loading-spinner" />
     <p>Setting up your household...</p>

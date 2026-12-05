@@ -474,4 +474,39 @@ export default defineSchema({
     .index("by_org_user", ["orgId", "userId"])
     .index("by_org_scheduled", ["orgId", "scheduled"])
     .index("by_expires", ["expiresAt"]),
+
+  // --- Better Auth tables ---
+
+  authUsers: defineTable({
+    email: v.string(),
+    passwordHash: v.optional(v.string()),
+    firstName: v.optional(v.string()),
+    lastName: v.optional(v.string()),
+    fullName: v.optional(v.string()),
+    emailVerified: v.boolean(),
+    image: v.optional(v.string()),
+    totpSecret: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_email", ["email"]),
+
+  authSessions: defineTable({
+    userId: v.id("authUsers"),
+    token: v.string(),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_token", ["token"])
+    .index("by_userId", ["userId"])
+    .index("by_expiresAt", ["expiresAt"]),
+
+  authBackupCodes: defineTable({
+    userId: v.id("authUsers"),
+    codeHash: v.string(),
+    used: v.boolean(),
+    usedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_userId", ["userId"]),
 });
