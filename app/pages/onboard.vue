@@ -14,6 +14,13 @@ const errorMessage = ref("");
 
 const { createOrg, invitePartner } = useOrgs();
 
+function handleSignOut() {
+  if (typeof localStorage !== "undefined") {
+    localStorage.removeItem("tallyduo-session");
+  }
+  window.location.href = "/";
+}
+
 const canSubmitStep1 = computed(() => householdName.value.trim().length > 0);
 const canSubmitStep2 = computed(() => {
   if (skipPartner.value) return true;
@@ -46,8 +53,9 @@ async function handleCreateHousehold() {
   <div class="onboard-page">
     <div class="onboard-container">
       <div class="onboard-brand">
-        <span class="onboard-brand__icon">&#8962;</span>
+        <span class="onboard-brand__icon" aria-hidden="true">&#8962;</span>
         <span class="onboard-brand__name">TallyDuo</span>
+        <button class="onboard-logout" @click="handleSignOut">Sign Out</button>
       </div>
 
       <div v-if="step === 1" class="onboard-step">
@@ -147,6 +155,29 @@ async function handleCreateHousehold() {
   font-weight: var(--hhb-font-bold);
   color: var(--hhb-color-primary);
   margin-bottom: var(--hhb-space-8);
+}
+
+.onboard-brand__name {
+  flex: 1;
+}
+
+.onboard-logout {
+  background: none;
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  padding: var(--hhb-space-1) var(--hhb-space-3);
+  font-size: var(--hhb-text-sm);
+  font-family: var(--hhb-font-sans);
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-text-secondary);
+  cursor: pointer;
+  transition: all var(--hhb-transition);
+  min-height: 36px;
+}
+
+.onboard-logout:hover {
+  color: var(--hhb-color-text);
+  border-color: var(--hhb-color-border-strong);
 }
 
 .onboard-brand__icon {
