@@ -105,6 +105,10 @@ if (typeof document !== "undefined") {
               <span aria-hidden="true">&#9881;</span>
               Settings
             </NuxtLink>
+            <NuxtLink to="/admin" class="hhb-user-menu__item" role="menuitem" @click="closeUserMenu">
+              <span aria-hidden="true">&#128247;</span>
+              Admin
+            </NuxtLink>
             <button class="hhb-user-menu__item" role="menuitem" @click="toggleTheme(); closeUserMenu()">
               <span v-if="theme === 'light'" aria-hidden="true">&#9790;</span>
               <span v-else aria-hidden="true">&#9728;</span>

@@ -1,0 +1,456 @@
+<script setup lang="ts">
+import { ref, computed } from "vue";
+import { useConvexClient } from "convex-vue";
+import { api } from "~~/convex/_generated/api";
+
+const convexClient = useConvexClient();
+
+interface UserRow {
+  _id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  fullName: string | null;
+  emailVerified: boolean;
+  has2FA: boolean;
+  createdAt: number;
+}
+
+interface SessionRow {
+  _id: string;
+  userId: string;
+  token: string;
+  expiresAt: number;
+  expired: boolean;
+  createdAt: number;
+}
+
+interface Stats {
+  totalUsers: number;
+  verifiedUsers: number;
+  usersWith2FA: number;
+  totalSessions: number;
+  activeSessions: number;
+}
+
+const users = ref<UserRow[]>([]);
+const sessions = ref<SessionRow[]>([]);
+const stats = ref<Stats | null>(null);
+const loading = ref(true);
+const error = ref<string | null>(null);
+const selectedUserId = ref<string | null>(null);
+const deletingId = ref<string | null>(null);
+
+async function loadData() {
+  loading.value = true;
+  error.value = null;
+  try {
+    users.value = await convexClient.query(api.admin.listUsers, {}) as UserRow[];
+    sessions.value = await convexClient.query(api.admin.listSessions, {}) as SessionRow[];
+    stats.value = await convexClient.query(api.admin.getStats, {}) as Stats;
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to load data";
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function handleDeleteUser(userId: string) {
+  if (!confirm("Delete this user and all their sessions? This cannot be undone.")) return;
+  deletingId.value = userId;
+  try {
+    await convexClient.mutation(api.admin.deleteUser, { userId: userId as never });
+    await loadData();
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to delete user";
+  } finally {
+    deletingId.value = null;
+  }
+}
+
+async function handleDeleteSession(sessionId: string) {
+  try {
+    await convexClient.mutation(api.admin.deleteSession, { sessionId: sessionId as never });
+    await loadData();
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to delete session";
+  }
+}
+
+async function handleVerifyEmail(userId: string) {
+  try {
+    await convexClient.mutation(api.admin.setUserEmailVerified, { userId: userId as never });
+    await loadData();
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to verify email";
+  }
+}
+
+function formatDate(ts: number): string {
+  return new Date(ts).toLocaleString();
+}
+
+function viewSessions(userId: string) {
+  selectedUserId.value = selectedUserId.value === userId ? null : userId;
+}
+
+const filteredSessions = computed(() => {
+  if (!selectedUserId.value) return sessions.value;
+  return sessions.value.filter((s) => s.userId === selectedUserId.value);
+});
+
+onMounted(loadData);
+</script>
+
+<template>
+  <div class="admin-page">
+    <header class="admin-header">
+      <div class="admin-header__nav">
+        <NuxtLink to="/" class="admin-back">&larr; Dashboard</NuxtLink>
+        <h1>Admin</h1>
+      </div>
+    </header>
+
+    <div v-if="loading" class="admin-loading">Loading...</div>
+
+    <div v-else-if="error" class="admin-error">{{ error }}</div>
+
+    <div v-else class="admin-content">
+      <!-- Stats -->
+      <div v-if="stats" class="admin-stats">
+        <div class="admin-stat">
+          <span class="admin-stat__label">Total Users</span>
+          <span class="admin-stat__value">{{ stats.totalUsers }}</span>
+        </div>
+        <div class="admin-stat">
+          <span class="admin-stat__label">Verified</span>
+          <span class="admin-stat__value">{{ stats.verifiedUsers }}</span>
+        </div>
+        <div class="admin-stat">
+          <span class="admin-stat__label">2FA Enabled</span>
+          <span class="admin-stat__value">{{ stats.usersWith2FA }}</span>
+        </div>
+        <div class="admin-stat">
+          <span class="admin-stat__label">Active Sessions</span>
+          <span class="admin-stat__value">{{ stats.activeSessions }}</span>
+        </div>
+      </div>
+
+      <!-- Users table -->
+      <section class="admin-section">
+        <h2 class="admin-section__title">Users</h2>
+        <div v-if="users.length === 0" class="admin-empty">No users yet.</div>
+        <table v-else class="admin-table">
+          <thead>
+            <tr>
+              <th>Email</th>
+              <th>Name</th>
+              <th>Verified</th>
+              <th>2FA</th>
+              <th>Created</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="user in users" :key="user._id">
+              <td class="admin-table__email">{{ user.email }}</td>
+              <td>{{ user.fullName || user.firstName || '-' }}</td>
+              <td>
+                <span :class="user.emailVerified ? 'admin-badge--ok' : 'admin-badge--warn'">
+                  {{ user.emailVerified ? 'Yes' : 'No' }}
+                </span>
+              </td>
+              <td>
+                <span :class="user.has2FA ? 'admin-badge--ok' : 'admin-badge--muted'">
+                  {{ user.has2FA ? 'On' : 'Off' }}
+                </span>
+              </td>
+              <td class="admin-table__date">{{ formatDate(user.createdAt) }}</td>
+              <td class="admin-table__actions">
+                <button
+                  v-if="!user.emailVerified"
+                  class="admin-btn admin-btn--sm"
+                  @click="handleVerifyEmail(user._id)"
+                >
+                  Verify
+                </button>
+                <button
+                  class="admin-btn admin-btn--sm"
+                  @click="viewSessions(user._id)"
+                >
+                  {{ selectedUserId === user._id ? 'Hide' : 'Sessions' }}
+                </button>
+                <button
+                  class="admin-btn admin-btn--sm admin-btn--danger"
+                  :disabled="deletingId === user._id"
+                  @click="handleDeleteUser(user._id)"
+                >
+                  {{ deletingId === user._id ? 'Deleting...' : 'Delete' }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Sessions -->
+      <section v-if="filteredSessions.length > 0" class="admin-section">
+        <h2 class="admin-section__title">
+          Sessions {{ selectedUserId ? '(filtered)' : '' }}
+        </h2>
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Token</th>
+              <th>User</th>
+              <th>Status</th>
+              <th>Expires</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="session in filteredSessions" :key="session._id">
+              <td class="admin-table__token">{{ session.token }}</td>
+              <td class="admin-table__email">{{ session.userId.slice(0, 12) }}...</td>
+              <td>
+                <span :class="session.expired ? 'admin-badge--muted' : 'admin-badge--ok'">
+                  {{ session.expired ? 'Expired' : 'Active' }}
+                </span>
+              </td>
+              <td class="admin-table__date">{{ formatDate(session.expiresAt) }}</td>
+              <td>
+                <button
+                  class="admin-btn admin-btn--sm admin-btn--danger"
+                  @click="handleDeleteSession(session._id)"
+                >
+                  Revoke
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <button class="admin-btn" @click="loadData">Refresh</button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.admin-page {
+  max-width: 768px;
+  margin: 0 auto;
+  padding: var(--hhb-space-4);
+  font-family: var(--hhb-font-sans);
+}
+
+.admin-header {
+  padding: var(--hhb-space-4);
+  border-bottom: 1px solid var(--hhb-color-border);
+  margin-bottom: var(--hhb-space-6);
+}
+
+.admin-header__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-4);
+}
+
+.admin-back {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.admin-back:hover {
+  color: var(--hhb-color-primary);
+}
+
+.admin-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-6);
+}
+
+.admin-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--hhb-space-3);
+}
+
+.admin-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--hhb-space-3);
+  background: var(--hhb-color-bg-elevated);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+}
+
+.admin-stat__label {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+}
+
+.admin-stat__value {
+  font-size: var(--hhb-text-2xl);
+  font-weight: var(--hhb-font-bold);
+}
+
+.admin-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-3);
+}
+
+.admin-section__title {
+  font-size: var(--hhb-text-lg);
+  font-weight: var(--hhb-font-semibold);
+  margin: 0;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--hhb-text-sm);
+}
+
+.admin-table th {
+  text-align: left;
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  border-bottom: 2px solid var(--hhb-color-border);
+  font-weight: var(--hhb-font-semibold);
+  color: var(--hhb-color-text-secondary);
+}
+
+.admin-table td {
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  border-bottom: 1px solid var(--hhb-color-border);
+}
+
+.admin-table__email {
+  font-weight: var(--hhb-font-medium);
+}
+
+.admin-table__date {
+  color: var(--hhb-color-text-muted);
+  font-size: var(--hhb-text-xs);
+}
+
+.admin-table__token {
+  font-family: var(--hhb-font-mono);
+  font-size: var(--hhb-text-xs);
+}
+
+.admin-table__actions {
+  display: flex;
+  gap: var(--hhb-space-1);
+  flex-wrap: wrap;
+}
+
+.admin-btn {
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  border: 1px solid var(--hhb-color-border-strong);
+  border-radius: var(--hhb-radius-sm);
+  background: var(--hhb-color-bg-elevated);
+  color: var(--hhb-color-text);
+  font-size: var(--hhb-text-sm);
+  font-family: var(--hhb-font-sans);
+  cursor: pointer;
+  transition: all var(--hhb-transition);
+  min-height: 36px;
+}
+
+.admin-btn:hover:not(:disabled) {
+  background: var(--hhb-color-bg-alt);
+}
+
+.admin-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.admin-btn--sm {
+  padding: var(--hhb-space-1) var(--hhb-space-2);
+  font-size: var(--hhb-text-xs);
+  min-height: 28px;
+}
+
+.admin-btn--danger {
+  color: var(--hhb-color-error);
+  border-color: var(--hhb-color-error);
+}
+
+.admin-btn--danger:hover:not(:disabled) {
+  background: var(--hhb-color-error);
+  color: white;
+}
+
+.admin-badge--ok {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-success-subtle);
+  color: var(--hhb-color-success);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-medium);
+}
+
+.admin-badge--warn {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-warning-subtle);
+  color: var(--hhb-color-warning);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-medium);
+}
+
+.admin-badge--muted {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-bg-sunken);
+  color: var(--hhb-color-text-muted);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-medium);
+}
+
+.admin-empty {
+  padding: var(--hhb-space-6);
+  text-align: center;
+  color: var(--hhb-color-text-muted);
+  background: var(--hhb-color-bg-elevated);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+}
+
+.admin-loading {
+  padding: var(--hhb-space-8);
+  text-align: center;
+  color: var(--hhb-color-text-muted);
+}
+
+.admin-error {
+  padding: var(--hhb-space-4);
+  color: var(--hhb-color-error);
+  background: var(--hhb-color-error-subtle);
+  border-radius: var(--hhb-radius);
+  font-size: var(--hhb-text-sm);
+}
+
+@media (max-width: 640px) {
+  .admin-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .admin-table {
+    font-size: var(--hhb-text-xs);
+  }
+  .admin-table th,
+  .admin-table td {
+    padding: var(--hhb-space-1) var(--hhb-space-2);
+  }
+}
+</style>
