@@ -39,7 +39,9 @@ watch(session, async (sess) => {
     orgExists.value = null;
     return;
   }
-  if (route.path === "/onboard") {
+  // Don't redirect on these pages — they handle their own auth
+  const noRedirectPaths = ["/onboard", "/reset-password"];
+  if (noRedirectPaths.includes(route.path)) {
     orgExists.value = false;
     return;
   }

@@ -12,8 +12,13 @@ const success = ref(false);
 
 onMounted(() => {
   if (typeof window !== "undefined") {
+    // Clear any stale session — this page handles its own auth via the reset token
+    localStorage.removeItem("tallyduo-session");
     const url = new URL(window.location.href);
     token.value = url.searchParams.get("token") || "";
+    if (!token.value) {
+      error.value = "No reset token found. Please request a new password reset link.";
+    }
   }
 });
 
