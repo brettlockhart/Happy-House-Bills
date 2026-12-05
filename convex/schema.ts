@@ -530,4 +530,19 @@ export default defineSchema({
   })
     .index("by_userId", ["userId"])
     .index("by_code", ["code"]),
+
+  authFailedAttempts: defineTable({
+    email: v.string(),
+    attempts: v.number(),
+    lockedUntil: v.optional(v.number()),
+    lastAttemptAt: v.number(),
+  })
+    .index("by_email", ["email"]),
+
+  authSettings: defineTable({
+    key: v.string(),
+    value: v.any(),
+    updatedAt: v.number(),
+  })
+    .index("by_key", ["key"]),
 });

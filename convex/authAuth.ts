@@ -13,6 +13,57 @@ const scrypt = promisify(_scrypt) as (
 
 const SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
 const SCRYPT_KEYLEN = 64;
+const MAX_ATTEMPTS = 10;
+const LOCK_TIME_MS = 15 * 60 * 1000;
+
+interface PasswordPolicy {
+  minLength: number;
+  requireUppercase: boolean;
+  requireLowercase: boolean;
+  requireNumber: boolean;
+  requireSymbol: boolean;
+  minScore: number;
+}
+
+const DEFAULT_POLICY: PasswordPolicy = {
+  minLength: 8,
+  requireUppercase: true,
+  requireLowercase: true,
+  requireNumber: true,
+  requireSymbol: false,
+  minScore: 3,
+};
+
+function checkPasswordStrength(password: string, policy: PasswordPolicy = DEFAULT_POLICY): {
+  score: number;
+  errors: string[];
+} {
+  const errors: string[] = [];
+  if (password.length < policy.minLength) {
+    errors.push(`Password must be at least ${policy.minLength} characters`);
+  }
+  if (policy.requireUppercase && !/[A-Z]/.test(password)) {
+    errors.push("Password must contain an uppercase letter");
+  }
+  if (policy.requireLowercase && !/[a-z]/.test(password)) {
+    errors.push("Password must contain a lowercase letter");
+  }
+  if (policy.requireNumber && !/[0-9]/.test(password)) {
+    errors.push("Password must contain a number");
+  }
+  if (policy.requireSymbol && !/[^a-zA-Z0-9]/.test(password)) {
+    errors.push("Password must contain a symbol");
+  }
+
+  let score = 0;
+  if (password.length >= 8) score++;
+  if (password.length >= 12) score++;
+  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score++;
+  if (/[0-9]/.test(password)) score++;
+  if (/[^a-zA-Z0-9]/.test(password)) score++;
+
+  return { score: Math.min(score, 4), errors };
+}
 
 interface AuthResult {
   userId: string;
@@ -70,8 +121,10 @@ export const signUp = action({
     if (!args.email.includes("@")) {
       throw new Error("Please enter a valid email address");
     }
-    if (args.password.length < 8) {
-      throw new Error("Password must be at least 8 characters");
+
+    const strength = checkPasswordStrength(args.password);
+    if (strength.errors.length > 0) {
+      throw new Error(strength.errors[0]!);
     }
 
     const email = args.email.trim().toLowerCase();
@@ -197,10 +250,20 @@ export const signIn = action({
     }
 
     const email = args.email.trim().toLowerCase();
+
+    // Check if account is locked
+    const lockStatus = await ctx.runMutation(internal.authMutations.checkAccountLock, { email });
+    if (lockStatus.locked) {
+      const minutesLeft = Math.ceil((lockStatus.lockedUntil! - Date.now()) / 60000);
+      throw new Error(`Too many failed attempts. Please try again in ${minutesLeft} minute${minutesLeft > 1 ? "s" : ""}.`);
+    }
+
     const user = await ctx.runQuery(internal.authQueries.findByEmail, { email });
 
     if (!user) {
-      throw new Error("No account found with that email. Please sign up first.");
+      // Record failed attempt even for non-existent users (prevents enumeration)
+      await ctx.runMutation(internal.authMutations.recordFailedAttempt, { email });
+      throw new Error("Incorrect email or password");
     }
 
     if (!user.passwordHash) {
@@ -209,8 +272,17 @@ export const signIn = action({
 
     const valid = await verifyPassword(args.password, user.passwordHash);
     if (!valid) {
-      throw new Error("Incorrect email or password");
+      const result = await ctx.runMutation(internal.authMutations.recordFailedAttempt, { email });
+      if (result.locked) {
+        const minutesLeft = Math.ceil(LOCK_TIME_MS / 60000);
+        throw new Error(`Account locked due to too many failed attempts. Please try again in ${minutesLeft} minutes.`);
+      }
+      const attemptsLeft = MAX_ATTEMPTS - result.attempts;
+      throw new Error(`Incorrect email or password${attemptsLeft <= 3 ? `. ${attemptsLeft} attempt${attemptsLeft > 1 ? "s" : ""} remaining before lockout.` : "."}`);
     }
+
+    // Clear failed attempts on success
+    await ctx.runMutation(internal.authMutations.clearFailedAttempts, { email });
 
     const sessionToken = generateToken();
     await ctx.runMutation(internal.authMutations.createSession, {
@@ -385,5 +457,12 @@ export const resetPassword = action({
       ...extractUserInfo(user!),
       sessionToken,
     };
+  },
+});
+
+export const checkPassword = action({
+  args: { password: v.string() },
+  handler: async (_ctx, args): Promise<{ score: number; errors: string[] }> => {
+    return checkPasswordStrength(args.password);
   },
 });

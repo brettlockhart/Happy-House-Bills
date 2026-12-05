@@ -27,6 +27,48 @@ const verifyLoading = ref(false);
 const verifyError = ref<string | null>(null);
 const currentSession = ref<{ sessionToken: string; email: string } | null>(null);
 let forgotCountdownTimer: ReturnType<typeof setInterval> | null = null;
+const showPassword = ref(false);
+const passwordScore = ref(0);
+const passwordErrors = ref<string[]>([]);
+
+function onPasswordInput() {
+  const pwd = form.password;
+  if (!pwd || pwd.length < 6) {
+    passwordScore.value = 0;
+    passwordErrors.value = [];
+    return;
+  }
+  let score = 0;
+  if (pwd.length >= 8) score++;
+  if (pwd.length >= 12) score++;
+  if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score++;
+  if (/[0-9]/.test(pwd)) score++;
+  if (/[^a-zA-Z0-9]/.test(pwd)) score++;
+  passwordScore.value = Math.min(score, 4);
+
+  const errors: string[] = [];
+  if (pwd.length < 8) errors.push("At least 8 characters");
+  if (!/[A-Z]/.test(pwd)) errors.push("Add an uppercase letter");
+  if (!/[a-z]/.test(pwd)) errors.push("Add a lowercase letter");
+  if (!/[0-9]/.test(pwd)) errors.push("Add a number");
+  passwordErrors.value = errors;
+}
+
+const passwordStrengthLabel = computed(() => {
+  if (!form.password) return "";
+  if (passwordScore.value <= 1) return "Weak";
+  if (passwordScore.value === 2) return "Fair";
+  if (passwordScore.value === 3) return "Good";
+  return "Strong";
+});
+
+const passwordStrengthClass = computed(() => {
+  if (!form.password) return "";
+  if (passwordScore.value <= 1) return "pw-weak";
+  if (passwordScore.value === 2) return "pw-fair";
+  if (passwordScore.value === 3) return "pw-good";
+  return "pw-strong";
+});
 
 const form = reactive({
   email: "",
@@ -316,16 +358,36 @@ async function handleResendCode() {
 
           <div class="auth-form__field">
             <label class="auth-form__label">Password</label>
-            <input
-              v-model="form.password"
-              type="password"
-              class="auth-form__input"
-              :placeholder="mode === 'signup' ? 'At least 8 characters' : 'Your password'"
-              required
-              :minlength="mode === 'signup' ? 8 : undefined"
-              :disabled="loading"
-              autocomplete="current-password"
-            >
+            <div class="auth-form__pw-wrap">
+              <input
+                v-model="form.password"
+                :type="showPassword ? 'text' : 'password'"
+                class="auth-form__input auth-form__pw-input"
+                :placeholder="mode === 'signup' ? 'At least 8 characters' : 'Your password'"
+                required
+                :minlength="mode === 'signup' ? 8 : undefined"
+                :disabled="loading"
+                autocomplete="current-password"
+                @input="onPasswordInput"
+              >
+              <button
+                type="button"
+                class="auth-form__pw-toggle"
+                :aria-label="showPassword ? 'Hide password' : 'Show password'"
+                @click="showPassword = !showPassword"
+              >
+                {{ showPassword ? '🙈' : '👁' }}
+              </button>
+            </div>
+            <div v-if="mode === 'signup' && form.password" class="auth-form__pw-strength">
+              <div class="auth-form__pw-bar">
+                <div class="auth-form__pw-fill" :class="passwordStrengthClass" :style="{ width: (passwordScore / 4) * 100 + '%' }" />
+              </div>
+              <span class="auth-form__pw-label" :class="passwordStrengthClass">{{ passwordStrengthLabel }}</span>
+            </div>
+            <ul v-if="mode === 'signup' && form.password && passwordErrors.length > 0" class="auth-form__pw-hints">
+              <li v-for="err in passwordErrors" :key="err">{{ err }}</li>
+            </ul>
             <button
               v-if="mode === 'signin'"
               type="button"
@@ -573,6 +635,73 @@ async function handleResendCode() {
   cursor: not-allowed;
   background: var(--hhb-color-bg-sunken);
   color: var(--hhb-color-text-muted);
+}
+
+.auth-form__pw-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-form__pw-input {
+  width: 100%;
+  padding-right: 2.75rem !important;
+}
+
+.auth-form__pw-toggle {
+  position: absolute;
+  right: 0.5rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 1rem;
+  padding: 0.25rem;
+  min-height: 0;
+  min-width: 0;
+}
+
+.auth-form__pw-strength {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  margin-top: var(--hhb-space-1);
+}
+
+.auth-form__pw-bar {
+  flex: 1;
+  height: 4px;
+  background: var(--hhb-color-bg-sunken);
+  border-radius: var(--hhb-radius-full);
+  overflow: hidden;
+}
+
+.auth-form__pw-fill {
+  height: 100%;
+  border-radius: var(--hhb-radius-full);
+  transition: width var(--hhb-transition), background var(--hhb-transition);
+}
+
+.auth-form__pw-label {
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-medium);
+  white-space: nowrap;
+}
+
+.pw-weak { background: var(--hhb-color-error); }
+.pw-fair { background: var(--hhb-color-warning); }
+.pw-good { background: #0d9488; }
+.pw-strong { background: var(--hhb-color-success); }
+
+.auth-form__pw-hints {
+  list-style: none;
+  margin: var(--hhb-space-1) 0 0;
+  padding: 0;
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+}
+
+.auth-form__pw-hints li {
+  margin: 2px 0;
 }
 
 @media (max-width: 640px) {

@@ -130,3 +130,54 @@ export const getStats = query({
     };
   },
 });
+
+export const getAuthSettings = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const settings = await ctx.db
+      .query("authSettings")
+      .filter((q) => q.eq(q.field("key"), "passwordPolicy"))
+      .first();
+    if (!settings) {
+      return {
+        minLength: 8,
+        requireUppercase: true,
+        requireLowercase: true,
+        requireNumber: true,
+        requireSymbol: false,
+        minScore: 3,
+        maxAttempts: 10,
+        lockTimeMinutes: 15,
+      };
+    }
+    return settings.value;
+  },
+});
+
+export const updateAuthSettings = mutation({
+  args: {
+    minLength: v.number(),
+    requireUppercase: v.boolean(),
+    requireLowercase: v.boolean(),
+    requireNumber: v.boolean(),
+    requireSymbol: v.boolean(),
+    minScore: v.number(),
+    maxAttempts: v.number(),
+    lockTimeMinutes: v.number(),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const existing = await ctx.db
+      .query("authSettings")
+      .filter((q) => q.eq(q.field("key"), "passwordPolicy"))
+      .first();
+    const now = Date.now();
+    if (existing) {
+      await ctx.db.patch(existing._id, { value: args, updatedAt: now });
+    } else {
+      await ctx.db.insert("authSettings", { key: "passwordPolicy", value: args, updatedAt: now });
+    }
+    return { success: true };
+  },
+});

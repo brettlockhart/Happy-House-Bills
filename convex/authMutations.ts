@@ -118,6 +118,95 @@ export const updateUserEmailVerified = internalMutation({
   },
 });
 
+export const recordFailedAttempt = internalMutation({
+  args: { email: v.string() },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("authFailedAttempts")
+      .withIndex("by_email", (q) => q.eq("email", args.email))
+      .first();
+
+    const now = Date.now();
+    const LOCK_TIME_MS = 15 * 60 * 1000;
+    const MAX_ATTEMPTS = 10;
+
+    if (existing) {
+      // Check if lockout has expired
+      if (existing.lockedUntil && existing.lockedUntil < now) {
+        // Reset after lockout expires
+        await ctx.db.patch(existing._id, {
+          attempts: 1,
+          lockedUntil: undefined,
+          lastAttemptAt: now,
+        });
+        return { locked: false, attempts: 1 };
+      }
+
+      const newAttempts = existing.attempts + 1;
+      const locked = newAttempts >= MAX_ATTEMPTS;
+      await ctx.db.patch(existing._id, {
+        attempts: newAttempts,
+        lockedUntil: locked ? now + LOCK_TIME_MS : existing.lockedUntil,
+        lastAttemptAt: now,
+      });
+      return { locked, attempts: newAttempts };
+    }
+
+    await ctx.db.insert("authFailedAttempts", {
+      email: args.email,
+      attempts: 1,
+      lastAttemptAt: now,
+    });
+    return { locked: false, attempts: 1 };
+  },
+});
+
+export const checkAccountLock = internalMutation({
+  args: { email: v.string() },
+  handler: async (ctx, args) => {
+    const record = await ctx.db
+      .query("authFailedAttempts")
+      .withIndex("by_email", (q) => q.eq("email", args.email))
+      .first();
+
+    if (!record) return { locked: false, attempts: 0 };
+
+    const now = Date.now();
+    if (record.lockedUntil && record.lockedUntil > now) {
+      return { locked: true, attempts: record.attempts, lockedUntil: record.lockedUntil };
+    }
+
+    // Reset after lockout expires
+    if (record.lockedUntil && record.lockedUntil <= now) {
+      await ctx.db.patch(record._id, {
+        attempts: 0,
+        lockedUntil: undefined,
+        lastAttemptAt: now,
+      });
+      return { locked: false, attempts: 0 };
+    }
+
+    return { locked: false, attempts: record.attempts };
+  },
+});
+
+export const clearFailedAttempts = internalMutation({
+  args: { email: v.string() },
+  handler: async (ctx, args) => {
+    const record = await ctx.db
+      .query("authFailedAttempts")
+      .withIndex("by_email", (q) => q.eq("email", args.email))
+      .first();
+    if (record) {
+      await ctx.db.patch(record._id, {
+        attempts: 0,
+        lockedUntil: undefined,
+        lastAttemptAt: Date.now(),
+      });
+    }
+  },
+});
+
 export const createVerificationCode = internalMutation({
   args: {
     userId: v.id("authUsers"),

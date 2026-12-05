@@ -48,6 +48,30 @@ The data we're gathering is structured to be analytically valuable, not just use
 - **Priority:** High — after OAuth credentials obtained
 - **Details:** See `docs/AUTH_MIGRATION_PLAN.md`, `docs/AUTH_CONFIG.md`, and `docs/ACCOUNT_RECOVERY.md`
 
+### Auth Feature Roadmap (post-migration)
+1. ~~Rate limiting sign-in/sign-up~~ ✅ Done
+2. ~~Account lockout after 10 failed attempts~~ ✅ Done
+3. ~~Password strength indicator~~ ✅ Done
+4. ~~Show/hide password toggle~~ ✅ Done
+5. ~~Admin password strength settings~~ ✅ Done
+6. **Session management in Settings** — view active sessions, revoke from other devices
+   - `authSessions` table already supports this
+   - Settings page UI needed
+7. **Password change in Settings** — change password while logged in
+   - `setPassword` action exists, needs Settings UI
+8. **Email change in Settings** — update email with verification
+   - New action + verification flow needed
+9. **TOTP 2FA enrollment** — QR code, verification, backup codes
+   - Documented in `docs/ACCOUNT_RECOVERY.md`
+10. **2FA sign-in flow** — TOTP code after password
+11. **2FA disable/reset** — Settings UI for managing 2FA
+12. **Passkeys/WebAuthn** — hardware key or platform authenticator
+13. **Partner-verified recovery** — other partner confirms your identity
+14. **Dual-approval sensitive actions** — both partners approve bank changes, partner removal
+15. **Support-assisted recovery** — gov ID + selfie verification (when support team exists)
+16. **Account recovery audit trail** — log all recovery events, notify both partners
+17. **SSO (Google/Apple/Facebook/X)** — after obtaining OAuth credentials from each provider
+
 ### Acquisition Data Audit
 - Audit all data tables for acquisition value
 - Ensure all data is structured per the 4 design principles above
