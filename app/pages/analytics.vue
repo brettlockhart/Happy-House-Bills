@@ -6,7 +6,6 @@ import AnalyticsDashboard from "~/components/AnalyticsDashboard.vue";
   <div class="hhb-page">
     <header class="hhb-page-header">
       <div class="hhb-page-header__nav">
-        <NuxtLink to="/" class="hhb-back-link">&larr; Dashboard</NuxtLink>
         <h1>Analytics</h1>
       </div>
     </header>
@@ -36,16 +35,5 @@ import AnalyticsDashboard from "~/components/AnalyticsDashboard.vue";
 
 .hhb-page-header__nav h1 {
   margin: 0;
-}
-
-.hhb-back-link {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-secondary);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.hhb-back-link:hover {
-  color: var(--hhb-color-primary);
 }
 </style>

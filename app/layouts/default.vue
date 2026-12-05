@@ -30,11 +30,15 @@ if (typeof document !== "undefined") {
   applyTheme(theme.value);
 }
 
-const displayName = computed(() => user.value?.fullName || "Our Household");
+const displayName = computed(() => {
+  if (user.value?.fullName) return user.value.fullName;
+  if (user.value?.email) return user.value.email;
+  return "My Account";
+});
 const initials = computed(() => {
   const name = displayName.value.trim();
-  if (!name) return "HH";
-  const parts = name.split(/\s+/);
+  if (!name) return "TD";
+  const parts = name.split(/[\s@]+/);
   return (parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "");
 });
 

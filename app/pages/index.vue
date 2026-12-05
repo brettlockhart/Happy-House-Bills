@@ -3,6 +3,8 @@ import { useAuth } from "~/composables/useAuth";
 import { useMembers } from "~/composables/useTeams";
 import { useBalance } from "~/composables/useExpenses";
 import { useReceiptAI } from "~/composables/useReceiptAI";
+import { useConvexQuery } from "convex-vue";
+import { api } from "~~/convex/_generated/api";
 import AddExpenseModal from "~/components/AddExpenseModal.vue";
 import EntryList from "~/components/EntryList.vue";
 import SettleUpModal from "~/components/SettleUpModal.vue";
@@ -17,6 +19,14 @@ const { balance, owesWhom } = useBalance();
 const { createSettlement } = useSettlements();
 const { data: members } = useMembers();
 const { pendingUpgrades, isUpgrading, syncWhenOnline, upgradeReceipt, dismissReceipt } = useReceiptAI();
+
+const orgDetails = useConvexQuery(api.functions.orgs.getOrgDetails, () => ({
+  bypass: import.meta.dev,
+}));
+const householdName = computed(() => {
+  const details = orgDetails.data.value as { name?: string } | null;
+  return details?.name || "TallyDuo";
+});
 
 const balanceText = computed(() => {
   const bal = balance.value;
@@ -196,7 +206,7 @@ async function handleAIReviewDismiss(id: string) {
   <div class="hhb-page">
     <header class="hhb-header">
       <div class="flex items-center justify-between">
-        <h1>TallyDuo</h1>
+        <h1>{{ householdName }}</h1>
       </div>
       <div v-if="balanceText" class="hhb-balance-banner" :class="balanceClass">
         <span class="hhb-balance-banner__text">{{ balanceText }}</span>

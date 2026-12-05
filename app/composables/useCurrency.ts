@@ -106,9 +106,75 @@ const CURRENCY_META: Record<string, { locale: string; name: string }> = {
 
 const CURRENCIES = Object.keys(CURRENCY_META).sort();
 
+function detectCurrencyFromLocale(): string {
+  try {
+    const locale = navigator.language || navigator.languages?.[0] || "en-US";
+    // Map locale to currency — covers major regions
+    const LOCALE_TO_CURRENCY: Record<string, string> = {
+      "en-AU": "AUD", "en-NZ": "NZD", "en-GB": "GBP", "en-CA": "CAD",
+      "en-US": "USD", "en-EU": "EUR", "en-IE": "EUR", "en-DE": "EUR",
+      "en-FR": "EUR", "en-ES": "EUR", "en-IT": "EUR", "en-NL": "EUR",
+      "en-AT": "EUR", "en-BE": "EUR", "en-FI": "EUR", "en-GR": "EUR",
+      "en-PT": "EUR", "en-SK": "EUR", "en-SI": "EUR", "en-LU": "EUR",
+      "de-DE": "EUR", "de-AT": "EUR", "fr-FR": "EUR", "fr-BE": "EUR",
+      "es-ES": "EUR", "it-IT": "EUR", "nl-NL": "EUR", "fi-FI": "EUR",
+      "el-GR": "EUR", "pt-PT": "EUR", "sk-SK": "EUR", "sl-SI": "EUR",
+      "lu-LU": "EUR", "en-JP": "JPY", "ja-JP": "JPY",
+      "en-IN": "INR", "hi-IN": "INR",
+      "en-CN": "CNY", "zh-CN": "CNY", "zh-HK": "HKD", "zh-TW": "TWD",
+      "en-SG": "SGD", "en-HK": "HKD", "en-KR": "KRW", "ko-KR": "KRW",
+      "en-TH": "THB", "th-TH": "THB", "en-ID": "IDR", "id-ID": "IDR",
+      "en-MY": "MYR", "ms-MY": "MYR", "en-PH": "PHP", "fil-PH": "PHP",
+      "en-VN": "VND", "vi-VN": "VND", "en-PK": "PKR", "ur-PK": "PKR",
+      "en-BD": "BDT", "bn-BD": "BDT", "en-LK": "LKR", "si-LK": "LKR",
+      "en-IL": "ILS", "he-IL": "ILS", "en-AE": "AED", "ar-AE": "AED",
+      "en-SA": "SAR", "ar-SA": "SAR", "en-QA": "QAR", "ar-QA": "QAR",
+      "en-KW": "KWD", "ar-KW": "KWD", "en-BH": "BHD", "ar-BH": "BHD",
+      "en-OM": "OMR", "ar-OM": "OMR", "en-JO": "JOD", "ar-JO": "JOD",
+      "en-EG": "EGP", "ar-EG": "EGP", "en-ZA": "ZAR", "af-ZA": "ZAR",
+      "en-NG": "NGN", "en-KE": "KES", "sw-KE": "KES", "en-GH": "GHS",
+      "en-BR": "BRL", "pt-BR": "BRL", "en-MX": "MXN", "es-MX": "MXN",
+      "en-AR": "ARS", "es-AR": "ARS", "en-CO": "COP", "es-CO": "COP",
+      "en-CL": "CLP", "es-CL": "CLP", "en-PE": "PEN", "es-PE": "PEN",
+      "en-UY": "UYU", "es-UY": "UYU", "en-VE": "VES", "es-VE": "VES",
+      "en-DO": "DOP", "es-DO": "DOP", "en-GT": "GTQ", "es-GT": "GTQ",
+      "en-CR": "CRC", "es-CR": "CRC", "en-PY": "PYG", "es-PY": "PYG",
+      "en-BO": "BOB", "es-BO": "BOB", "en-HN": "HNL", "es-HN": "HNL",
+      "en-JM": "JMD", "en-TT": "TTD", "en-BS": "BSD", "en-BZ": "BZD",
+      "en-CH": "CHF", "de-CH": "CHF", "fr-CH": "CHF", "it-CH": "CHF",
+      "en-SE": "SEK", "sv-SE": "SEK", "en-NO": "NOK", "nb-NO": "NOK",
+      "nn-NO": "NOK", "en-DK": "DKK", "da-DK": "DKK",
+      "en-PL": "PLN", "pl-PL": "PLN", "en-CZ": "CZK", "cs-CZ": "CZK",
+      "en-HU": "HUF", "hu-HU": "HUF", "en-RO": "RON", "ro-RO": "RON",
+      "en-BG": "BGN", "bg-BG": "BGN", "en-UA": "UAH", "uk-UA": "UAH",
+      "en-RU": "RUB", "ru-RU": "RUB", "en-TR": "TRY", "tr-TR": "TRY",
+      "en-GE": "GEL", "ka-GE": "GEL", "en-AM": "AMD", "hy-AM": "AMD",
+      "en-AZ": "AZN", "az-AZ": "AZN", "en-BY": "BYN", "be-BY": "BYN",
+      "en-KZ": "KZT", "kk-KZ": "KZT", "en-UZ": "UZS", "uz-UZ": "UZS",
+      "en-AU": "AUD", "en-NZ": "NZD", "en-FJ": "FJD", "en-PG": "PGK",
+      "en-WS": "WST", "en-MO": "MNT", "mn-MN": "MNT",
+      "en-KH": "KHR", "km-KH": "KHR", "en-LA": "LAK", "lo-LA": "LAK",
+      "en-MM": "MMK", "my-MM": "MMK", "en-ET": "ETB", "am-ET": "ETB",
+      "en-TZ": "TZS", "sw-TZ": "TZS", "en-UG": "UGX", "en-RW": "RWF",
+      "en-AO": "AOA", "en-MZ": "MZN", "en-MU": "MUR", "en-SC": "SCR",
+      "en-DZ": "DZD", "ar-DZ": "DZD", "en-MA": "MAD", "ar-MA": "MAD",
+      "en-TN": "TND", "ar-TN": "TND",
+    };
+    const result = LOCALE_TO_CURRENCY[locale];
+    if (result && CURRENCIES.includes(result)) return result;
+    // Try just the language part
+    const langPart = locale.split("-")[0];
+    if (langPart === "en" && locale.includes("CA")) return "CAD";
+    if (langPart === "en" && locale.includes("AU")) return "AUD";
+    if (langPart === "en" && locale.includes("NZ")) return "NZD";
+    if (langPart === "en" && locale.includes("GB")) return "GBP";
+  } catch { /* locale detection unavailable */ }
+  return "USD";
+}
+
 const orgCurrency = ref<string>(
   typeof localStorage !== "undefined"
-    ? (localStorage.getItem(STORAGE_KEY) || "USD")
+    ? (localStorage.getItem(STORAGE_KEY) || detectCurrencyFromLocale())
     : "USD",
 );
 

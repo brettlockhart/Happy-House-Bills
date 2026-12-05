@@ -33,6 +33,11 @@ const nameSaved = ref(false);
 watch(() => orgDetails.data.value, (val) => {
   if (val && typeof val === "object" && "name" in val) {
     orgName.value = (val as { name: string }).name;
+    // Sync currency from the org record to localStorage
+    const dbCurrency = (val as { baseCurrency?: string }).baseCurrency;
+    if (dbCurrency && dbCurrency !== orgCurrency.value) {
+      setOrgCurrency(dbCurrency);
+    }
   }
 }, { immediate: true });
 
@@ -159,7 +164,6 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   <div class="hhb-page">
     <header class="hhb-page-header">
       <div class="hhb-page-header__nav">
-        <NuxtLink to="/" class="hhb-back-link">&larr; Dashboard</NuxtLink>
         <h1>Settings</h1>
       </div>
     </header>
