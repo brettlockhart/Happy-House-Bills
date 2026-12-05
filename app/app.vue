@@ -113,6 +113,11 @@ function handleFooterClick() {
   }
 }
 
+// Public pages that don't require auth
+const PUBLIC_PAGES = ["/reset-password", "/invite", "/onboard"];
+
+const isPublicPage = computed(() => PUBLIC_PAGES.includes(route.path));
+
 const isAuthenticated = computed(() => !!session.value);
 </script>
 
@@ -122,8 +127,8 @@ const isAuthenticated = computed(() => !!session.value);
     <p>Loading TallyDuo...</p>
   </div>
 
-  <!-- Not signed in: landing page -->
-  <div v-else-if="!isAuthenticated" class="hhb-landing">
+  <!-- Not signed in: show landing page or public pages -->
+  <div v-else-if="!isAuthenticated && !isPublicPage" class="hhb-landing">
     <nav class="hhb-landing-nav">
       <div class="hhb-landing-brand">
         <span class="hhb-landing-brand__icon">&#8962;</span>
@@ -176,11 +181,14 @@ const isAuthenticated = computed(() => !!session.value);
     <p>Loading TallyDuo...</p>
   </div>
 
-  <!-- Signed in, no org: show loading while redirecting -->
+  <!-- Signed in, no org: show loading while redirecting to onboarding -->
   <div v-else-if="orgExists === false" class="hhb-loading-screen">
     <div class="hhb-loading-spinner" />
     <p>Setting up your household...</p>
   </div>
+
+  <!-- Public pages (reset-password, invite, etc.) — render without auth -->
+  <NuxtPage v-else-if="isPublicPage" />
 
   <!-- Signed in with org: show app -->
   <NuxtLayout v-else>
