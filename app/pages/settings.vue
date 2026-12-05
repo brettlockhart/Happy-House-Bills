@@ -6,11 +6,14 @@ import { useCurrency } from "~/composables/useCurrency";
 import { useDateFormat } from "~/composables/useDateFormat";
 import { useMembers } from "~/composables/useTeams";
 import { useAuth } from "~/composables/useAuth";
+import { usePendingInvites, useOrgs } from "~/composables/useOrgs";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
 const { format: dateFormat, setFormat, availableFormats } = useDateFormat();
 const { data: members } = useMembers();
 const { userId, signOut } = useAuth();
+const { data: pendingInvites } = usePendingInvites();
+const { invitePartner } = useOrgs();
 const bypass = import.meta.dev;
 const convexClient = useConvexClient();
 
@@ -69,16 +72,66 @@ async function handleCurrencyChange(newCurrency: string) {
 
 const currentCurrency = computed(() => orgCurrency.value);
 
+// --- Partner ---
 const partner = computed(() => {
   const me = userId.value;
   return (members.value as Array<{ userId: string; role: string; status: string }>)
     .find((m) => m.userId !== me);
 });
 
-const pendingInvite = computed(() => {
-  return (members.value as Array<{ userId: string; role: string; status: string }>)
-    .find((m) => m.status === "pending");
+const activeInvite = computed(() => {
+  const invites = pendingInvites.value as Array<{ email: string; status: string; createdAt: number; expiresAt?: number }>;
+  return invites.length > 0 ? invites[0] : null;
 });
+
+// --- Invite partner ---
+const inviteEmail = ref("");
+const inviteLoading = ref(false);
+const inviteError = ref<string | null>(null);
+const inviteSent = ref(false);
+
+async function handleInvitePartner() {
+  if (!inviteEmail.value.includes("@")) {
+    inviteError.value = "Please enter a valid email address";
+    return;
+  }
+  inviteLoading.value = true;
+  inviteError.value = null;
+  try {
+    const details = orgDetails.data.value as { name?: string } | null;
+    await invitePartner({
+      email: inviteEmail.value.trim(),
+      orgId: "",
+      orgName: details?.name || "TallyDuo",
+    });
+    inviteSent.value = true;
+    inviteEmail.value = "";
+  } catch (e: unknown) {
+    inviteError.value = (e as Error)?.message || "Failed to send invitation";
+  } finally {
+    inviteLoading.value = false;
+  }
+}
+
+async function handleResendInvite() {
+  if (!activeInvite.value) return;
+  inviteLoading.value = true;
+  inviteError.value = null;
+  try {
+    const details = orgDetails.data.value as { name?: string } | null;
+    await invitePartner({
+      email: activeInvite.value.email,
+      orgId: "",
+      orgName: details?.name || "TallyDuo",
+    });
+    inviteSent.value = true;
+    setTimeout(() => { inviteSent.value = false; }, 3000);
+  } catch (e: unknown) {
+    inviteError.value = (e as Error)?.message || "Failed to resend invitation";
+  } finally {
+    inviteLoading.value = false;
+  }
+}
 
 // --- Notification preferences ---
 const notifPrefs = ref({
@@ -330,7 +383,9 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       <!-- Partner -->
       <section class="settings-section">
         <h2 class="settings-section__title">Partner</h2>
-        <div v-if="partner" class="partner-info">
+
+        <!-- Partner exists and is active -->
+        <div v-if="partner && partner.status === 'active'" class="partner-info">
           <div class="partner-info__row">
             <span class="partner-info__label">Name</span>
             <span class="partner-info__value">{{ partner.userId }}</span>
@@ -341,19 +396,79 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
           </div>
           <div class="partner-info__row">
             <span class="partner-info__label">Status</span>
-            <span class="partner-info__value" :class="partner.status === 'active' ? 'partner-active' : 'partner-pending'">
-              {{ partner.status }}
-            </span>
+            <span class="partner-info__value partner-active">Active</span>
           </div>
         </div>
-        <div v-else-if="pendingInvite" class="partner-info">
-          <p class="partner-info__pending">
-            Your partner has been invited but hasn't accepted yet.
+
+        <!-- Partner exists but pending (accepted invite but not fully set up) -->
+        <div v-else-if="partner && partner.status === 'pending'" class="partner-info">
+          <div class="partner-info__row">
+            <span class="partner-info__label">Name</span>
+            <span class="partner-info__value">{{ partner.userId }}</span>
+          </div>
+          <div class="partner-info__row">
+            <span class="partner-info__label">Status</span>
+            <span class="partner-info__value partner-pending">Pending</span>
+          </div>
+          <p class="partner-info__status-msg">
+            Waiting for your partner to complete their setup.
           </p>
         </div>
-        <div v-else class="partner-info">
-          <p class="partner-info__none">
-            No partner yet. Invite someone from the dashboard to start sharing expenses.
+
+        <!-- No partner — invitation has been sent -->
+        <div v-else-if="activeInvite" class="partner-info">
+          <div class="partner-invite-status">
+            <div class="partner-invite-status__header">
+              <span class="partner-invite-status__icon" aria-hidden="true">&#9993;</span>
+              <span>Invitation sent to <strong>{{ activeInvite.email }}</strong></span>
+            </div>
+            <p class="partner-invite-status__msg">
+              We're waiting for your partner to accept the invitation.
+              They'll receive an email with a link to join your household.
+            </p>
+            <p v-if="inviteSent" class="partner-invite-status__resent" role="status">
+              Invitation resent successfully.
+            </p>
+            <p v-if="inviteError" class="partner-invite-status__error" role="alert">{{ inviteError }}</p>
+            <div class="partner-invite-actions">
+              <button
+                type="button"
+                class="hhb-btn hhb-btn--sm hhb-btn--secondary"
+                :disabled="inviteLoading"
+                @click="handleResendInvite"
+              >
+                {{ inviteLoading ? "Sending..." : "Resend Invitation" }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- No partner and no invitation sent — show invite form -->
+        <div v-else class="partner-invite-form">
+          <p class="partner-invite-form__desc">
+            Invite your partner to share expenses together. They'll receive
+            an email with a link to join your household.
+          </p>
+          <div class="partner-invite-form__row">
+            <input
+              v-model="inviteEmail"
+              type="email"
+              class="hhb-input"
+              placeholder="partner@example.com"
+              :disabled="inviteLoading"
+            >
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--primary"
+              :disabled="inviteLoading || !inviteEmail.includes('@')"
+              @click="handleInvitePartner"
+            >
+              {{ inviteLoading ? "Sending..." : "Send Invitation" }}
+            </button>
+          </div>
+          <p v-if="inviteError" class="partner-invite-form__error" role="alert">{{ inviteError }}</p>
+          <p v-if="inviteSent" class="partner-invite-form__success" role="status">
+            Invitation sent! Your partner will receive an email shortly.
           </p>
         </div>
       </section>
@@ -629,6 +744,92 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   font-size: var(--hhb-text-sm);
   color: var(--hhb-color-text-secondary);
   margin: 0;
+}
+
+.partner-info__status-msg {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-muted);
+  margin: var(--hhb-space-2) 0 0;
+}
+
+/* Partner invite form */
+.partner-invite-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-3);
+}
+
+.partner-invite-form__desc {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+  margin: 0;
+  line-height: var(--hhb-leading-normal);
+}
+
+.partner-invite-form__row {
+  display: flex;
+  gap: var(--hhb-space-2);
+}
+
+.partner-invite-form__row .hhb-input {
+  flex: 1;
+}
+
+.partner-invite-form__error {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-error);
+  margin: 0;
+}
+
+.partner-invite-form__success {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-success);
+  margin: 0;
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  background: var(--hhb-color-success-subtle);
+  border-radius: var(--hhb-radius-sm);
+}
+
+/* Partner invite status (when sent) */
+.partner-invite-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-3);
+}
+
+.partner-invite-status__header {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  font-size: var(--hhb-text-sm);
+}
+
+.partner-invite-status__icon {
+  font-size: 1.25rem;
+}
+
+.partner-invite-status__msg {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-muted);
+  margin: 0;
+  line-height: var(--hhb-leading-normal);
+}
+
+.partner-invite-status__resent {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-success);
+  margin: 0;
+}
+
+.partner-invite-status__error {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-error);
+  margin: 0;
+}
+
+.partner-invite-actions {
+  display: flex;
+  gap: var(--hhb-space-2);
 }
 
 /* Export */
