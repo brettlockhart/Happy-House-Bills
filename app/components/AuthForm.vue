@@ -20,11 +20,13 @@ const showForgot = ref(false);
 const forgotEmail = ref("");
 const forgotSent = ref(false);
 const forgotLoading = ref(false);
+const forgotResendCountdown = ref(0);
 const showVerify = ref(false);
 const verifyCode = ref("");
 const verifyLoading = ref(false);
 const verifyError = ref<string | null>(null);
 const currentSession = ref<{ sessionToken: string; email: string } | null>(null);
+let forgotCountdownTimer: ReturnType<typeof setInterval> | null = null;
 
 const form = reactive({
   email: "",
@@ -77,7 +79,7 @@ async function handleSubmit() {
 function toggleMode() {
   mode.value = mode.value === "signup" ? "signin" : "signup";
   error.value = null;
-  showForgot.value = false;
+  closeForgot();
 }
 
 async function handleForgotPassword() {
@@ -89,11 +91,46 @@ async function handleForgotPassword() {
       email: forgotEmail.value.trim(),
     });
     forgotSent.value = true;
+    startResendCountdown();
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Failed to send reset email";
   } finally {
     forgotLoading.value = false;
   }
+}
+
+function startResendCountdown() {
+  if (forgotCountdownTimer) clearInterval(forgotCountdownTimer);
+  forgotResendCountdown.value = 30;
+  forgotCountdownTimer = setInterval(() => {
+    forgotResendCountdown.value--;
+    if (forgotResendCountdown.value <= 0) {
+      if (forgotCountdownTimer) clearInterval(forgotCountdownTimer);
+      forgotCountdownTimer = null;
+    }
+  }, 1000);
+}
+
+async function handleResendReset() {
+  if (forgotResendCountdown.value > 0 || !forgotEmail.value) return;
+  forgotLoading.value = true;
+  try {
+    await convexClient.action(api.authAuth.requestPasswordReset, {
+      email: forgotEmail.value.trim(),
+    });
+    startResendCountdown();
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to resend";
+  } finally {
+    forgotLoading.value = false;
+  }
+}
+
+function closeForgot() {
+  showForgot.value = false;
+  forgotSent.value = false;
+  if (forgotCountdownTimer) clearInterval(forgotCountdownTimer);
+  forgotCountdownTimer = null;
 }
 
 async function handleVerifyEmail() {
@@ -206,7 +243,7 @@ async function handleResendCode() {
         </div>
 
         <!-- Forgot password flow -->
-        <div v-if="showForgot" class="auth-form__field">
+        <div v-if="showForgot && !forgotSent" class="auth-form__field">
           <label class="auth-form__label">Enter your email</label>
           <input
             v-model="forgotEmail"
@@ -217,9 +254,6 @@ async function handleResendCode() {
             :disabled="forgotLoading"
             autocomplete="email"
           >
-          <p v-if="forgotSent" class="auth-form__success">
-            If an account exists with that email, a reset link has been sent.
-          </p>
           <button
             type="button"
             class="auth-form__submit"
@@ -228,7 +262,39 @@ async function handleResendCode() {
           >
             {{ forgotLoading ? "Sending..." : "Send Reset Link" }}
           </button>
-          <button type="button" class="auth-form__toggle-btn" @click="showForgot = false; forgotSent = false">
+          <button type="button" class="auth-form__toggle-btn" @click="closeForgot">
+            &larr; Back to sign in
+          </button>
+        </div>
+
+        <!-- Forgot password sent — success state -->
+        <div v-else-if="showForgot && forgotSent" class="auth-form__verify">
+          <div class="auth-form__verify-icon">&#9993;</div>
+          <p class="auth-form__verify-text">
+            Check your email
+          </p>
+          <p class="auth-form__verify-subtext">
+            We sent a password reset link to <strong>{{ forgotEmail }}</strong>.
+            Click the link in the email to set a new password.
+          </p>
+          <button
+            v-if="forgotResendCountdown > 0"
+            type="button"
+            class="auth-form__submit auth-form__submit--muted"
+            disabled
+          >
+            Resend in {{ forgotResendCountdown }}s
+          </button>
+          <button
+            v-else
+            type="button"
+            class="auth-form__submit"
+            :disabled="forgotLoading"
+            @click="handleResendReset"
+          >
+            {{ forgotLoading ? "Sending..." : "Resend Email" }}
+          </button>
+          <button type="button" class="auth-form__toggle-btn" @click="closeForgot">
             &larr; Back to sign in
           </button>
         </div>
@@ -472,6 +538,41 @@ async function handleResendCode() {
   font-size: var(--hhb-text-2xl);
   letter-spacing: 0.5rem;
   font-weight: var(--hhb-font-semibold);
+}
+
+.auth-form__verify {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--hhb-space-3);
+  padding: var(--hhb-space-4) 0;
+}
+
+.auth-form__verify-icon {
+  font-size: 2.5rem;
+  color: var(--hhb-color-primary);
+  margin-bottom: var(--hhb-space-2);
+}
+
+.auth-form__verify-text {
+  font-size: var(--hhb-text-lg);
+  font-weight: var(--hhb-font-semibold);
+  margin: 0;
+}
+
+.auth-form__verify-subtext {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+  line-height: var(--hhb-leading-normal);
+  margin: 0;
+}
+
+.auth-form__submit--muted {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: var(--hhb-color-bg-sunken);
+  color: var(--hhb-color-text-muted);
 }
 
 @media (max-width: 640px) {
