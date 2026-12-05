@@ -77,7 +77,10 @@ The data we're gathering is structured to be analytically valuable, not just use
 - Ensure all data is structured per the 4 design principles above
 - **Priority:** Medium (before seeking acquisition)
 
-### Test Coverage Gaps (from code review)
+### Accessibility
+- Implement WCAG 2.1 Level AA compliance
+- See `docs/ACCESSIBILITY.md` for full standards, current status, and implementation checklist
+- **Priority:** High — all high-priority items should be done before public launch
 - Add tests for: `expenses.update`, `expenses.remove`, `expenses.getReceiptUrls`
 - Add tests for: `orgs.updateBaseCurrency`, `orgs.getOrgCurrency`
 - Add tests for: `dateLearning` module (recordCorrection, recordConfirmation, getProfile)

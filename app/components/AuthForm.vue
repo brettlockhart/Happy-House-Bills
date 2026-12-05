@@ -212,7 +212,7 @@ async function handleResendCode() {
 <template>
   <div class="auth-form">
     <div class="auth-form__brand">
-      <span class="auth-form__icon">&#8962;</span>
+      <span class="auth-form__icon" aria-hidden="true">&#8962;</span>
       <span class="auth-form__name">TallyDuo</span>
     </div>
     <p class="auth-form__tagline">Two people, one tally. Settle up, stress-free.</p>
@@ -240,7 +240,7 @@ async function handleResendCode() {
             :disabled="verifyLoading"
           >
         </div>
-        <p v-if="verifyError" class="auth-form__error">{{ verifyError }}</p>
+        <p v-if="verifyError" class="auth-form__error" role="alert">{{ verifyError }}</p>
         <button
           type="button"
           class="auth-form__submit"
@@ -311,7 +311,7 @@ async function handleResendCode() {
 
         <!-- Forgot password sent — success state -->
         <div v-else-if="showForgot && forgotSent" class="auth-form__verify">
-          <div class="auth-form__verify-icon">&#9993;</div>
+          <div class="auth-form__verify-icon" aria-hidden="true">&#9993;</div>
           <p class="auth-form__verify-text">
             Check your email
           </p>
@@ -398,7 +398,7 @@ async function handleResendCode() {
             </button>
           </div>
 
-          <p v-if="error" class="auth-form__error">{{ error }}</p>
+          <p v-if="error" class="auth-form__error" role="alert">{{ error }}</p>
 
           <button
             type="submit"

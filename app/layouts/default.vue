@@ -59,11 +59,17 @@ if (typeof document !== "undefined") {
       isUserMenuOpen.value = false;
     }
   });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && isUserMenuOpen.value) {
+      isUserMenuOpen.value = false;
+    }
+  });
 }
 </script>
 
 <template>
   <div class="hhb-app">
+    <a href="#hhb-main-content" class="hhb-skip-link">Skip to main content</a>
     <header class="hhb-app-header">
       <div class="hhb-container hhb-app-header__inner">
         <NuxtLink to="/" class="hhb-brand" aria-label="TallyDuo home">
@@ -120,7 +126,7 @@ if (typeof document !== "undefined") {
       </div>
     </header>
 
-    <main class="hhb-app-main">
+    <main id="hhb-main-content" class="hhb-app-main" tabindex="-1">
       <div class="hhb-container">
         <slot />
       </div>
@@ -129,6 +135,23 @@ if (typeof document !== "undefined") {
 </template>
 
 <style scoped>
+.hhb-skip-link {
+  position: absolute;
+  top: -100px;
+  left: 0;
+  padding: var(--hhb-space-2) var(--hhb-space-4);
+  background: var(--hhb-color-primary);
+  color: white;
+  text-decoration: none;
+  font-size: var(--hhb-text-sm);
+  z-index: 1000;
+  border-radius: 0 0 var(--hhb-radius) 0;
+}
+
+.hhb-skip-link:focus {
+  top: 0;
+}
+
 .hhb-user-menu-container {
   position: relative;
 }
