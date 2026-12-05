@@ -117,3 +117,43 @@ export const updateUserEmailVerified = internalMutation({
     });
   },
 });
+
+export const createVerificationCode = internalMutation({
+  args: {
+    userId: v.id("authUsers"),
+    code: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("authVerificationCodes", {
+      userId: args.userId,
+      code: args.code,
+      used: false,
+      expiresAt: Date.now() + 10 * 60 * 1000,
+      createdAt: Date.now(),
+    });
+  },
+});
+
+export const verifyCode = internalMutation({
+  args: {
+    userId: v.id("authUsers"),
+    code: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const record = await ctx.db
+      .query("authVerificationCodes")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .filter((q) => q.eq(q.field("used"), false))
+      .filter((q) => q.gt(q.field("expiresAt"), Date.now()))
+      .first();
+    if (!record || record.code !== args.code) {
+      return false;
+    }
+    await ctx.db.patch(record._id, { used: true });
+    await ctx.db.patch(args.userId, {
+      emailVerified: true,
+      updatedAt: Date.now(),
+    });
+    return true;
+  },
+});

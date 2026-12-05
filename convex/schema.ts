@@ -520,4 +520,14 @@ export default defineSchema({
   })
     .index("by_token", ["token"])
     .index("by_userId", ["userId"]),
+
+  authVerificationCodes: defineTable({
+    userId: v.id("authUsers"),
+    code: v.string(),
+    used: v.boolean(),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_code", ["code"]),
 });

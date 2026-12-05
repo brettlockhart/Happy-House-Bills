@@ -97,10 +97,92 @@ export const signUp = action({
     });
 
     const user = await ctx.runQuery(internal.authQueries.getUserById, { userId: userId as never });
-    return {
+    const result = {
       ...extractUserInfo(user!),
       sessionToken,
     };
+
+    // Send verification email
+    await sendVerificationEmail(ctx, userId as never, email);
+
+    return result;
+  },
+});
+
+async function sendVerificationEmail(ctx: unknown, userId: string, email: string) {
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  await (ctx as { runMutation: (ref: unknown, args: unknown) => Promise<void> })
+    .runMutation(internal.authMutations.createVerificationCode, { userId: userId as never, code });
+
+  const resendKey = process.env.RESEND_API_KEY;
+  const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@tallyduo.com";
+  if (resendKey) {
+    try {
+      await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: fromEmail,
+          to: email,
+          subject: "Verify your TallyDuo email",
+          html: `<p>Welcome to TallyDuo!</p><p>Your verification code is: <strong>${code}</strong></p><p>Enter this code in the app to verify your email. The code expires in 10 minutes.</p>`,
+        }),
+      });
+    } catch {
+      /* Non-critical — user can request a new code */
+    }
+  }
+}
+
+export const sendVerificationCode = action({
+  args: {
+    sessionToken: v.string(),
+  },
+  handler: async (ctx, args): Promise<{ success: boolean }> => {
+    const session = await ctx.runQuery(internal.authQueries.findSession, {
+      token: args.sessionToken,
+    });
+    if (!session || session.expiresAt < Date.now()) {
+      throw new Error("Session expired. Please sign in again.");
+    }
+
+    const user = await ctx.runQuery(internal.authQueries.getUserById, {
+      userId: session.userId as never,
+    });
+    if (!user) throw new Error("User not found");
+    if (user.emailVerified) throw new Error("Email already verified");
+
+    await sendVerificationEmail(ctx, session.userId as never, user.email);
+    return { success: true };
+  },
+});
+
+export const verifyEmail = action({
+  args: {
+    sessionToken: v.string(),
+    code: v.string(),
+  },
+  handler: async (ctx, args): Promise<{ success: boolean }> => {
+    const session = await ctx.runQuery(internal.authQueries.findSession, {
+      token: args.sessionToken,
+    });
+    if (!session || session.expiresAt < Date.now()) {
+      throw new Error("Session expired. Please sign in again.");
+    }
+
+    const verified = await ctx.runMutation(internal.authMutations.verifyCode, {
+      userId: session.userId as never,
+      code: args.code,
+    });
+
+    if (!verified) {
+      throw new Error("Invalid or expired verification code");
+    }
+
+    return { success: true };
   },
 });
 

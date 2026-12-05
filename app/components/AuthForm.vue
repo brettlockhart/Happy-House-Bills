@@ -20,6 +20,11 @@ const showForgot = ref(false);
 const forgotEmail = ref("");
 const forgotSent = ref(false);
 const forgotLoading = ref(false);
+const showVerify = ref(false);
+const verifyCode = ref("");
+const verifyLoading = ref(false);
+const verifyError = ref<string | null>(null);
+const currentSession = ref<{ sessionToken: string; email: string } | null>(null);
 
 const form = reactive({
   email: "",
@@ -54,7 +59,14 @@ async function handleSubmit() {
       localStorage.setItem("tallyduo-session", JSON.stringify(result));
     }
 
-    emit("authenticated", result);
+    // If sign-up and email not verified, show verification screen
+    if (mode.value === "signup" && !showVerify.value) {
+      currentSession.value = { sessionToken: result.sessionToken, email: result.email };
+      showVerify.value = true;
+      emit("authenticated", result);
+    } else {
+      emit("authenticated", result);
+    }
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Authentication failed. Please try again.";
   } finally {
@@ -83,6 +95,39 @@ async function handleForgotPassword() {
     forgotLoading.value = false;
   }
 }
+
+async function handleVerifyEmail() {
+  if (!currentSession.value || !verifyCode.value) return;
+  verifyLoading.value = true;
+  verifyError.value = null;
+  try {
+    await convexClient.action(api.authAuth.verifyEmail, {
+      sessionToken: currentSession.value.sessionToken,
+      code: verifyCode.value,
+    });
+    showVerify.value = false;
+  } catch (e: unknown) {
+    verifyError.value = (e as Error)?.message || "Invalid or expired code";
+  } finally {
+    verifyLoading.value = false;
+  }
+}
+
+async function handleResendCode() {
+  if (!currentSession.value) return;
+  verifyLoading.value = true;
+  verifyError.value = null;
+  try {
+    await convexClient.action(api.authAuth.sendVerificationCode, {
+      sessionToken: currentSession.value.sessionToken,
+    });
+    verifyError.value = null;
+  } catch (e: unknown) {
+    verifyError.value = (e as Error)?.message || "Failed to resend code";
+  } finally {
+    verifyLoading.value = false;
+  }
+}
 </script>
 
 <template>
@@ -95,10 +140,46 @@ async function handleForgotPassword() {
 
     <div class="auth-form__card">
       <h2 class="auth-form__title">
-        {{ mode === "signup" ? "Create your account" : "Welcome back" }}
+        {{ showVerify ? 'Verify your email' : (mode === "signup" ? "Create your account" : "Welcome back") }}
       </h2>
 
-      <form class="auth-form__form" @submit.prevent="handleSubmit">
+      <!-- Email verification -->
+      <div v-if="showVerify" class="auth-form__form">
+        <p class="auth-form__verify-text">
+          We sent a 6-digit code to <strong>{{ currentSession?.email }}</strong>.
+          Enter it below to verify your email.
+        </p>
+        <div class="auth-form__field">
+          <label class="auth-form__label">Verification code</label>
+          <input
+            v-model="verifyCode"
+            type="text"
+            class="auth-form__input auth-form__verify-input"
+            placeholder="123456"
+            maxlength="6"
+            inputmode="numeric"
+            :disabled="verifyLoading"
+          >
+        </div>
+        <p v-if="verifyError" class="auth-form__error">{{ verifyError }}</p>
+        <button
+          type="button"
+          class="auth-form__submit"
+          :disabled="verifyLoading || !verifyCode"
+          @click="handleVerifyEmail"
+        >
+          {{ verifyLoading ? "Verifying..." : "Verify Email" }}
+        </button>
+        <button type="button" class="auth-form__forgot" @click="handleResendCode">
+          Didn't receive a code? Resend
+        </button>
+        <button type="button" class="auth-form__toggle-btn" @click="showVerify = false">
+          Skip for now
+        </button>
+      </div>
+
+      <!-- Normal sign-up/sign-in -->
+      <form v-else class="auth-form__form" @submit.prevent="handleSubmit">
         <div v-if="mode === 'signup'" class="auth-form__row">
           <div class="auth-form__field">
             <label class="auth-form__label">First name (optional)</label>
@@ -377,6 +458,20 @@ async function handleForgotPassword() {
   color: var(--hhb-color-success);
   margin: var(--hhb-space-2) 0;
   text-align: center;
+}
+
+.auth-form__verify-text {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+  margin: 0 0 var(--hhb-space-4);
+  line-height: var(--hhb-leading-normal);
+}
+
+.auth-form__verify-input {
+  text-align: center;
+  font-size: var(--hhb-text-2xl);
+  letter-spacing: 0.5rem;
+  font-weight: var(--hhb-font-semibold);
 }
 
 @media (max-width: 640px) {
