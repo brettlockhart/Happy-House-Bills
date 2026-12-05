@@ -214,6 +214,20 @@ authAccounts: defineTable({
 - Redirect URIs are exact-match (no wildcards)
 - PKCE (Proof Key for Code Exchange) used for all OAuth flows where supported
 
+### Two-Factor Authentication (Optional TOTP)
+
+- **Method:** TOTP (Time-Based One-Time Password) via authenticator apps
+- **Default:** Off — user opts in from Settings
+- **Secret:** 32-byte base32, encrypted at rest in `authUsers.totpSecret`
+- **Period:** 30 seconds, ±1 window for clock drift
+- **Backup:** 10 single-use recovery codes (argon2 hashed) generated at enrollment
+- **Rate limiting:** Failed TOTP verification limited to 5/hour per user
+- **Session invalidation:** Disabling 2FA invalidates all existing sessions
+- **No SMS:** SMS is deprecated (NIST 800-63B) — not used for 2FA
+- **Recovery:** If authenticator is lost, use backup codes (Tier 2), partner recovery (Tier 3), or support (Tier 5)
+
+See `docs/ACCOUNT_RECOVERY.md` for full TOTP implementation details.
+
 ### What's NOT exposed to the browser
 
 - OAuth client secrets

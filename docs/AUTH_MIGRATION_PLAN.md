@@ -159,3 +159,5 @@ If Better Auth has issues:
 - Session tokens should be short-lived (24h) with refresh capability
 - Rate limiting should be added to sign-in/sign-up actions (reuse existing `sensitiveRateLimits` table)
 - Email verification should be implemented (Better Auth supports it natively)
+- **TOTP 2FA** is optional (off by default) — see `docs/ACCOUNT_RECOVERY.md` for full details. Implemented post-migration.
+- **Backup recovery codes** generated at signup — see `docs/ACCOUNT_RECOVERY.md`
