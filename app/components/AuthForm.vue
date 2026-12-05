@@ -383,7 +383,7 @@ async function handleResendCode() {
               <div class="auth-form__pw-bar">
                 <div class="auth-form__pw-fill" :class="passwordStrengthClass" :style="{ width: (passwordScore / 4) * 100 + '%' }" />
               </div>
-              <span class="auth-form__pw-label" :class="passwordStrengthClass">{{ passwordStrengthLabel }}</span>
+              <span class="auth-form__pw-label" :class="'label-' + passwordStrengthClass">{{ passwordStrengthLabel }}</span>
             </div>
             <ul v-if="mode === 'signup' && form.password && passwordErrors.length > 0" class="auth-form__pw-hints">
               <li v-for="err in passwordErrors" :key="err">{{ err }}</li>
@@ -669,7 +669,7 @@ async function handleResendCode() {
 
 .auth-form__pw-bar {
   flex: 1;
-  height: 4px;
+  height: 6px;
   background: var(--hhb-color-bg-sunken);
   border-radius: var(--hhb-radius-full);
   overflow: hidden;
@@ -691,6 +691,11 @@ async function handleResendCode() {
 .pw-fair { background: var(--hhb-color-warning); }
 .pw-good { background: #0d9488; }
 .pw-strong { background: var(--hhb-color-success); }
+
+.label-pw-weak { color: var(--hhb-color-error); }
+.label-pw-fair { color: var(--hhb-color-warning); }
+.label-pw-good { color: #0d9488; }
+.label-pw-strong { color: var(--hhb-color-success); }
 
 .auth-form__pw-hints {
   list-style: none;

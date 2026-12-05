@@ -16,7 +16,7 @@ const passwordErrors = ref<string[]>([]);
 
 function onPasswordInput() {
   const pwd = newPassword.value;
-  if (!pwd || pwd.length < 6) {
+  if (!pwd || pwd.length < 1) {
     passwordScore.value = 0;
     passwordErrors.value = [];
     return;
@@ -29,12 +29,13 @@ function onPasswordInput() {
   if (/[^a-zA-Z0-9]/.test(pwd)) score++;
   passwordScore.value = Math.min(score, 4);
 
-  const errors: string[] = [];
-  if (pwd.length < 8) errors.push("At least 8 characters");
-  if (!/[A-Z]/.test(pwd)) errors.push("Add an uppercase letter");
-  if (!/[a-z]/.test(pwd)) errors.push("Add a lowercase letter");
-  if (!/[0-9]/.test(pwd)) errors.push("Add a number");
-  passwordErrors.value = errors;
+  // Always show requirements with check/cross state
+  passwordErrors.value = [
+    pwd.length >= 8 ? "✓ At least 8 characters" : "✗ At least 8 characters",
+    /[A-Z]/.test(pwd) ? "✓ Add an uppercase letter" : "✗ Add an uppercase letter",
+    /[a-z]/.test(pwd) ? "✓ Add a lowercase letter" : "✗ Add a lowercase letter",
+    /[0-9]/.test(pwd) ? "✓ Add a number" : "✗ Add a number",
+  ];
 }
 
 const passwordStrengthLabel = computed(() => {
@@ -137,10 +138,10 @@ async function handleReset() {
             <div class="reset-pw-bar">
               <div class="reset-pw-fill" :class="passwordStrengthClass" :style="{ width: (passwordScore / 4) * 100 + '%' }" />
             </div>
-            <span class="reset-pw-label" :class="passwordStrengthClass">{{ passwordStrengthLabel }}</span>
+            <span class="reset-pw-label" :class="'label-' + passwordStrengthClass">{{ passwordStrengthLabel }}</span>
           </div>
-          <ul v-if="newPassword && passwordErrors.length > 0" class="reset-pw-hints">
-            <li v-for="err in passwordErrors" :key="err">{{ err }}</li>
+          <ul v-if="newPassword && passwordErrors.length > 0" class="reset-pw-hints" :class="{ 'all-good': passwordErrors.every(e => e.startsWith('✓')) }">
+            <li v-for="err in passwordErrors" :key="err" :class="err.startsWith('✓') ? 'hint-done' : ''">{{ err }}</li>
           </ul>
         </div>
 
@@ -258,7 +259,7 @@ async function handleReset() {
 
 .reset-pw-bar {
   flex: 1;
-  height: 4px;
+  height: 6px;
   background: var(--hhb-color-bg-sunken);
   border-radius: var(--hhb-radius-full);
   overflow: hidden;
@@ -274,12 +275,20 @@ async function handleReset() {
   font-size: var(--hhb-text-xs);
   font-weight: var(--hhb-font-medium);
   white-space: nowrap;
+  background: none;
+  padding: 0;
+  border: none;
 }
 
 .pw-weak { background: var(--hhb-color-error); }
 .pw-fair { background: var(--hhb-color-warning); }
 .pw-good { background: #0d9488; }
 .pw-strong { background: var(--hhb-color-success); }
+
+.label-pw-weak { color: var(--hhb-color-error); }
+.label-pw-fair { color: var(--hhb-color-warning); }
+.label-pw-good { color: #0d9488; }
+.label-pw-strong { color: var(--hhb-color-success); }
 
 .reset-pw-hints {
   list-style: none;
@@ -291,6 +300,16 @@ async function handleReset() {
 
 .reset-pw-hints li {
   margin: 2px 0;
+}
+
+.reset-pw-hints li.hint-done {
+  color: var(--hhb-color-success);
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+
+.reset-pw-hints.all-good li {
+  color: var(--hhb-color-success);
 }
 
 .reset-error {
