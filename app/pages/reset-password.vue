@@ -110,14 +110,14 @@ function goToApp() {
         <h2>Password Reset!</h2>
         <p>Your password has been updated successfully.</p>
         <p class="reset-success__hint">
-          You're all set. TallyDuo should already be open in another tab.
+          You're all set. Continue to TallyDuo with your new password.
         </p>
         <button type="button" class="reset-success__btn" @click="goToApp">
-          Open TallyDuo
+          Continue to TallyDuo
         </button>
         <p class="reset-success__alt">
-          On mobile? Switch to your browser tabs and look for TallyDuo.
-          You can also tap the button above to open it here.
+          If you have TallyDuo open in another tab, you can close this tab.
+          The other tab will ask you to sign in with your new password.
         </p>
       </div>
 

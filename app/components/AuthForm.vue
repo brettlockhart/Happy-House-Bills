@@ -33,6 +33,7 @@ const currentSession = ref<{ sessionToken: string; email: string } | null>(null)
 const showPassword = ref(false);
 const passwordScore = ref(0);
 const passwordErrors = ref<string[]>([]);
+const passwordChangedInOtherTab = ref(false);
 
 function onPasswordInput() {
   const pwd = form.password;
@@ -205,19 +206,22 @@ function closeForgot() {
   forgotExpiryTimer = null;
 }
 
+function dismissPasswordChanged() {
+  passwordChangedInOtherTab.value = false;
+  // Switch to sign-in mode so the user can log in with their new password
+  mode.value = "signin";
+}
+
 // Listen for session changes in localStorage (cross-tab: password reset
 // completes in the email link tab, which stores the session — this tab
-// detects it and auto-closes the modal).
+// detects it and shows a "password changed" message).
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e: StorageEvent) => {
-    if (e.key === "tallyduo-session" && e.newValue && showForgot.value) {
-      // Reset completed in another tab — close the modal
+    if (e.key === "tallyduo-session" && showForgot.value) {
+      // Reset completed in another tab — close the forgot modal
       closeForgot();
-      // Emit authenticated so the app updates
-      try {
-        const session = JSON.parse(e.newValue);
-        emit("authenticated", session);
-      } catch { /* ignore parse errors */ }
+      // Show "password changed" message with sign-in option
+      passwordChangedInOtherTab.value = true;
     }
   });
 
@@ -227,9 +231,7 @@ if (typeof window !== "undefined") {
       const session = localStorage.getItem("tallyduo-session");
       if (session) {
         closeForgot();
-        try {
-          emit("authenticated", JSON.parse(session));
-        } catch { /* ignore */ }
+        passwordChangedInOtherTab.value = true;
       }
     }
   });
@@ -278,6 +280,17 @@ async function handleResendCode() {
     <p class="auth-form__tagline">Two people, one tally. Settle up, stress-free.</p>
 
     <div class="auth-form__card">
+      <!-- Password changed in another tab -->
+      <div v-if="passwordChangedInOtherTab" class="auth-form__password-changed">
+        <div class="auth-form__password-changed__icon" aria-hidden="true">&#10003;</div>
+        <h2>Password Changed</h2>
+        <p>Your password was reset in another tab. Please sign in with your new password.</p>
+        <button type="button" class="auth-form__submit" @click="dismissPasswordChanged">
+          Sign In
+        </button>
+      </div>
+
+      <template v-else>
       <h2 class="auth-form__title">
         {{ showVerify ? 'Verify your email' : (mode === "signup" ? "Create your account" : "Welcome back") }}
       </h2>
@@ -499,6 +512,7 @@ async function handleResendCode() {
           {{ mode === "signup" ? "Sign in" : "Sign up" }}
         </button>
       </p>
+      </template>
     </div>
   </div>
 </template>
@@ -708,6 +722,33 @@ async function handleResendCode() {
   font-size: var(--hhb-text-xs);
   color: var(--hhb-color-text-muted);
   margin: 0;
+}
+
+.auth-form__password-changed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--hhb-space-3);
+  padding: var(--hhb-space-5) 0;
+}
+
+.auth-form__password-changed__icon {
+  font-size: 2.5rem;
+  color: var(--hhb-color-success);
+}
+
+.auth-form__password-changed h2 {
+  font-size: var(--hhb-text-xl);
+  font-weight: var(--hhb-font-semibold);
+  margin: 0;
+}
+
+.auth-form__password-changed p {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+  margin: 0;
+  line-height: var(--hhb-leading-normal);
 }
 
 .auth-form__verify-text {
