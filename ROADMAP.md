@@ -81,6 +81,9 @@ The data we're gathering is structured to be analytically valuable, not just use
 - Implement WCAG 2.1 Level AA compliance
 - See `docs/ACCESSIBILITY.md` for full standards, current status, and implementation checklist
 - **Priority:** High — all high-priority items should be done before public launch
+- **Done:** Skip navigation link, role=alert on auth errors, aria-hidden on decorative icons, Escape key for dropdown, focus indicators, reduced motion, 44px touch targets, semantic HTML, form labels
+- **Medium priority:** Focus management on modal open/close, focus trap in modals, aria-describedby linking errors to fields, aria-invalid on fields with errors, aria-busy on loading containers, table caption and scope on admin tables, heading hierarchy audit
+- **Low priority:** prefers-contrast media query, prefers-color-scheme auto-detection alongside localStorage, aria-live on expense list updates
 - Add tests for: `expenses.update`, `expenses.remove`, `expenses.getReceiptUrls`
 - Add tests for: `orgs.updateBaseCurrency`, `orgs.getOrgCurrency`
 - Add tests for: `dateLearning` module (recordCorrection, recordConfirmation, getProfile)
