@@ -80,9 +80,9 @@ async function handleReset() {
     }
 
     success.value = true;
-    setTimeout(() => {
-      window.location.href = "/";
-    }, 2000);
+    // Don't redirect — the original app tab will detect the session
+    // via the storage event and load the dashboard. This tab just
+    // shows a "done" message and lets the user close it.
   } catch (e: unknown) {
     const msg = (e as Error)?.message || "Failed to reset password";
     if (msg.includes("Invalid or expired")) {
@@ -105,7 +105,19 @@ async function handleReset() {
       </div>
 
       <div v-if="success" class="reset-success">
-        <p>Password reset successfully! Redirecting...</p>
+        <div class="reset-success__icon" aria-hidden="true">&#10003;</div>
+        <h2>Password Reset!</h2>
+        <p>Your password has been updated successfully.</p>
+        <p class="reset-success__hint">
+          Return to the TallyDuo tab to continue.
+          You can close this tab.
+        </p>
+        <button type="button" class="reset-success__close" @click="window.close()">
+          Close this tab
+        </button>
+        <p class="reset-success__alt">
+          Or <a href="/">open TallyDuo in this tab</a>
+        </p>
       </div>
 
       <form v-else class="reset-form" @submit.prevent="handleReset">
@@ -353,11 +365,62 @@ async function handleReset() {
 
 .reset-success {
   text-align: center;
-  padding: var(--hhb-space-8);
+  padding: var(--hhb-space-8) var(--hhb-space-5);
   background: var(--hhb-color-success-subtle);
   border: 1px solid var(--hhb-color-success);
   border-radius: var(--hhb-radius-lg);
+  color: var(--hhb-color-text);
+}
+
+.reset-success h2 {
+  font-size: var(--hhb-text-xl);
+  font-weight: var(--hhb-font-bold);
+  margin: var(--hhb-space-3) 0;
   color: var(--hhb-color-success);
-  font-weight: var(--hhb-font-medium);
+}
+
+.reset-success__icon {
+  font-size: 2.5rem;
+  color: var(--hhb-color-success);
+}
+
+.reset-success__hint {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+  margin-top: var(--hhb-space-3);
+  line-height: var(--hhb-leading-normal);
+}
+
+.reset-success__close {
+  margin-top: var(--hhb-space-4);
+  padding: var(--hhb-space-2) var(--hhb-space-5);
+  background: var(--hhb-color-primary);
+  color: var(--hhb-color-primary-contrast);
+  border: none;
+  border-radius: var(--hhb-radius);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-semibold);
+  font-family: var(--hhb-font-sans);
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.reset-success__close:hover {
+  background: var(--hhb-color-primary-dark);
+}
+
+.reset-success__alt {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+  margin-top: var(--hhb-space-3);
+}
+
+.reset-success__alt a {
+  color: var(--hhb-color-primary);
+  text-decoration: none;
+}
+
+.reset-success__alt a:hover {
+  text-decoration: underline;
 }
 </style>
