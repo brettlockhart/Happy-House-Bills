@@ -486,6 +486,7 @@ export default defineSchema({
     emailVerified: v.boolean(),
     image: v.optional(v.string()),
     totpSecret: v.optional(v.string()),
+    isAdmin: v.optional(v.boolean()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

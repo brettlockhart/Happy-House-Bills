@@ -13,6 +13,7 @@ interface UserRow {
   fullName: string | null;
   emailVerified: boolean;
   has2FA: boolean;
+  isAdmin: boolean;
   createdAt: number;
 }
 
@@ -86,6 +87,15 @@ async function handleVerifyEmail(userId: string) {
   }
 }
 
+async function handleToggleAdmin(userId: string, isAdmin: boolean) {
+  try {
+    await convexClient.mutation(api.admin.setUserAdmin, { userId: userId as never, isAdmin });
+    await loadData();
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to update admin status";
+  }
+}
+
 function formatDate(ts: number): string {
   return new Date(ts).toLocaleString();
 }
@@ -146,6 +156,7 @@ onMounted(loadData);
               <th>Email</th>
               <th>Name</th>
               <th>Verified</th>
+              <th>Admin</th>
               <th>2FA</th>
               <th>Created</th>
               <th>Actions</th>
@@ -173,6 +184,13 @@ onMounted(loadData);
                   @click="handleVerifyEmail(user._id)"
                 >
                   Verify
+                </button>
+                <button
+                  class="admin-btn admin-btn--sm"
+                  :class="{ 'admin-btn--danger': user.isAdmin }"
+                  @click="handleToggleAdmin(user._id, !user.isAdmin)"
+                >
+                  {{ user.isAdmin ? 'Remove Admin' : 'Make Admin' }}
                 </button>
                 <button
                   class="admin-btn admin-btn--sm"
