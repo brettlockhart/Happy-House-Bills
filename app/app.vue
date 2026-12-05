@@ -44,11 +44,19 @@ watch(session, async (sess) => {
     return;
   }
 
-  // Set auth on Convex client
-  const client = convexClient;
+  // Set auth on Convex client using our session token
+  // The Convex client sends this as a JWT in the Authorization header
+  // Convex verifies it via ctx.auth.getUserIdentity()
+  // For now, HHB_DEV_BYPASS=1 on the backend handles all Convex auth
+  // When bypass is removed, we'll configure Convex to accept our tokens
   if (sess.sessionToken) {
-    (client as unknown as { setAuth?: (fn: () => Promise<string | null>) => void })
-      .setAuth?.(() => Promise.resolve(sess.sessionToken));
+    try {
+      (client as unknown as { setAuth?: (fn: () => Promise<string | null>) => void })
+        .setAuth?.(() => Promise.resolve(sess.sessionToken));
+    } catch {
+      // setAuth may fail if Convex can't verify our token format
+      // The dev bypass will handle auth in that case
+    }
   }
 
   try {
