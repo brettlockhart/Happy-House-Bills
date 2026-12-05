@@ -545,4 +545,23 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_key", ["key"]),
+
+  authSecurityEvents: defineTable({
+    type: v.string(),          // "password_reset_request", "password_changed", "reset_blocked_locked", "reset_blocked_too_soon"
+    email: v.string(),
+    ip: v.optional(v.string()),
+    userId: v.optional(v.id("authUsers")),
+    metadata: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_email", ["email"])
+    .index("by_type", ["type"])
+    .index("by_createdAt", ["createdAt"]),
+
+  authResetRateLimits: defineTable({
+    email: v.string(),
+    count: v.number(),
+    hour: v.string(),
+  })
+    .index("by_email_hour", ["email", "hour"]),
 });

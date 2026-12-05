@@ -34,9 +34,29 @@ interface Stats {
   activeSessions: number;
 }
 
+interface SecurityEvent {
+  _id: string;
+  type: string;
+  email: string;
+  ip: string | null;
+  createdAt: number;
+}
+
+interface SecurityStats {
+  totalEvents: number;
+  recentEvents: number;
+  resetRequests: number;
+  passwordChanges: number;
+  rateLimited: number;
+  blockedLocked: number;
+  blockedTooSoon: number;
+}
+
 const users = ref<UserRow[]>([]);
 const sessions = ref<SessionRow[]>([]);
 const stats = ref<Stats | null>(null);
+const securityEvents = ref<SecurityEvent[]>([]);
+const securityStats = ref<SecurityStats | null>(null);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const selectedUserId = ref<string | null>(null);
@@ -49,6 +69,8 @@ async function loadData() {
     users.value = await convexClient.query(api.admin.listUsers, {}) as UserRow[];
     sessions.value = await convexClient.query(api.admin.listSessions, {}) as SessionRow[];
     stats.value = await convexClient.query(api.admin.getStats, {}) as Stats;
+    securityEvents.value = await convexClient.query(api.admin.listSecurityEvents, {}) as SecurityEvent[];
+    securityStats.value = await convexClient.query(api.admin.getSecurityStats, {}) as SecurityStats;
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Failed to load data";
   } finally {
@@ -98,6 +120,23 @@ async function handleToggleAdmin(userId: string, isAdmin: boolean) {
 
 function formatDate(ts: number): string {
   return new Date(ts).toLocaleString();
+}
+
+function eventLabel(type: string): string {
+  const labels: Record<string, string> = {
+    password_reset_request: "Reset Request",
+    password_changed: "Password Changed",
+    reset_rate_limited: "Rate Limited",
+    reset_blocked_locked: "Blocked (Locked)",
+    reset_blocked_too_soon: "Blocked (Too Soon)",
+  };
+  return labels[type] || type;
+}
+
+function eventBadgeClass(type: string): string {
+  if (type === "password_changed") return "admin-badge--ok";
+  if (type.startsWith("reset_blocked") || type === "reset_rate_limited") return "admin-badge--warn";
+  return "admin-badge--muted";
 }
 
 function viewSessions(userId: string) {
@@ -249,6 +288,61 @@ onMounted(loadData);
         </table>
       </section>
 
+      <!-- Security Events -->
+      <section v-if="securityStats" class="admin-section">
+        <h2 class="admin-section__title">Security Activity</h2>
+        <div class="admin-stats">
+          <div class="admin-stat">
+            <span class="admin-stat__label">Total Events</span>
+            <span class="admin-stat__value">{{ securityStats.totalEvents }}</span>
+          </div>
+          <div class="admin-stat">
+            <span class="admin-stat__label">Last 24h</span>
+            <span class="admin-stat__value">{{ securityStats.recentEvents }}</span>
+          </div>
+          <div class="admin-stat">
+            <span class="admin-stat__label">Reset Requests</span>
+            <span class="admin-stat__value">{{ securityStats.resetRequests }}</span>
+          </div>
+          <div class="admin-stat">
+            <span class="admin-stat__label">Password Changes</span>
+            <span class="admin-stat__value">{{ securityStats.passwordChanges }}</span>
+          </div>
+          <div class="admin-stat">
+            <span class="admin-stat__label">Rate Limited</span>
+            <span class="admin-stat__value">{{ securityStats.rateLimited }}</span>
+          </div>
+          <div class="admin-stat">
+            <span class="admin-stat__label">Blocked (Locked)</span>
+            <span class="admin-stat__value">{{ securityStats.blockedLocked }}</span>
+          </div>
+        </div>
+
+        <div v-if="securityEvents.length > 0" class="admin-events">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Email</th>
+                <th>When</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="event in securityEvents" :key="event._id">
+                <td>
+                  <span class="admin-badge" :class="eventBadgeClass(event.type)">
+                    {{ eventLabel(event.type) }}
+                  </span>
+                </td>
+                <td class="admin-table__email">{{ event.email }}</td>
+                <td class="admin-table__date">{{ formatDate(event.createdAt) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-else class="admin-empty">No security events yet.</div>
+      </section>
+
       <button class="admin-btn" @click="loadData">Refresh</button>
     </div>
   </div>
@@ -295,6 +389,12 @@ onMounted(loadData);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--hhb-space-3);
+}
+
+@media (max-width: 640px) {
+  .admin-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 .admin-stat {

@@ -82,6 +82,51 @@ export const invalidateAllSessions = internalMutation({
   },
 });
 
+export const logSecurityEvent = internalMutation({
+  args: {
+    type: v.string(),
+    email: v.string(),
+    ip: v.optional(v.string()),
+    userId: v.optional(v.id("authUsers")),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("authSecurityEvents", {
+      type: args.type,
+      email: args.email,
+      ip: args.ip,
+      userId: args.userId,
+      createdAt: Date.now(),
+    });
+  },
+});
+
+export const checkResetRateLimit = internalMutation({
+  args: { email: v.string() },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const hour = new Date(now).toISOString().slice(0, 13);
+    const existing = await ctx.db
+      .query("authResetRateLimits")
+      .withIndex("by_email_hour", (q) => q.eq("email", args.email).eq("hour", hour))
+      .first();
+
+    if (existing) {
+      if (existing.count >= 3) {
+        return { allowed: false, remaining: 0 };
+      }
+      await ctx.db.patch(existing._id, { count: existing.count + 1 });
+      return { allowed: true, remaining: 3 - (existing.count + 1) };
+    }
+
+    await ctx.db.insert("authResetRateLimits", {
+      email: args.email,
+      count: 1,
+      hour,
+    });
+    return { allowed: true, remaining: 2 };
+  },
+});
+
 export const createPasswordReset = internalMutation({
   args: {
     userId: v.id("authUsers"),

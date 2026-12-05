@@ -397,17 +397,59 @@ export const requestPasswordReset = action({
   args: { email: v.string() },
   handler: async (ctx, args): Promise<{ success: boolean }> => {
     const email = args.email.trim().toLowerCase();
+
+    // Security check 1: Rate limit (3 per email per hour)
+    const rateLimit = await ctx.runMutation(internal.authMutations.checkResetRateLimit, { email });
+    if (!rateLimit.allowed) {
+      await ctx.runMutation(internal.authMutations.logSecurityEvent, {
+        type: "reset_rate_limited",
+        email,
+      });
+      return { success: true }; // Don't reveal rate limit to attacker
+    }
+
     const user = await ctx.runQuery(internal.authQueries.findByEmail, { email });
     if (!user) {
+      return { success: true }; // Don't reveal whether email exists
+    }
+
+    // Security check 2: Prevent reset for locked accounts
+    const lockStatus = await ctx.runQuery(internal.authQueries.checkAccountLock, { email });
+    if (lockStatus.locked) {
+      await ctx.runMutation(internal.authMutations.logSecurityEvent, {
+        type: "reset_blocked_locked",
+        email,
+        userId: user._id as never,
+      });
+      return { success: true }; // Don't reveal lock status
+    }
+
+    // Security check 3: Minimum 60 seconds between sign-up and reset
+    const accountAge = Date.now() - user.createdAt;
+    if (accountAge < 60 * 1000) {
+      await ctx.runMutation(internal.authMutations.logSecurityEvent, {
+        type: "reset_blocked_too_soon",
+        email,
+        userId: user._id as never,
+      });
       return { success: true };
     }
 
+    // All security checks passed — create reset token
     const token = generateToken();
     await ctx.runMutation(internal.authMutations.createPasswordReset, {
       userId: user._id as never,
       token,
     });
 
+    // Log the reset request (for admin audit trail)
+    await ctx.runMutation(internal.authMutations.logSecurityEvent, {
+      type: "password_reset_request",
+      email,
+      userId: user._id as never,
+    });
+
+    // Send the reset email via Resend
     const resendKey = process.env.RESEND_API_KEY;
     const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@tallyduo.com";
     const resetUrl = `${process.env.PUBLIC_URL || "https://tallyduo.com"}/reset-password?token=${token}`;
@@ -481,6 +523,36 @@ export const resetPassword = action({
       token: sessionToken,
       expiresAt: Date.now() + SESSION_DURATION_MS,
     });
+
+    // Log the password change for admin audit trail
+    await ctx.runMutation(internal.authMutations.logSecurityEvent, {
+      type: "password_changed",
+      email: user!.email,
+      userId: userId as never,
+    });
+
+    // Send "password changed" notification email
+    const resendKey = process.env.RESEND_API_KEY;
+    const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@tallyduo.com";
+    if (resendKey) {
+      try {
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: fromEmail,
+            to: user!.email,
+            subject: "Your TallyDuo password was changed",
+            html: `<p>Your TallyDuo password was just changed.</p><p>If this was you, no action is needed.</p><p>If this was <strong>not</strong> you, please reset your password immediately by going to TallyDuo and clicking "Forgot password".</p>`,
+          }),
+        });
+      } catch {
+        /* Non-critical */
+      }
+    }
 
     return {
       ...extractUserInfo(user!),

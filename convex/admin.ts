@@ -155,6 +155,45 @@ export const getAuthSettings = query({
   },
 });
 
+export const listSecurityEvents = query({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const limit = Math.min(args.limit ?? 50, 100);
+    const events = await ctx.db
+      .query("authSecurityEvents")
+      .order("desc")
+      .take(limit);
+    return events.map((e) => ({
+      _id: e._id,
+      type: e.type,
+      email: e.email,
+      ip: e.ip ?? null,
+      createdAt: e.createdAt,
+    }));
+  },
+});
+
+export const getSecurityStats = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const events = await ctx.db.query("authSecurityEvents").collect();
+    const now = Date.now();
+    const dayAgo = now - 24 * 60 * 60 * 1000;
+    const recentEvents = events.filter((e) => e.createdAt > dayAgo);
+    return {
+      totalEvents: events.length,
+      recentEvents: recentEvents.length,
+      resetRequests: events.filter((e) => e.type === "password_reset_request").length,
+      passwordChanges: events.filter((e) => e.type === "password_changed").length,
+      rateLimited: events.filter((e) => e.type === "reset_rate_limited").length,
+      blockedLocked: events.filter((e) => e.type === "reset_blocked_locked").length,
+      blockedTooSoon: events.filter((e) => e.type === "reset_blocked_too_soon").length,
+    };
+  },
+});
+
 export const updateAuthSettings = mutation({
   args: {
     minLength: v.number(),

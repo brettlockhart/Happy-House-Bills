@@ -27,3 +27,19 @@ export const findSession = internalQuery({
       .first();
   },
 });
+
+export const checkAccountLock = internalQuery({
+  args: { email: v.string() },
+  handler: async (ctx, args) => {
+    const record = await ctx.db
+      .query("authFailedAttempts")
+      .withIndex("by_email", (q) => q.eq("email", args.email))
+      .first();
+    if (!record) return { locked: false };
+    const now = Date.now();
+    if (record.lockedUntil && record.lockedUntil > now) {
+      return { locked: true, lockedUntil: record.lockedUntil };
+    }
+    return { locked: false };
+  },
+});
