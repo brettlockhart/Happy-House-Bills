@@ -107,8 +107,8 @@ async function handleSubmit() {
       localStorage.setItem("tallyduo-session", JSON.stringify(result));
     }
 
-    // If sign-up and email not verified, show verification screen
-    if (mode.value === "signup" && !showVerify.value) {
+    // If email not verified, show verification screen (for both sign-up and sign-in)
+    if (!(result as { emailVerified?: boolean }).emailVerified && !showVerify.value) {
       currentSession.value = { sessionToken: result.sessionToken, email: result.email };
       showVerify.value = true;
       emit("authenticated", result);

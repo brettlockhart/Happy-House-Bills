@@ -15,19 +15,57 @@ const convexClient = useConvexClient();
 const verifyResendLoading = ref(false);
 const verifyResendError = ref<string | null>(null);
 const verifyResendSent = ref(false);
+const verifyCodeSent = ref(false);
+const verifyCodeValue = ref("");
+const verifyCodeLoading = ref(false);
+const verifyCodeError = ref<string | null>(null);
+const verifyCodeSuccess = ref(false);
 
 async function handleResendVerifyCode() {
   if (!sessionToken.value) return;
   verifyResendLoading.value = true;
   verifyResendError.value = null;
+  verifyCodeError.value = null;
+  verifyCodeSuccess.value = false;
   try {
     await convexClient.action(api.authAuth.sendVerificationCode, { sessionToken: sessionToken.value });
     verifyResendSent.value = true;
+    verifyCodeSent.value = true;
     setTimeout(() => { verifyResendSent.value = false; }, 3000);
   } catch (e: unknown) {
     verifyResendError.value = (e as Error)?.message || "Failed to send code";
   } finally {
     verifyResendLoading.value = false;
+  }
+}
+
+async function handleVerifyCode() {
+  if (!sessionToken.value || !verifyCodeValue.value) return;
+  verifyCodeLoading.value = true;
+  verifyCodeError.value = null;
+  verifyCodeSuccess.value = false;
+  try {
+    await convexClient.action(api.authAuth.verifyEmail, {
+      sessionToken: sessionToken.value,
+      code: verifyCodeValue.value,
+    });
+    verifyCodeSuccess.value = true;
+    verifyCodeValue.value = "";
+    // Update the session in localStorage to reflect verified status
+    if (typeof localStorage !== "undefined") {
+      const stored = localStorage.getItem("tallyduo-session");
+      if (stored) {
+        const sessionData = JSON.parse(stored);
+        sessionData.emailVerified = true;
+        localStorage.setItem("tallyduo-session", JSON.stringify(sessionData));
+      }
+    }
+    // Refresh to update the UI
+    setTimeout(() => { window.location.reload(); }, 1500);
+  } catch (e: unknown) {
+    verifyCodeError.value = (e as Error)?.message || "Invalid or expired code";
+  } finally {
+    verifyCodeLoading.value = false;
   }
 }
 
@@ -306,20 +344,44 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
           </div>
           <span class="verify-badge verify-badge--ok">&#10003; Verified</span>
         </div>
-        <div v-else class="settings-field">
-          <div class="settings-field__label">
-            <span>Email not verified</span>
-            <span class="settings-field__desc">Verify your email to secure your account.</span>
+        <div v-else class="verify-section">
+          <p class="settings-field__desc">Verify your email to secure your account.</p>
+          <div class="verify-actions">
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--primary hhb-btn--sm"
+              :disabled="verifyResendLoading"
+              @click="handleResendVerifyCode"
+            >
+              {{ verifyResendLoading ? "Sending..." : verifyResendSent ? "Sent!" : "Send Verification Code" }}
+            </button>
           </div>
-          <button
-            type="button"
-            class="hhb-btn hhb-btn--primary hhb-btn--sm"
-            :disabled="verifyResendLoading"
-            @click="handleResendVerifyCode"
-          >
-            {{ verifyResendLoading ? "Sending..." : verifyResendSent ? "Sent!" : "Send Verification Code" }}
-          </button>
           <p v-if="verifyResendError" class="settings-error">{{ verifyResendError }}</p>
+          <div v-if="verifyResendSent || verifyCodeSent" class="verify-code-input">
+            <label class="hhb-label" for="verify-code-input">Enter the 6-digit code from your email</label>
+            <div class="verify-code-row">
+              <input
+                id="verify-code-input"
+                v-model="verifyCodeValue"
+                type="text"
+                class="hhb-input verify-code-field"
+                placeholder="123456"
+                maxlength="6"
+                inputmode="numeric"
+                :disabled="verifyCodeLoading"
+              >
+              <button
+                type="button"
+                class="hhb-btn hhb-btn--primary hhb-btn--sm"
+                :disabled="verifyCodeLoading || !verifyCodeValue"
+                @click="handleVerifyCode"
+              >
+                {{ verifyCodeLoading ? "Verifying..." : "Verify" }}
+              </button>
+            </div>
+            <p v-if="verifyCodeError" class="settings-error">{{ verifyCodeError }}</p>
+            <p v-if="verifyCodeSuccess" class="settings-saved">Email verified successfully!</p>
+          </div>
         </div>
       </section>
 
@@ -709,6 +771,39 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 .verify-badge--ok {
   background: var(--hhb-color-success-subtle);
   color: var(--hhb-color-success);
+}
+
+.verify-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-3);
+}
+
+.verify-actions {
+  display: flex;
+  gap: var(--hhb-space-2);
+}
+
+.verify-code-input {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
+  padding-top: var(--hhb-space-3);
+  border-top: 1px solid var(--hhb-color-border);
+}
+
+.verify-code-row {
+  display: flex;
+  gap: var(--hhb-space-2);
+  align-items: center;
+}
+
+.verify-code-field {
+  width: 8rem;
+  text-align: center;
+  font-size: var(--hhb-text-xl);
+  letter-spacing: 0.5rem;
+  font-weight: var(--hhb-font-semibold);
 }
 
 .settings-error {
