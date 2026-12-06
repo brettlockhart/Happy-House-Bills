@@ -6,6 +6,76 @@ import { useAuth } from "~/composables/useAuth";
 const { currencies, currencyMeta, orgCurrency } = useCurrency();
 const { signOut } = useAuth();
 
+// Top currencies grouped by language family for easy selection
+const TOP_BY_LANG: Record<string, string[]> = {
+  en: ["USD", "GBP", "EUR", "CAD", "AUD", "NZD", "INR", "SGD", "HKD", "ZAR", "NGN", "KES", "PKR", "BRL", "MXN", "JPY"],
+  fr: ["EUR", "CAD", "CHF", "XOF", "XAF", "MAD", "DZD", "TND"],
+  de: ["EUR", "CHF"],
+  es: ["EUR", "MXN", "ARS", "COP", "CLP", "PEN", "VES", "DOP", "GTQ", "CRC", "PYG", "BOB", "HNL"],
+  pt: ["EUR", "BRL", "AOA", "MZN"],
+  it: ["EUR"],
+  nl: ["EUR"],
+  ru: ["RUB", "EUR"],
+  tr: ["TRY"],
+  ar: ["AED", "SAR", "QAR", "KWD", "BHD", "OMR", "JOD", "EGP", "DZD", "MAD", "TND"],
+  ja: ["JPY", "USD"],
+  zh: ["CNY", "HKD", "TWD", "SGD"],
+  ko: ["KRW"],
+  hi: ["INR"],
+  th: ["THB"],
+  vi: ["VND"],
+  id: ["IDR"],
+  ms: ["MYR", "SGD"],
+  fil: ["PHP"],
+  sv: ["SEK"],
+  no: ["NOK"],
+  da: ["DKK"],
+  pl: ["PLN"],
+  cs: ["CZK"],
+  hu: ["HUF"],
+  ro: ["RON"],
+  bg: ["BGN"],
+  uk: ["UAH"],
+  he: ["ILS"],
+};
+
+// Always-show top currencies regardless of language
+const GLOBAL_TOP = ["USD", "EUR", "GBP", "CAD", "AUD", "JPY"];
+
+const detectedLang = computed(() => {
+  try {
+    const locale = (navigator.language || navigator.languages?.[0] || "en-US").toLowerCase();
+    return locale.split("-")[0] || "en";
+  } catch { return "en"; }
+});
+
+const suggestedCurrencies = computed(() => {
+  const lang = detectedLang.value;
+  const langCurrencies = TOP_BY_LANG[lang] || [];
+  // Merge global tops with language-specific, deduplicate, keep detected currency first
+  const merged = [...new Set([orgCurrency.value, ...langCurrencies, ...GLOBAL_TOP])];
+  return merged.filter((c) => currencies.includes(c));
+});
+
+const otherCurrencies = computed(() => {
+  return currencies.filter((c) => !suggestedCurrencies.value.includes(c));
+});
+
+const langLabel = computed(() => {
+  const lang = detectedLang.value;
+  if (lang === "en") return "Popular";
+  const langNames: Record<string, string> = {
+    fr: "Français", de: "Deutsch", es: "Español", pt: "Português",
+    it: "Italiano", nl: "Nederlands", ru: "Русский", tr: "Türkçe",
+    ar: "العربية", ja: "日本語", zh: "中文", ko: "한국어",
+    hi: "हिन्दी", th: "ไทย", vi: "Tiếng Việt", id: "Bahasa Indonesia",
+    ms: "Bahasa Melayu", fil: "Filipino", sv: "Svenska", no: "Norsk",
+    da: "Dansk", pl: "Polski", cs: "Čeština", hu: "Magyar",
+    ro: "Română", bg: "Български", uk: "Українська", he: "עברית",
+  };
+  return langNames[lang] || "Popular";
+});
+
 const step = ref(1);
 const householdName = ref("");
 const partnerEmail = ref("");
@@ -80,9 +150,16 @@ async function handleCreateHousehold() {
           <div class="field-group">
             <label for="household-currency">Currency</label>
             <select id="household-currency" v-model="selectedCurrency">
-              <option v-for="cur in currencies" :key="cur" :value="cur">
-                {{ cur }} {{ currencyMeta[cur]?.name }}
-              </option>
+              <optgroup :label="langLabel + ' · Suggested'">
+                <option v-for="cur in suggestedCurrencies" :key="cur" :value="cur">
+                  {{ cur }} {{ currencyMeta[cur]?.name }}
+                </option>
+              </optgroup>
+              <optgroup label="All currencies">
+                <option v-for="cur in otherCurrencies" :key="cur" :value="cur">
+                  {{ cur }} {{ currencyMeta[cur]?.name }}
+                </option>
+              </optgroup>
             </select>
             <p class="field-hint">We detected {{ selectedCurrency }} based on your browser. Change if needed.</p>
           </div>

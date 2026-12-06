@@ -9,6 +9,33 @@ import { useAuth } from "~/composables/useAuth";
 import { usePendingInvites, useOrgs } from "~/composables/useOrgs";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
+
+// Suggested currencies based on browser language
+const TOP_BY_LANG: Record<string, string[]> = {
+  en: ["USD", "GBP", "EUR", "CAD", "AUD", "NZD", "INR", "SGD", "HKD", "ZAR", "NGN", "KES", "PKR", "BRL", "MXN", "JPY"],
+  fr: ["EUR", "CAD", "CHF", "XOF", "XAF", "MAD", "DZD", "TND"],
+  de: ["EUR", "CHF"], es: ["EUR", "MXN", "ARS", "COP", "CLP", "PEN"],
+  pt: ["EUR", "BRL"], it: ["EUR"], nl: ["EUR"], ru: ["RUB", "EUR"],
+  tr: ["TRY"], ar: ["AED", "SAR", "QAR", "EGP"], ja: ["JPY", "USD"],
+  zh: ["CNY", "HKD", "TWD", "SGD"], ko: ["KRW"], hi: ["INR"],
+  th: ["THB"], vi: ["VND"], id: ["IDR"], ms: ["MYR", "SGD"],
+  fil: ["PHP"], sv: ["SEK"], no: ["NOK"], da: ["DKK"],
+  pl: ["PLN"], cs: ["CZK"], hu: ["HUF"], ro: ["RON"],
+  bg: ["BGN"], uk: ["UAH"], he: ["ILS"],
+};
+const GLOBAL_TOP = ["USD", "EUR", "GBP", "CAD", "AUD", "JPY"];
+const detectedLang = computed(() => {
+  try {
+    const locale = (navigator.language || navigator.languages?.[0] || "en-US").toLowerCase();
+    return locale.split("-")[0] || "en";
+  } catch { return "en"; }
+});
+const suggestedCurrencies = computed(() => {
+  const langCurrencies = TOP_BY_LANG[detectedLang.value] || [];
+  const merged = [...new Set([orgCurrency.value, ...langCurrencies, ...GLOBAL_TOP])];
+  return merged.filter((c) => currencies.includes(c));
+});
+const otherCurrencies = computed(() => currencies.filter((c) => !suggestedCurrencies.value.includes(c)));
 const { format: dateFormat, setFormat, availableFormats } = useDateFormat();
 const { data: members } = useMembers();
 const { userId, signOut } = useAuth();
@@ -261,9 +288,16 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
             class="hhb-input settings-select"
             @change="handleCurrencyChange(($event.target as HTMLSelectElement).value)"
           >
-            <option v-for="cur in currencies" :key="cur" :value="cur">
-              {{ cur }} {{ currencyMeta[cur]?.name }}
-            </option>
+            <optgroup label="Suggested">
+              <option v-for="cur in suggestedCurrencies" :key="'s-' + cur" :value="cur">
+                {{ cur }} {{ currencyMeta[cur]?.name }}
+              </option>
+            </optgroup>
+            <optgroup label="All currencies">
+              <option v-for="cur in otherCurrencies" :key="'a-' + cur" :value="cur">
+                {{ cur }} {{ currencyMeta[cur]?.name }}
+              </option>
+            </optgroup>
           </select>
           <p class="hhb-hint">
             All amounts are displayed in this currency. Both partners see the same currency.
