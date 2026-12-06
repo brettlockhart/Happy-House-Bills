@@ -18,7 +18,7 @@ export function useOrgs() {
   const client = useConvexClient();
 
   return {
-    createOrg: (args: { name: string }) =>
+    createOrg: (args: { name: string; baseCurrency?: string }) =>
       client.mutation(api.functions.orgs.createOrg, args),
     invitePartner: (args: { email: string; orgId: string; orgName?: string }) =>
       client.action(api.functions.orgs.invite, args),
