@@ -72,12 +72,23 @@ The data we're gathering is structured to be analytically valuable, not just use
 16. **Account recovery audit trail** — log all recovery events, notify both partners
 17. **SSO (Google/Apple/Facebook/X)** — after obtaining OAuth credentials from each provider
 
-### Acquisition Data Audit
-- Audit all data tables for acquisition value
-- Ensure all data is structured per the 4 design principles above
-- **Priority:** Medium (before seeking acquisition)
+### App-Level Admin Security
+- **Admin route protection**: `/internal/admin` redirects non-admins to dashboard (404). Admin functions gated by `requireAdmin()` which verifies `ctx.auth.getUserIdentity()` + `authUsers.isAdmin`.
+- **First-run admin bootstrap**: when no admins exist, first user to visit `/internal/admin` can claim admin (with confirmation). After first admin, bootstrap disabled.
+- **Last-admin protection**: ✅ Done — cannot remove admin or delete the last admin (server + client enforced)
+- **Admin 2FA required**: TOTP 2FA mandatory for accounts with `isAdmin: true`
+- **Backup admin account**: create a second admin account with a different email as a failsafe. If primary admin email is lost, backup admin can promote/reset.
+- **Admin session management**: longer or no-expiry sessions for admins (separate from user sessions). Admin sessions logged in `authSecurityEvents`.
+- **Admin action audit trail**: all admin actions (delete user, promote/demote admin, change settings) logged to `authSecurityEvents` with `type: "admin_*"`.
+- **Admin subdomain**: production admin at `admin.tallyduo.com` — separate deployment, no app code in the public-facing bundle. Different auth, IP allowlisting, MFA required. The public app (`tallyduo.com`) has zero admin code.
+- **Admin password reset**: same "Forgot password?" flow as regular users, PLUS:
+  - Failsafe: `npx convex run --inline-query` to set `isAdmin: true` on any user (database-level access, never locked out)
+  - Recovery codes at sign-up (in roadmap item 3)
+  - Backup admin account (different email)
+- **Remove `HHB_DEV_BYPASS`**: once admin auth is fully tested, remove the dev bypass env var from the Convex deployment. All queries/mutations require real auth.
+- **Priority:** High — before public launch
 
-### Accessibility
+### Test Coverage Gaps
 - Implement WCAG 2.1 Level AA compliance
 - See `docs/ACCESSIBILITY.md` for full standards, current status, and implementation checklist
 - **Priority:** High — all high-priority items should be done before public launch
