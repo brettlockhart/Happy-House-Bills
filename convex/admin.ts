@@ -1,33 +1,42 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
-async function requireAdmin(ctx: { db: import("./_generated/server").DatabaseReader; auth: { getUserIdentity: () => Promise<{ subject: string } | null> } }) {
+async function requireAdmin(ctx: { db: import("./_generated/server").DatabaseReader; auth: { getUserIdentity: () => Promise<{ subject: string } | null> } }, sessionToken?: string) {
   // Dev bypass — only works when HHB_DEV_BYPASS=1 is set server-side
   if (process.env.HHB_DEV_BYPASS === "1") return;
 
-  // Verify the caller has a valid session
+  // Try to identify the caller via Clerk identity first
   const identity = await ctx.auth.getUserIdentity();
-  if (!identity?.subject) {
+  let userId: string | null = identity?.subject ?? null;
+
+  // If no Clerk identity, try the Better Auth session token
+  if (!userId && sessionToken) {
+    const session = await ctx.db
+      .query("authSessions")
+      .withIndex("by_token", (q) => q.eq("token", sessionToken))
+      .first();
+    if (session && session.expiresAt > Date.now()) {
+      userId = session.userId;
+    }
+  }
+
+  if (!userId) {
     throw new Error("Unauthorized — admin access requires authentication");
   }
 
-  // Look up the user and check isAdmin flag
-  const user = await ctx.db
+  // Look up the user
+  let user = await ctx.db
     .query("authUsers")
-    .withIndex("by_email", (q) => q.eq("email", identity.subject))
+    .withIndex("by_email", (q) => q.eq("email", userId!))
     .first();
 
-  // If user not found by email, try by Clerk subject ID
-  // (the subject might be the Clerk user ID, not the email)
+  // If not found by email, try by querying all users (the userId might be a Convex ID)
   if (!user) {
-    // During migration, the user ID might be the Clerk subject
-    // For now, check if any admin exists — if no admins, allow (bootstrap mode)
-    const admins = await ctx.db
-      .query("authUsers")
-      .filter((q) => q.eq(q.field("isAdmin"), true))
-      .take(10);
-    if (admins.length === 0) return; // Bootstrap: no admins yet
-    throw new Error("Unauthorized — admin access required");
+    user = await ctx.db.get(userId as never) as never;
+  }
+
+  if (!user) {
+    throw new Error("Unauthorized — user not found");
   }
 
   if (!user.isAdmin) {
@@ -36,9 +45,9 @@ async function requireAdmin(ctx: { db: import("./_generated/server").DatabaseRea
 }
 
 export const listUsers = query({
-  args: {},
-  handler: async (ctx) => {
-    await requireAdmin(ctx);
+  args: { sessionToken: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
     const users = await ctx.db.query("authUsers").order("desc").take(100);
     return users.map((u) => ({
       _id: u._id,
@@ -55,9 +64,9 @@ export const listUsers = query({
 });
 
 export const listSessions = query({
-  args: { userId: v.optional(v.id("authUsers")) },
+  args: { userId: v.optional(v.id("authUsers")), sessionToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireAdmin(ctx, args.sessionToken);
     let sessions;
     if (args.userId) {
       sessions = await ctx.db
@@ -80,9 +89,9 @@ export const listSessions = query({
 });
 
 export const deleteUser = mutation({
-  args: { userId: v.id("authUsers") },
+  args: { userId: v.id("authUsers"), sessionToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireAdmin(ctx, args.sessionToken);
     // Prevent deleting the last admin
     const target = await ctx.db.get(args.userId);
     if (target?.isAdmin) {
@@ -114,18 +123,18 @@ export const deleteUser = mutation({
 });
 
 export const deleteSession = mutation({
-  args: { sessionId: v.id("authSessions") },
+  args: { sessionId: v.id("authSessions"), sessionToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireAdmin(ctx, args.sessionToken);
     await ctx.db.delete(args.sessionId);
     return { success: true };
   },
 });
 
 export const setUserEmailVerified = mutation({
-  args: { userId: v.id("authUsers") },
+  args: { userId: v.id("authUsers"), sessionToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireAdmin(ctx, args.sessionToken);
     await ctx.db.patch(args.userId, {
       emailVerified: true,
       updatedAt: Date.now(),
@@ -135,9 +144,9 @@ export const setUserEmailVerified = mutation({
 });
 
 export const setUserAdmin = mutation({
-  args: { userId: v.id("authUsers"), isAdmin: v.boolean() },
+  args: { userId: v.id("authUsers"), isAdmin: v.boolean(), sessionToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireAdmin(ctx, args.sessionToken);
     // Prevent the last admin from removing their own admin privileges
     if (!args.isAdmin) {
       const admins = await ctx.db
@@ -157,9 +166,9 @@ export const setUserAdmin = mutation({
 });
 
 export const getStats = query({
-  args: {},
-  handler: async (ctx) => {
-    await requireAdmin(ctx);
+  args: { sessionToken: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
     const users = await ctx.db.query("authUsers").collect();
     const sessions = await ctx.db.query("authSessions").collect();
     const now = Date.now();
@@ -177,9 +186,9 @@ export const getStats = query({
 });
 
 export const getAuthSettings = query({
-  args: {},
-  handler: async (ctx) => {
-    await requireAdmin(ctx);
+  args: { sessionToken: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
     const settings = await ctx.db
       .query("authSettings")
       .filter((q) => q.eq(q.field("key"), "passwordPolicy"))
@@ -201,9 +210,9 @@ export const getAuthSettings = query({
 });
 
 export const listSecurityEvents = query({
-  args: { limit: v.optional(v.number()) },
+  args: { limit: v.optional(v.number()), sessionToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireAdmin(ctx, args.sessionToken);
     const limit = Math.min(args.limit ?? 50, 100);
     const events = await ctx.db
       .query("authSecurityEvents")
@@ -220,9 +229,9 @@ export const listSecurityEvents = query({
 });
 
 export const getSecurityStats = query({
-  args: {},
-  handler: async (ctx) => {
-    await requireAdmin(ctx);
+  args: { sessionToken: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
     const events = await ctx.db.query("authSecurityEvents").collect();
     const now = Date.now();
     const dayAgo = now - 24 * 60 * 60 * 1000;
@@ -249,9 +258,10 @@ export const updateAuthSettings = mutation({
     minScore: v.number(),
     maxAttempts: v.number(),
     lockTimeMinutes: v.number(),
+    sessionToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    await requireAdmin(ctx, args.sessionToken);
     const existing = await ctx.db
       .query("authSettings")
       .filter((q) => q.eq(q.field("key"), "passwordPolicy"))

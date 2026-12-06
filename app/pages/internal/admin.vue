@@ -2,8 +2,11 @@
 import { ref, computed } from "vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
+import { useAuth } from "~/composables/useAuth";
 
 const convexClient = useConvexClient();
+const { sessionToken } = useAuth();
+const accessDenied = ref(false);
 
 interface UserRow {
   _id: string;
@@ -63,15 +66,23 @@ const error = ref<string | null>(null);
 const selectedUserId = ref<string | null>(null);
 const deletingId = ref<string | null>(null);
 
+const bypass = import.meta.dev;
+
 async function loadData() {
   loading.value = true;
   error.value = null;
+  const token = sessionToken.value;
+  if (!token && !bypass) {
+    accessDenied.value = true;
+    loading.value = false;
+    return;
+  }
   try {
-    users.value = await convexClient.query(api.admin.listUsers, {}) as UserRow[];
-    sessions.value = await convexClient.query(api.admin.listSessions, {}) as SessionRow[];
-    stats.value = await convexClient.query(api.admin.getStats, {}) as Stats;
-    securityEvents.value = await convexClient.query(api.admin.listSecurityEvents, {}) as SecurityEvent[];
-    securityStats.value = await convexClient.query(api.admin.getSecurityStats, {}) as SecurityStats;
+    users.value = await convexClient.query(api.admin.listUsers, { sessionToken: token ?? "" }) as UserRow[];
+    sessions.value = await convexClient.query(api.admin.listSessions, { sessionToken: token ?? "" }) as SessionRow[];
+    stats.value = await convexClient.query(api.admin.getStats, { sessionToken: token ?? "" }) as Stats;
+    securityEvents.value = await convexClient.query(api.admin.listSecurityEvents, { sessionToken: token ?? "" }) as SecurityEvent[];
+    securityStats.value = await convexClient.query(api.admin.getSecurityStats, { sessionToken: token ?? "" }) as SecurityStats;
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Failed to load data";
   } finally {
@@ -172,7 +183,12 @@ onMounted(loadData);
       </div>
     </header>
 
-    <div v-if="loading" class="admin-loading">Loading...</div>
+    <div v-if="accessDenied" class="admin-error">
+      <p>You don't have access to this page.</p>
+      <NuxtLink to="/" class="admin-back">← Back to Dashboard</NuxtLink>
+    </div>
+
+    <div v-else-if="loading" class="admin-loading">Loading...</div>
 
     <div v-else-if="error" class="admin-error">{{ error }}</div>
 
