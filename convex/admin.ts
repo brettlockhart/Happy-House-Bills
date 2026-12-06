@@ -1,40 +1,26 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
-async function requireAdmin(ctx: { db: import("./_generated/server").DatabaseReader; auth: { getUserIdentity: () => Promise<{ subject: string } | null> } }, sessionToken?: string) {
+async function requireAdmin(ctx: { db: import("./_generated/server").DatabaseReader }, sessionToken?: string) {
   // Dev bypass — only works when HHB_DEV_BYPASS=1 is set server-side
   if (process.env.HHB_DEV_BYPASS === "1") return;
 
-  // Try to identify the caller via Clerk identity first
-  const identity = await ctx.auth.getUserIdentity();
-  let userId: string | null = identity?.subject ?? null;
-
-  // If no Clerk identity, try the Better Auth session token
-  if (!userId && sessionToken) {
-    const session = await ctx.db
-      .query("authSessions")
-      .withIndex("by_token", (q) => q.eq("token", sessionToken))
-      .first();
-    if (session && session.expiresAt > Date.now()) {
-      userId = session.userId;
-    }
+  // Resolve the caller via Better Auth session token
+  if (!sessionToken) {
+    throw new Error("Unauthorized — admin access requires a valid session");
   }
 
-  if (!userId) {
-    throw new Error("Unauthorized — admin access requires authentication");
-  }
-
-  // Look up the user
-  let user = await ctx.db
-    .query("authUsers")
-    .withIndex("by_email", (q) => q.eq("email", userId!))
+  const session = await ctx.db
+    .query("authSessions")
+    .withIndex("by_token", (q) => q.eq("token", sessionToken))
     .first();
 
-  // If not found by email, try by querying all users (the userId might be a Convex ID)
-  if (!user) {
-    user = await ctx.db.get(userId as never) as never;
+  if (!session || session.expiresAt < Date.now()) {
+    throw new Error("Unauthorized — session expired or invalid");
   }
 
+  // Look up the user and verify admin flag
+  const user = await ctx.db.get(session.userId);
   if (!user) {
     throw new Error("Unauthorized — user not found");
   }
