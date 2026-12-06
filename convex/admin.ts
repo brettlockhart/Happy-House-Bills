@@ -83,6 +83,17 @@ export const deleteUser = mutation({
   args: { userId: v.id("authUsers") },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
+    // Prevent deleting the last admin
+    const target = await ctx.db.get(args.userId);
+    if (target?.isAdmin) {
+      const admins = await ctx.db
+        .query("authUsers")
+        .filter((q) => q.eq(q.field("isAdmin"), true))
+        .collect();
+      if (admins.length <= 1) {
+        throw new Error("Cannot delete the last admin. Promote another user to admin first.");
+      }
+    }
     const sessions = await ctx.db
       .query("authSessions")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
@@ -127,6 +138,16 @@ export const setUserAdmin = mutation({
   args: { userId: v.id("authUsers"), isAdmin: v.boolean() },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
+    // Prevent the last admin from removing their own admin privileges
+    if (!args.isAdmin) {
+      const admins = await ctx.db
+        .query("authUsers")
+        .filter((q) => q.eq(q.field("isAdmin"), true))
+        .collect();
+      if (admins.length <= 1) {
+        throw new Error("Cannot remove admin privileges from the last admin. Promote another user first.");
+      }
+    }
     await ctx.db.patch(args.userId, {
       isAdmin: args.isAdmin,
       updatedAt: Date.now(),
@@ -143,12 +164,14 @@ export const getStats = query({
     const sessions = await ctx.db.query("authSessions").collect();
     const now = Date.now();
     const activeSessions = sessions.filter((s) => s.expiresAt > now);
+    const admins = users.filter((u) => u.isAdmin);
     return {
       totalUsers: users.length,
       verifiedUsers: users.filter((u) => u.emailVerified).length,
       usersWith2FA: users.filter((u) => u.totpSecret).length,
       totalSessions: sessions.length,
       activeSessions: activeSessions.length,
+      adminCount: admins.length,
     };
   },
 });

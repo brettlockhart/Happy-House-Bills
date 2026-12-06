@@ -32,6 +32,7 @@ interface Stats {
   usersWith2FA: number;
   totalSessions: number;
   activeSessions: number;
+  adminCount: number;
 }
 
 interface SecurityEvent {
@@ -78,7 +79,14 @@ async function loadData() {
   }
 }
 
+const isLastAdmin = computed(() => stats.value?.adminCount === 1);
+
 async function handleDeleteUser(userId: string) {
+  const user = users.value.find((u) => u._id === userId);
+  if (user?.isAdmin && isLastAdmin.value) {
+    error.value = "Cannot delete the last admin. Promote another user to admin first.";
+    return;
+  }
   if (!confirm("Delete this user and all their sessions? This cannot be undone.")) return;
   deletingId.value = userId;
   try {
@@ -110,6 +118,10 @@ async function handleVerifyEmail(userId: string) {
 }
 
 async function handleToggleAdmin(userId: string, isAdmin: boolean) {
+  if (!isAdmin && isLastAdmin.value) {
+    error.value = "Cannot remove admin from the last admin. Promote another user first.";
+    return;
+  }
   try {
     await convexClient.mutation(api.admin.setUserAdmin, { userId: userId as never, isAdmin });
     await loadData();
@@ -176,8 +188,8 @@ onMounted(loadData);
           <span class="admin-stat__value">{{ stats.verifiedUsers }}</span>
         </div>
         <div class="admin-stat">
-          <span class="admin-stat__label">2FA Enabled</span>
-          <span class="admin-stat__value">{{ stats.usersWith2FA }}</span>
+          <span class="admin-stat__label">Admins</span>
+          <span class="admin-stat__value">{{ stats.adminCount }}</span>
         </div>
         <div class="admin-stat">
           <span class="admin-stat__label">Active Sessions</span>
@@ -227,6 +239,8 @@ onMounted(loadData);
                 <button
                   class="admin-btn admin-btn--sm"
                   :class="{ 'admin-btn--danger': user.isAdmin }"
+                  :disabled="user.isAdmin && isLastAdmin"
+                  :title="user.isAdmin && isLastAdmin ? 'Cannot remove the last admin' : ''"
                   @click="handleToggleAdmin(user._id, !user.isAdmin)"
                 >
                   {{ user.isAdmin ? 'Remove Admin' : 'Make Admin' }}
@@ -239,7 +253,8 @@ onMounted(loadData);
                 </button>
                 <button
                   class="admin-btn admin-btn--sm admin-btn--danger"
-                  :disabled="deletingId === user._id"
+                  :disabled="deletingId === user._id || (user.isAdmin && isLastAdmin)"
+                  :title="user.isAdmin && isLastAdmin ? 'Cannot delete the last admin' : ''"
                   @click="handleDeleteUser(user._id)"
                 >
                   {{ deletingId === user._id ? 'Deleting...' : 'Delete' }}
