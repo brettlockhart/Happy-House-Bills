@@ -16,8 +16,7 @@ import AnalyticsDashboard from "~/components/AnalyticsDashboard.vue";
 
 <style scoped>
 .hhb-page {
-  max-width: 768px;
-  margin: 0 auto;
+  width: 100%;
   padding: var(--hhb-space-4);
 }
 

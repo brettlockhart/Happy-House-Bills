@@ -86,7 +86,7 @@
   --hhb-ring: 0 0 0 3px rgba(249, 115, 22, 0.3);
 
   /* Layout */
-  --hhb-container: 48rem;
+  --hhb-container: 100%;
   --hhb-header-height: 4rem;
 
   /* Motion */

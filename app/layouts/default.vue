@@ -5,6 +5,7 @@ import NotificationBell from "~/components/NotificationBell.vue";
 const { user, signOut } = useAuth();
 const isNotificationsOpen = ref(false);
 const isUserMenuOpen = ref(false);
+const isMobileNavOpen = ref(false);
 
 const theme = ref<"light" | "dark">(
   typeof document !== "undefined"
@@ -47,13 +48,17 @@ function handleNotificationNavigate(path: string) {
   navigateTo(path);
 }
 
+function handleSignOut() {
+  closeUserMenu();
+  signOut();
+}
+
 function closeUserMenu() {
   isUserMenuOpen.value = false;
 }
 
-function handleSignOut() {
-  closeUserMenu();
-  signOut();
+function closeMobileNav() {
+  isMobileNavOpen.value = false;
 }
 
 // Close menu when clicking outside
@@ -67,6 +72,9 @@ if (typeof document !== "undefined") {
     if (e.key === "Escape" && isUserMenuOpen.value) {
       isUserMenuOpen.value = false;
     }
+    if (e.key === "Escape" && isMobileNavOpen.value) {
+      isMobileNavOpen.value = false;
+    }
   });
 }
 </script>
@@ -74,24 +82,25 @@ if (typeof document !== "undefined") {
 <template>
   <div class="hhb-app">
     <a href="#hhb-main-content" class="hhb-skip-link">Skip to main content</a>
+
+    <!-- Top header (full width, dominant) -->
     <header class="hhb-app-header">
-      <div class="hhb-container hhb-app-header__inner">
+      <div class="hhb-app-header__left">
+        <button
+          class="hhb-mobile-nav-toggle"
+          aria-label="Toggle navigation"
+          aria-expanded="false"
+          @click="isMobileNavOpen = !isMobileNavOpen"
+        >
+          <span aria-hidden="true">&#9776;</span>
+        </button>
         <NuxtLink to="/" class="hhb-brand" aria-label="TallyDuo home">
           <span class="hhb-brand__mark" aria-hidden="true">&#8962;</span>
           <span class="hhb-brand__text">TallyDuo</span>
         </NuxtLink>
+      </div>
 
-        <nav class="hhb-nav shell-nav" aria-label="Primary">
-          <NuxtLink to="/" class="hhb-nav-link" active-class="is-active">
-            Dashboard
-          </NuxtLink>
-          <NuxtLink to="/analytics" class="hhb-nav-link" active-class="is-active">
-            Analytics
-          </NuxtLink>
-        </nav>
-
-        <div class="hhb-spacer" />
-
+      <div class="hhb-app-header__right">
         <NotificationBell
           v-model="isNotificationsOpen"
           @navigate="handleNotificationNavigate"
@@ -130,15 +139,41 @@ if (typeof document !== "undefined") {
       </div>
     </header>
 
-    <main id="hhb-main-content" class="hhb-app-main" tabindex="-1">
-      <div class="hhb-container">
-        <slot />
-      </div>
-    </main>
+    <!-- Body: sidebar + content -->
+    <div class="hhb-body">
+      <!-- Left sidebar (subnav) -->
+      <aside class="hhb-sidebar" :class="{ 'is-open': isMobileNavOpen }">
+        <nav class="hhb-sidebar-nav" aria-label="Primary">
+          <NuxtLink to="/" class="hhb-sidebar-link" active-class="is-active" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true">&#8962;</span>
+            <span>Dashboard</span>
+          </NuxtLink>
+          <NuxtLink to="/analytics" class="hhb-sidebar-link" active-class="is-active" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true">&#128202;</span>
+            <span>Analytics</span>
+          </NuxtLink>
+          <NuxtLink to="/settings" class="hhb-sidebar-link" active-class="is-active" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true">&#9881;</span>
+            <span>Settings</span>
+          </NuxtLink>
+        </nav>
+      </aside>
+
+      <!-- Mobile nav overlay -->
+      <div v-if="isMobileNavOpen" class="hhb-sidebar-overlay" @click="closeMobileNav" />
+
+      <!-- Main content (centered, max-width 900px) -->
+      <main id="hhb-main-content" class="hhb-app-main" tabindex="-1">
+        <div class="hhb-content">
+          <slot />
+        </div>
+      </main>
+    </div>
   </div>
 </template>
 
 <style scoped>
+/* Skip link */
 .hhb-skip-link {
   position: absolute;
   top: -100px;
@@ -151,11 +186,136 @@ if (typeof document !== "undefined") {
   z-index: 1000;
   border-radius: 0 0 var(--hhb-radius) 0;
 }
+.hhb-skip-link:focus { top: 0; }
 
-.hhb-skip-link:focus {
-  top: 0;
+/* App layout */
+.hhb-app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
+/* Top header — full width */
+.hhb-app-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--hhb-space-4);
+  height: 56px;
+  background: var(--hhb-color-bg-elevated);
+  border-bottom: 1px solid var(--hhb-color-border);
+}
+
+.hhb-app-header__left {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-3);
+}
+
+.hhb-app-header__right {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-3);
+}
+
+/* Mobile nav toggle (hidden on desktop) */
+.hhb-mobile-nav-toggle {
+  display: none;
+  background: none;
+  border: none;
+  font-size: 1.25rem;
+  cursor: pointer;
+  padding: var(--hhb-space-1);
+  color: var(--hhb-color-text);
+  min-height: 40px;
+  min-width: 40px;
+}
+
+/* Brand */
+.hhb-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  text-decoration: none;
+  color: var(--hhb-color-primary);
+  font-weight: var(--hhb-font-bold);
+  font-size: var(--hhb-text-lg);
+}
+
+.hhb-brand__mark {
+  font-size: 1.25rem;
+}
+
+/* Body: sidebar + content */
+.hhb-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Left sidebar */
+.hhb-sidebar {
+  width: 220px;
+  flex-shrink: 0;
+  padding: var(--hhb-space-4) var(--hhb-space-3);
+  background: var(--hhb-color-bg-elevated);
+  border-right: 1px solid var(--hhb-color-border);
+  overflow-y: auto;
+}
+
+.hhb-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-1);
+}
+
+.hhb-sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  border-radius: var(--hhb-radius);
+  text-decoration: none;
+  color: var(--hhb-color-text-secondary);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  transition: all var(--hhb-transition);
+}
+
+.hhb-sidebar-link:hover {
+  background: var(--hhb-color-bg-alt);
+  color: var(--hhb-color-text);
+}
+
+.hhb-sidebar-link.is-active {
+  background: var(--hhb-color-primary-subtle);
+  color: var(--hhb-color-primary);
+  font-weight: var(--hhb-font-semibold);
+}
+
+.hhb-sidebar-link__icon {
+  font-size: 1rem;
+  width: 1.25rem;
+  text-align: center;
+}
+
+/* Main content — centered, max-width 900px */
+.hhb-app-main {
+  flex: 1;
+  padding: var(--hhb-space-6) var(--hhb-space-4);
+  overflow-y: auto;
+}
+
+.hhb-content {
+  max-width: 900px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* User menu */
 .hhb-user-menu-container {
   position: relative;
 }
@@ -170,9 +330,8 @@ if (typeof document !== "undefined") {
   background: var(--hhb-color-bg-elevated);
   cursor: pointer;
   transition: border-color var(--hhb-transition);
-  min-height: 44px;
+  min-height: 40px;
 }
-
 .hhb-user:hover {
   border-color: var(--hhb-color-border-strong);
 }
@@ -204,11 +363,11 @@ if (typeof document !== "undefined") {
   color: var(--hhb-color-text-muted);
   transition: transform var(--hhb-transition);
 }
-
 .hhb-user__chevron.is-open {
   transform: rotate(180deg);
 }
 
+/* User menu dropdown */
 .hhb-user-menu {
   position: absolute;
   top: calc(100% + var(--hhb-space-1));
@@ -239,74 +398,59 @@ if (typeof document !== "undefined") {
   transition: background var(--hhb-transition);
   text-align: left;
 }
-
 .hhb-user-menu__item:hover {
   background: var(--hhb-color-bg-alt);
 }
-
 .hhb-user-menu__item--danger {
   color: var(--hhb-color-error);
 }
-
 .hhb-user-menu__item--danger:hover {
   background: var(--hhb-color-error-subtle);
 }
-
 .hhb-user-menu__divider {
   height: 1px;
   background: var(--hhb-color-border);
   margin: var(--hhb-space-1) 0;
 }
 
-.shell-nav {
-  margin-left: var(--hhb-space-4);
-  display: flex;
-  gap: var(--hhb-space-1);
+/* Mobile nav overlay */
+.hhb-sidebar-overlay {
+  position: fixed;
+  inset: 56px 0 0 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 90;
 }
 
-.hhb-nav-link {
-  padding: var(--hhb-space-1) var(--hhb-space-3);
-  border-radius: var(--hhb-radius-sm);
-  font-size: var(--hhb-text-sm);
-  font-weight: var(--hhb-font-medium);
-  color: var(--hhb-color-text-secondary);
-  text-decoration: none;
-  transition: all var(--hhb-transition);
-}
+/* Responsive: mobile */
+@media (max-width: 768px) {
+  .hhb-mobile-nav-toggle {
+    display: inline-flex;
+  }
 
-.hhb-nav-link:hover {
-  color: var(--hhb-color-text);
-  background: var(--hhb-color-bg-alt);
-}
+  .hhb-sidebar {
+    position: fixed;
+    top: 56px;
+    left: 0;
+    bottom: 0;
+    width: 240px;
+    z-index: 95;
+    transform: translateX(-100%);
+    transition: transform var(--hhb-transition);
+  }
+  .hhb-sidebar.is-open {
+    transform: translateX(0);
+  }
 
-.hhb-nav-link.is-active {
-  color: var(--hhb-color-primary);
-  background: var(--hhb-color-primary-subtle);
-}
-
-@media (max-width: 640px) {
   .hhb-user__name {
     display: none;
   }
-  .hhb-user__chevron {
-    display: none;
+
+  .hhb-app-main {
+    padding: var(--hhb-space-4) var(--hhb-space-3);
   }
-  .hhb-brand__text {
-    font-size: var(--hhb-text-base);
-  }
-  .shell-nav {
-    margin-left: var(--hhb-space-1);
-  }
-  .hhb-nav-link {
-    padding: var(--hhb-space-1) var(--hhb-space-2);
-    font-size: var(--hhb-text-xs);
-  }
-  .hhb-user {
-    padding: var(--hhb-space-1);
-  }
-  .hhb-user__avatar {
-    width: 1.5rem;
-    height: 1.5rem;
+
+  .hhb-content {
+    max-width: 100%;
   }
 }
 </style>
