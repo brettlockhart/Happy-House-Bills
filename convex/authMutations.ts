@@ -20,6 +20,7 @@ export const createUser = internalMutation({
       fullName,
       emailVerified: args.emailVerified,
       isAdmin: false,
+      userStatus: "active",
       createdAt: now,
       updatedAt: now,
     });

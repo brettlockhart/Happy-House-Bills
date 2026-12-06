@@ -17,6 +17,12 @@ interface UserRow {
   emailVerified: boolean;
   has2FA: boolean;
   isAdmin: boolean;
+  userStatus: string;
+  subscriptionStatus: string;
+  subscriptionEndsAt: number | null;
+  disabledAt: number | null;
+  disabledReason: string | null;
+  archivedAt: number | null;
   createdAt: number;
 }
 
@@ -64,7 +70,6 @@ const securityStats = ref<SecurityStats | null>(null);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const selectedUserId = ref<string | null>(null);
-const deletingId = ref<string | null>(null);
 
 const bypass = import.meta.dev;
 
@@ -92,24 +97,6 @@ async function loadData() {
 
 const isLastAdmin = computed(() => stats.value?.adminCount === 1);
 
-async function handleDeleteUser(userId: string) {
-  const user = users.value.find((u) => u._id === userId);
-  if (user?.isAdmin && isLastAdmin.value) {
-    error.value = "Cannot delete the last admin. Promote another user to admin first.";
-    return;
-  }
-  if (!confirm("Delete this user and all their sessions? This cannot be undone.")) return;
-  deletingId.value = userId;
-  try {
-    await convexClient.mutation(api.admin.deleteUser, { userId: userId as never });
-    await loadData();
-  } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Failed to delete user";
-  } finally {
-    deletingId.value = null;
-  }
-}
-
 async function handleDeleteSession(sessionId: string) {
   try {
     await convexClient.mutation(api.admin.deleteSession, { sessionId: sessionId as never });
@@ -121,10 +108,50 @@ async function handleDeleteSession(sessionId: string) {
 
 async function handleVerifyEmail(userId: string) {
   try {
-    await convexClient.mutation(api.admin.setUserEmailVerified, { userId: userId as never });
+    await convexClient.mutation(api.admin.setUserEmailVerified, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
     await loadData();
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Failed to verify email";
+  }
+}
+
+async function handleDisableUser(userId: string) {
+  const reason = prompt("Reason for disabling this user? (optional)") || "";
+  try {
+    await convexClient.mutation(api.admin.disableUser, { userId: userId as never, reason, sessionToken: sessionToken.value ?? "" });
+    await loadData();
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to disable user";
+  }
+}
+
+async function handleReenableUser(userId: string) {
+  try {
+    await convexClient.mutation(api.admin.reenableUser, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
+    await loadData();
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to re-enable user";
+  }
+}
+
+async function handleArchiveUser(userId: string) {
+  if (!confirm("Archive this user? They will be moved to the archive and can be purged later. This is reversible.")) return;
+  try {
+    await convexClient.mutation(api.admin.archiveUser, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
+    await loadData();
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to archive user";
+  }
+}
+
+async function handlePurgeUser(userId: string) {
+  const confirmation = prompt('Type "PURGE" to permanently delete this user and all their data. This cannot be undone.');
+  if (confirmation !== "PURGE") return;
+  try {
+    await convexClient.mutation(api.admin.purgeUser, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
+    await loadData();
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to purge user";
   }
 }
 
@@ -134,7 +161,7 @@ async function handleToggleAdmin(userId: string, isAdmin: boolean) {
     return;
   }
   try {
-    await convexClient.mutation(api.admin.setUserAdmin, { userId: userId as never, isAdmin });
+    await convexClient.mutation(api.admin.setUserAdmin, { userId: userId as never, isAdmin, sessionToken: sessionToken.value ?? "" });
     await loadData();
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Failed to update admin status";
@@ -143,6 +170,20 @@ async function handleToggleAdmin(userId: string, isAdmin: boolean) {
 
 function formatDate(ts: number): string {
   return new Date(ts).toLocaleString();
+}
+
+function userStatusText(status: string): string {
+  if (status === "active") return "Active";
+  if (status === "disabled") return "Disabled";
+  if (status === "archived") return "Archived";
+  return status;
+}
+
+function userStatusBadge(status: string): string {
+  if (status === "active") return "admin-badge--ok";
+  if (status === "disabled") return "admin-badge--warn";
+  if (status === "archived") return "admin-badge--muted";
+  return "admin-badge--muted";
 }
 
 function eventLabel(type: string): string {
@@ -223,8 +264,8 @@ onMounted(loadData);
               <th>Email</th>
               <th>Name</th>
               <th>Verified</th>
-              <th>Admin</th>
               <th>2FA</th>
+              <th>Status</th>
               <th>Created</th>
               <th>Actions</th>
             </tr>
@@ -241,6 +282,11 @@ onMounted(loadData);
               <td>
                 <span :class="user.has2FA ? 'admin-badge--ok' : 'admin-badge--muted'">
                   {{ user.has2FA ? 'On' : 'Off' }}
+                </span>
+              </td>
+              <td>
+                <span :class="userStatusBadge(user.userStatus)">
+                  {{ userStatusText(user.userStatus) }}
                 </span>
               </td>
               <td class="admin-table__date">{{ formatDate(user.createdAt) }}</td>
@@ -267,13 +313,41 @@ onMounted(loadData);
                 >
                   {{ selectedUserId === user._id ? 'Hide' : 'Sessions' }}
                 </button>
+                <!-- Lifecycle actions based on user status -->
                 <button
+                  v-if="user.userStatus === 'active'"
                   class="admin-btn admin-btn--sm admin-btn--danger"
-                  :disabled="deletingId === user._id || (user.isAdmin && isLastAdmin)"
-                  :title="user.isAdmin && isLastAdmin ? 'Cannot delete the last admin' : ''"
-                  @click="handleDeleteUser(user._id)"
+                  @click="handleDisableUser(user._id)"
                 >
-                  {{ deletingId === user._id ? 'Deleting...' : 'Delete' }}
+                  Disable
+                </button>
+                <button
+                  v-if="user.userStatus === 'disabled'"
+                  class="admin-btn admin-btn--sm"
+                  @click="handleReenableUser(user._id)"
+                >
+                  Re-enable
+                </button>
+                <button
+                  v-if="user.userStatus === 'disabled'"
+                  class="admin-btn admin-btn--sm admin-btn--danger"
+                  @click="handleArchiveUser(user._id)"
+                >
+                  Archive
+                </button>
+                <button
+                  v-if="user.userStatus === 'archived'"
+                  class="admin-btn admin-btn--sm"
+                  @click="handleReenableUser(user._id)"
+                >
+                  Restore
+                </button>
+                <button
+                  v-if="user.userStatus === 'archived'"
+                  class="admin-btn admin-btn--sm admin-btn--danger"
+                  @click="handlePurgeUser(user._id)"
+                >
+                  Purge
                 </button>
               </td>
             </tr>

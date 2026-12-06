@@ -44,6 +44,12 @@ export const listUsers = query({
       emailVerified: u.emailVerified,
       has2FA: !!u.totpSecret,
       isAdmin: u.isAdmin ?? false,
+      userStatus: u.userStatus ?? "active",
+      subscriptionStatus: u.subscriptionStatus ?? "none",
+      subscriptionEndsAt: u.subscriptionEndsAt ?? null,
+      disabledAt: u.disabledAt ?? null,
+      disabledReason: u.disabledReason ?? null,
+      archivedAt: u.archivedAt ?? null,
       createdAt: u.createdAt,
     }));
   },
@@ -145,6 +151,151 @@ export const setUserAdmin = mutation({
     }
     await ctx.db.patch(args.userId, {
       isAdmin: args.isAdmin,
+      updatedAt: Date.now(),
+    });
+    return { success: true };
+  },
+});
+
+// --- User lifecycle management ---
+
+export const disableUser = mutation({
+  args: {
+    userId: v.id("authUsers"),
+    reason: v.optional(v.string()),
+    sessionToken: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
+    const now = Date.now();
+    await ctx.db.patch(args.userId, {
+      userStatus: "disabled",
+      disabledAt: now,
+      disabledReason: args.reason,
+      updatedAt: now,
+    });
+    // Revoke all sessions for this user
+    const sessions = await ctx.db
+      .query("authSessions")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const s of sessions) {
+      await ctx.db.delete(s._id);
+    }
+    return { success: true };
+  },
+});
+
+export const reenableUser = mutation({
+  args: {
+    userId: v.id("authUsers"),
+    sessionToken: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
+    await ctx.db.patch(args.userId, {
+      userStatus: "active",
+      disabledAt: undefined,
+      disabledReason: undefined,
+      updatedAt: Date.now(),
+    });
+    return { success: true };
+  },
+});
+
+export const archiveUser = mutation({
+  args: {
+    userId: v.id("authUsers"),
+    sessionToken: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
+    const now = Date.now();
+    await ctx.db.patch(args.userId, {
+      userStatus: "archived",
+      archivedAt: now,
+      updatedAt: now,
+    });
+    // Revoke all sessions
+    const sessions = await ctx.db
+      .query("authSessions")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const s of sessions) {
+      await ctx.db.delete(s._id);
+    }
+    return { success: true };
+  },
+});
+
+export const purgeUser = mutation({
+  args: {
+    userId: v.id("authUsers"),
+    sessionToken: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
+    // Prevent purging the last admin
+    const target = await ctx.db.get(args.userId);
+    if (target?.isAdmin) {
+      const admins = await ctx.db
+        .query("authUsers")
+        .filter((q) => q.eq(q.field("isAdmin"), true))
+        .collect();
+      if (admins.length <= 1) {
+        throw new Error("Cannot purge the last admin. Promote another user first.");
+      }
+    }
+    // Delete all sessions
+    const sessions = await ctx.db
+      .query("authSessions")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const s of sessions) {
+      await ctx.db.delete(s._id);
+    }
+    // Delete all backup codes
+    const codes = await ctx.db
+      .query("authBackupCodes")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const c of codes) {
+      await ctx.db.delete(c._id);
+    }
+    // Delete all email tokens
+    const tokens = await ctx.db
+      .query("authEmailTokens")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const t of tokens) {
+      await ctx.db.delete(t._id);
+    }
+    // Delete all password resets
+    const resets = await ctx.db
+      .query("authPasswordResets")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const r of resets) {
+      await ctx.db.delete(r._id);
+    }
+    // Delete the user
+    await ctx.db.delete(args.userId);
+    return { success: true };
+  },
+});
+
+export const updateSubscriptionStatus = mutation({
+  args: {
+    userId: v.id("authUsers"),
+    subscriptionStatus: v.string(),
+    subscriptionEndsAt: v.optional(v.number()),
+    sessionToken: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
+    await ctx.db.patch(args.userId, {
+      subscriptionStatus: args.subscriptionStatus,
+      subscriptionEndsAt: args.subscriptionEndsAt,
       updatedAt: Date.now(),
     });
     return { success: true };

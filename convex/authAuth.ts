@@ -273,6 +273,11 @@ export const signIn = action({
       throw new Error("Incorrect email or password");
     }
 
+    // Check user status
+    if (user.userStatus === "disabled" || user.userStatus === "archived") {
+      throw new Error("This account has been disabled. Please contact support if you believe this is an error.");
+    }
+
     if (!user.passwordHash) {
       throw new Error("This account was created with a social provider. Please set a password from Settings.");
     }

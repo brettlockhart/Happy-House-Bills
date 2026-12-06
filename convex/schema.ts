@@ -487,6 +487,14 @@ export default defineSchema({
     image: v.optional(v.string()),
     totpSecret: v.optional(v.string()),
     isAdmin: v.optional(v.boolean()),
+    userStatus: v.string(),          // "active", "disabled", "archived"
+    subscriptionStatus: v.optional(v.string()),  // "none", "active", "past_due", "cancelled", "expired"
+    subscriptionEndsAt: v.optional(v.number()),
+    disabledAt: v.optional(v.number()),
+    disabledBy: v.optional(v.string()),
+    disabledReason: v.optional(v.string()),
+    archivedAt: v.optional(v.number()),
+    archivedBy: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
