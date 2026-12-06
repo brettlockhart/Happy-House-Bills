@@ -3,6 +3,7 @@ import { ref, computed } from "vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { useAuth } from "~/composables/useAuth";
+import ConfirmDialog from "~/components/ConfirmDialog.vue";
 
 const convexClient = useConvexClient();
 const { sessionToken } = useAuth();
@@ -70,6 +71,57 @@ const securityStats = ref<SecurityStats | null>(null);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const selectedUserId = ref<string | null>(null);
+const confirmDialog = ref<{
+  isOpen: boolean;
+  title: string;
+  message: string;
+  confirmLabel: string;
+  variant: "default" | "danger";
+  requireText?: string;
+  action: (() => Promise<void>) | null;
+}>({
+  isOpen: false,
+  title: "",
+  message: "",
+  confirmLabel: "",
+  variant: "default",
+  action: null,
+});
+
+function showConfirm(opts: {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  variant?: "default" | "danger";
+  requireText?: string;
+  action: () => Promise<void>;
+}) {
+  confirmDialog.value = {
+    isOpen: true,
+    title: opts.title,
+    message: opts.message,
+    confirmLabel: opts.confirmLabel || "Confirm",
+    variant: opts.variant || "default",
+    requireText: opts.requireText,
+    action: opts.action,
+  };
+}
+
+async function handleConfirmAction() {
+  if (confirmDialog.value.action) {
+    try {
+      await confirmDialog.value.action();
+      await loadData();
+    } catch (e: unknown) {
+      error.value = (e as Error)?.message || "Action failed";
+    }
+  }
+  confirmDialog.value.isOpen = false;
+}
+
+function handleCloseConfirm() {
+  confirmDialog.value.isOpen = false;
+}
 
 const bypass = import.meta.dev;
 
@@ -116,13 +168,15 @@ async function handleVerifyEmail(userId: string) {
 }
 
 async function handleDisableUser(userId: string) {
-  if (!confirm("Disable this user? They will be unable to sign in. You can re-enable or archive them later.")) return;
-  try {
-    await convexClient.mutation(api.admin.disableUser, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
-    await loadData();
-  } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Failed to disable user";
-  }
+  showConfirm({
+    title: "Disable User",
+    message: "This user will be unable to sign in. You can re-enable or archive them later.",
+    confirmLabel: "Disable",
+    variant: "danger",
+    action: async () => {
+      await convexClient.mutation(api.admin.disableUser, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
+    },
+  });
 }
 
 async function handleReenableUser(userId: string) {
@@ -135,24 +189,28 @@ async function handleReenableUser(userId: string) {
 }
 
 async function handleArchiveUser(userId: string) {
-  if (!confirm("Archive this user? They will be moved to the archive and can be purged later. This is reversible.")) return;
-  try {
-    await convexClient.mutation(api.admin.archiveUser, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
-    await loadData();
-  } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Failed to archive user";
-  }
+  showConfirm({
+    title: "Archive User",
+    message: "This user will be moved to the archive and can be purged later. This is reversible.",
+    confirmLabel: "Archive",
+    variant: "danger",
+    action: async () => {
+      await convexClient.mutation(api.admin.archiveUser, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
+    },
+  });
 }
 
 async function handlePurgeUser(userId: string) {
-  const confirmation = prompt('Type "PURGE" to permanently delete this user and all their data. This cannot be undone.');
-  if (confirmation !== "PURGE") return;
-  try {
-    await convexClient.mutation(api.admin.purgeUser, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
-    await loadData();
-  } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Failed to purge user";
-  }
+  showConfirm({
+    title: "Permanently Delete User",
+    message: "This will permanently delete the user and all their data. This cannot be undone.",
+    confirmLabel: "Permanently Delete",
+    variant: "danger",
+    requireText: "PURGE",
+    action: async () => {
+      await convexClient.mutation(api.admin.purgeUser, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
+    },
+  });
 }
 
 async function handleToggleAdmin(userId: string, isAdmin: boolean) {
@@ -452,6 +510,18 @@ onMounted(loadData);
 
       <button class="admin-btn" @click="loadData">Refresh</button>
     </div>
+
+    <!-- Confirmation dialog -->
+    <ConfirmDialog
+      :is-open="confirmDialog.isOpen"
+      :title="confirmDialog.title"
+      :message="confirmDialog.message"
+      :confirm-label="confirmDialog.confirmLabel"
+      :variant="confirmDialog.variant"
+      :require-text="confirmDialog.requireText"
+      @close="handleCloseConfirm"
+      @confirm="handleConfirmAction"
+    />
   </div>
 </template>
 
