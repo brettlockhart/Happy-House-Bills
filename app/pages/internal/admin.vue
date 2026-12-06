@@ -173,17 +173,19 @@ function formatDate(ts: number): string {
 }
 
 function userStatusText(status: string): string {
-  if (status === "active") return "Active";
   if (status === "disabled") return "Disabled";
   if (status === "archived") return "Archived";
-  return status;
+  return "Active"; // includes undefined/null (legacy users)
 }
 
 function userStatusBadge(status: string): string {
-  if (status === "active") return "admin-badge--ok";
   if (status === "disabled") return "admin-badge--warn";
   if (status === "archived") return "admin-badge--muted";
-  return "admin-badge--muted";
+  return "admin-badge--ok"; // includes undefined/null
+}
+
+function isActive(status: string): boolean {
+  return !status || status === "active";
 }
 
 function eventLabel(type: string): string {
@@ -315,7 +317,7 @@ onMounted(loadData);
                 </button>
                 <!-- Lifecycle actions based on user status -->
                 <button
-                  v-if="user.userStatus === 'active'"
+                  v-if="isActive(user.userStatus)"
                   class="admin-btn admin-btn--sm admin-btn--danger"
                   @click="handleDisableUser(user._id)"
                 >
