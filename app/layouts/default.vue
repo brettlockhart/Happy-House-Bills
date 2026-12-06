@@ -120,10 +120,6 @@ if (typeof document !== "undefined") {
           </button>
 
           <div v-if="isUserMenuOpen" class="hhb-user-menu" role="menu" @click.stop>
-            <NuxtLink to="/settings" class="hhb-user-menu__item" role="menuitem" @click="closeUserMenu">
-              <span aria-hidden="true">&#9881;</span>
-              Settings
-            </NuxtLink>
             <button class="hhb-user-menu__item" role="menuitem" @click="toggleTheme(); closeUserMenu()">
               <span v-if="theme === 'light'" aria-hidden="true">&#9790;</span>
               <span v-else aria-hidden="true">&#9728;</span>
@@ -152,11 +148,18 @@ if (typeof document !== "undefined") {
             <span class="hhb-sidebar-link__icon" aria-hidden="true">&#128202;</span>
             <span>Analytics</span>
           </NuxtLink>
+          <NuxtLink to="/partner" class="hhb-sidebar-link" active-class="is-active" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true">&#128106;</span>
+            <span>Partner</span>
+          </NuxtLink>
+        </nav>
+
+        <div class="hhb-sidebar-footer">
           <NuxtLink to="/settings" class="hhb-sidebar-link" active-class="is-active" @click="closeMobileNav">
             <span class="hhb-sidebar-link__icon" aria-hidden="true">&#9881;</span>
             <span>Settings</span>
           </NuxtLink>
-        </nav>
+        </div>
       </aside>
 
       <!-- Mobile nav overlay -->
@@ -300,6 +303,12 @@ if (typeof document !== "undefined") {
   font-size: 1rem;
   width: 1.25rem;
   text-align: center;
+}
+
+.hhb-sidebar-footer {
+  margin-top: auto;
+  padding-top: var(--hhb-space-4);
+  border-top: 1px solid var(--hhb-color-border);
 }
 
 /* Main content — centered, max-width 900px */
