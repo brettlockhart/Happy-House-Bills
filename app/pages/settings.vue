@@ -31,7 +31,6 @@ async function handleResendVerifyCode() {
     await convexClient.action(api.authAuth.sendVerificationCode, { sessionToken: sessionToken.value });
     verifyResendSent.value = true;
     verifyCodeSent.value = true;
-    setTimeout(() => { verifyResendSent.value = false; }, 3000);
   } catch (e: unknown) {
     verifyResendError.value = (e as Error)?.message || "Failed to send code";
   } finally {
@@ -353,7 +352,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
               :disabled="verifyResendLoading"
               @click="handleResendVerifyCode"
             >
-              {{ verifyResendLoading ? "Sending..." : verifyResendSent ? "Sent!" : "Send Verification Code" }}
+              {{ verifyResendLoading ? "Sending..." : verifyResendSent ? "Code Sent" : "Send Verification Code" }}
             </button>
           </div>
           <p v-if="verifyResendError" class="settings-error">{{ verifyResendError }}</p>
