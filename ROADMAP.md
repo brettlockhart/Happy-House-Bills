@@ -103,6 +103,21 @@ The data we're gathering is structured to be analytically valuable, not just use
 - Add tests for: edge cases (voided items, total mismatch, tax extraction, store suffix stripping)
 - **Priority:** Medium
 
+### Stripe Subscription Integration
+- **Priority:** Medium — when freemium model transitions to paid
+- **Currency display:** All ~90 currencies available globally (no restriction)
+- **App access (free tier):** Global, no country restrictions
+- **Paid subscription checkout:** Restrict by card country at the Stripe payment step
+  - **Allowed countries:** US, Canada, UK, Australia, New Zealand, EU, Brazil, and all other countries except restricted (see below)
+  - **Restricted (high fraud):** Nigeria, Ghana, Russia, Ukraine, Belarus
+  - **Restricted (sanctions — blocked by Stripe anyway but prevent attempts at app level):** Iran, North Korea, Syria, Cuba, Crimea region, Donetsk/Luhansk regions
+  - **Restricted (low revenue potential):** Afghanistan, Burundi, Central African Republic, Eritrea, Guinea-Bissau, Liberia, Libya, Mali, Somalia, South Sudan, Sudan, Vanuatu, Yemen
+  - **Implementation:** Backend checks card country via Stripe payment_intent.country against BLOCKED_COUNTRIES list. Show "TallyDuo subscriptions are not available in your country yet" if blocked.
+  - **Tax/VAT:** No collection required. TallyDuo is a Canadian company; foreign tax jurisdictions have no authority to compel tax collection for a business outside their jurisdiction. If their citizens choose to purchase from a Canadian business, that's their jurisdiction's concern, not ours.
+  - **Stripe Radar:** Use built-in fraud detection as first layer
+  - **Config:** `const BLOCKED_COUNTRIES = [...]` on backend, easy to add/remove as policies change
+  - **Note:** This is a business policy decision, not a technical limitation. Stripe processes globally; the restriction is by choice to reduce fraud and support burden.
+
 ## Completed
 - [x] Date learning algorithm with corrections + confirmations, recency decay, tiered confidence, timezone, store-specific profiles
 - [x] Auto-categorisation with AI-suggested category from user's custom categories
