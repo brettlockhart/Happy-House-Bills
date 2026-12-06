@@ -116,7 +116,7 @@ function handleFooterClick() {
 }
 
 // Public pages that don't require auth
-const PUBLIC_PAGES = ["/reset-password", "/invite", "/onboard"];
+const PUBLIC_PAGES = ["/reset-password", "/invite", "/onboard", "/verify-email"];
 
 const isPublicPage = computed(() => PUBLIC_PAGES.includes(route.path));
 

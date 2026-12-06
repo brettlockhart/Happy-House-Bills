@@ -241,7 +241,7 @@ async function handleAIReviewDismiss(id: string) {
           :disabled="resendingCode"
           @click="handleResendCode"
         >
-          {{ resendingCode ? "Sending..." : resendSent ? "Sent!" : "Resend code" }}
+          {{ resendingCode ? "Sending..." : resendSent ? "Email sent!" : "Send verification email" }}
         </button>
         <button
           type="button"

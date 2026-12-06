@@ -26,14 +26,12 @@ const forgotExpired = ref(false);
 let forgotCountdownTimer: ReturnType<typeof setInterval> | null = null;
 let forgotExpiryTimer: ReturnType<typeof setInterval> | null = null;
 const showVerify = ref(false);
-const verifyCode = ref("");
-const verifyLoading = ref(false);
-const verifyError = ref<string | null>(null);
 const currentSession = ref<{ sessionToken: string; email: string } | null>(null);
 const showPassword = ref(false);
 const passwordScore = ref(0);
 const passwordErrors = ref<string[]>([]);
 const passwordChangedInOtherTab = ref(false);
+const resendVerifyLoading = ref(false);
 
 function onPasswordInput() {
   const pwd = form.password;
@@ -237,36 +235,17 @@ if (typeof window !== "undefined") {
   });
 }
 
-async function handleVerifyEmail() {
-  if (!currentSession.value || !verifyCode.value) return;
-  verifyLoading.value = true;
-  verifyError.value = null;
-  try {
-    await convexClient.action(api.authAuth.verifyEmail, {
-      sessionToken: currentSession.value.sessionToken,
-      code: verifyCode.value,
-    });
-    showVerify.value = false;
-  } catch (e: unknown) {
-    verifyError.value = (e as Error)?.message || "Invalid or expired code";
-  } finally {
-    verifyLoading.value = false;
-  }
-}
-
-async function handleResendCode() {
+async function handleResendVerifyLink() {
   if (!currentSession.value) return;
-  verifyLoading.value = true;
-  verifyError.value = null;
+  resendVerifyLoading.value = true;
   try {
     await convexClient.action(api.authAuth.sendVerificationCode, {
       sessionToken: currentSession.value.sessionToken,
     });
-    verifyError.value = null;
-  } catch (e: unknown) {
-    verifyError.value = (e as Error)?.message || "Failed to resend code";
+  } catch {
+    // Non-critical
   } finally {
-    verifyLoading.value = false;
+    resendVerifyLoading.value = false;
   }
 }
 </script>
@@ -292,41 +271,24 @@ async function handleResendCode() {
 
       <template v-else>
       <h2 class="auth-form__title">
-        {{ showVerify ? 'Verify your email' : (mode === "signup" ? "Create your account" : "Welcome back") }}
+        {{ showVerify ? 'Check your email' : (mode === "signup" ? "Create your account" : "Welcome back") }}
       </h2>
 
-      <!-- Email verification -->
+      <!-- Email verification — link based -->
       <div v-if="showVerify" class="auth-form__form">
+        <div class="auth-form__verify-icon" aria-hidden="true">&#9993;</div>
         <p class="auth-form__verify-text">
-          We sent a 6-digit code to <strong>{{ currentSession?.email }}</strong>.
-          Enter it below to verify your email.
+          We sent a verification link to <strong>{{ currentSession?.email }}</strong>.
         </p>
-        <div class="auth-form__field">
-          <label class="auth-form__label">Verification code</label>
-          <input
-            v-model="verifyCode"
-            type="text"
-            class="auth-form__input auth-form__verify-input"
-            placeholder="123456"
-            maxlength="6"
-            inputmode="numeric"
-            :disabled="verifyLoading"
-          >
-        </div>
-        <p v-if="verifyError" class="auth-form__error" role="alert">{{ verifyError }}</p>
-        <button
-          type="button"
-          class="auth-form__submit"
-          :disabled="verifyLoading || !verifyCode"
-          @click="handleVerifyEmail"
-        >
-          {{ verifyLoading ? "Verifying..." : "Verify Email" }}
+        <p class="auth-form__verify-subtext">
+          Click the link in your email to verify your account.
+          You can close this modal and continue using TallyDuo.
+        </p>
+        <button type="button" class="auth-form__submit" @click="showVerify = false">
+          Continue to TallyDuo
         </button>
-        <button type="button" class="auth-form__forgot" @click="handleResendCode">
-          Didn't receive a code? Resend
-        </button>
-        <button type="button" class="auth-form__toggle-btn" @click="showVerify = false">
-          Skip for now
+        <button type="button" class="auth-form__forgot" @click="handleResendVerifyLink">
+          Didn't receive an email? Resend link
         </button>
       </div>
 

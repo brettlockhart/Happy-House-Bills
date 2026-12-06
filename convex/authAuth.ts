@@ -166,13 +166,16 @@ export const signUp = action({
 });
 
 async function sendVerificationEmail(ctx: unknown, userId: string, email: string) {
-  // Use cryptographically secure RNG instead of Math.random()
-  const code = String(randomBytes(4).readUInt32BE() % 1000000).padStart(6, "0");
+  // Generate a secure token for the email verification link
+  const token = randomBytes(32).toString("hex");
   await (ctx as { runMutation: (ref: unknown, args: unknown) => Promise<void> })
-    .runMutation(internal.authMutations.createVerificationCode, { userId: userId as never, code });
+    .runMutation(internal.authMutations.createEmailToken, { userId: userId as never, token });
 
   const resendKey = process.env.RESEND_API_KEY;
   const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@tallyduo.com";
+  const baseUrl = process.env.PUBLIC_URL || "https://tallyduo.com";
+  const verifyUrl = `${baseUrl}/verify-email?token=${token}`;
+
   if (resendKey) {
     try {
       await fetch("https://api.resend.com/emails", {
@@ -185,11 +188,11 @@ async function sendVerificationEmail(ctx: unknown, userId: string, email: string
           from: fromEmail,
           to: email,
           subject: "Verify your TallyDuo email",
-          html: `<p>Welcome to TallyDuo!</p><p>Your verification code is: <strong>${code}</strong></p><p>Enter this code in the app to verify your email. The code expires in 10 minutes.</p>`,
+          html: `<p>Welcome to TallyDuo!</p><p>Click the link below to verify your email:</p><p><a href="${verifyUrl}" style="display:inline-block;padding:12px 24px;background:#F97316;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;">Verify Email</a></p><p style="color:#999;font-size:12px;margin-top:16px;">Or paste this link: ${verifyUrl}</p><p style="color:#999;font-size:12px;">This link expires in 24 hours. If you didn't create a TallyDuo account, ignore this email.</p>`,
         }),
       });
     } catch {
-      /* Non-critical — user can request a new code */
+      /* Non-critical — user can request a new link */
     }
   }
 }
@@ -585,5 +588,21 @@ export const checkPassword = action({
   args: { password: v.string() },
   handler: async (_ctx, args): Promise<{ score: number; errors: string[] }> => {
     return checkPasswordStrength(args.password);
+  },
+});
+
+export const verifyEmailByToken = action({
+  args: { token: v.string() },
+  handler: async (ctx, args): Promise<{ success: boolean; email?: string }> => {
+    const userId = await ctx.runMutation(internal.authMutations.verifyEmailToken, {
+      token: args.token,
+    });
+    if (!userId) {
+      return { success: false };
+    }
+    const user = await ctx.runQuery(internal.authQueries.getUserById, {
+      userId: userId as never,
+    });
+    return { success: true, email: user?.email };
   },
 });

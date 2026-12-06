@@ -331,3 +331,38 @@ export const verifyCode = internalMutation({
     return true;
   },
 });
+
+export const createEmailToken = internalMutation({
+  args: {
+    userId: v.id("authUsers"),
+    token: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("authEmailTokens", {
+      userId: args.userId,
+      token: args.token,
+      used: false,
+      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+      createdAt: Date.now(),
+    });
+  },
+});
+
+export const verifyEmailToken = internalMutation({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    const record = await ctx.db
+      .query("authEmailTokens")
+      .withIndex("by_token", (q) => q.eq("token", args.token))
+      .first();
+    if (!record || record.used || record.expiresAt < Date.now()) {
+      return null;
+    }
+    await ctx.db.patch(record._id, { used: true });
+    await ctx.db.patch(record.userId, {
+      emailVerified: true,
+      updatedAt: Date.now(),
+    });
+    return record.userId;
+  },
+});

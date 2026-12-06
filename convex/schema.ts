@@ -532,6 +532,16 @@ export default defineSchema({
     .index("by_userId", ["userId"])
     .index("by_code", ["code"]),
 
+  authEmailTokens: defineTable({
+    userId: v.id("authUsers"),
+    token: v.string(),
+    used: v.boolean(),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_token", ["token"])
+    .index("by_userId", ["userId"]),
+
   authFailedAttempts: defineTable({
     email: v.string(),
     attempts: v.number(),
