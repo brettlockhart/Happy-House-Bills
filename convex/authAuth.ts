@@ -163,7 +163,8 @@ export const signUp = action({
 });
 
 async function sendVerificationEmail(ctx: unknown, userId: string, email: string) {
-  const code = String(Math.floor(100000 + Math.random() * 900000));
+  // Use cryptographically secure RNG instead of Math.random()
+  const code = String(randomBytes(4).readUInt32BE() % 1000000).padStart(6, "0");
   await (ctx as { runMutation: (ref: unknown, args: unknown) => Promise<void> })
     .runMutation(internal.authMutations.createVerificationCode, { userId: userId as never, code });
 
@@ -344,11 +345,13 @@ export const getSession = action({
 export const setPassword = action({
   args: {
     sessionToken: v.string(),
+    currentPassword: v.string(),
     newPassword: v.string(),
   },
   handler: async (ctx, args): Promise<AuthResult> => {
-    if (args.newPassword.length < 8) {
-      throw new Error("Password must be at least 8 characters");
+    const strength = checkPasswordStrength(args.newPassword);
+    if (strength.errors.length > 0) {
+      throw new Error(strength.errors[0]!);
     }
 
     const session = await ctx.runQuery(internal.authQueries.findSession, {
@@ -359,6 +362,20 @@ export const setPassword = action({
       throw new Error("Session expired. Please sign in again.");
     }
 
+    // Verify current password before allowing change
+    const existingUser = await ctx.runQuery(internal.authQueries.getUserById, {
+      userId: session.userId as never,
+    });
+
+    if (!existingUser?.passwordHash) {
+      throw new Error("This account doesn't have a password set. Please use the password reset flow.");
+    }
+
+    const currentValid = await verifyPassword(args.currentPassword, existingUser.passwordHash);
+    if (!currentValid) {
+      throw new Error("Current password is incorrect.");
+    }
+
     const passwordHash = await hashPassword(args.newPassword);
     await ctx.runMutation(internal.authMutations.updateUserPassword, {
       userId: session.userId as never,
@@ -366,7 +383,6 @@ export const setPassword = action({
     });
 
     // Security: invalidate ALL existing sessions (including the current one).
-    // The caller gets a fresh session below.
     await ctx.runMutation(internal.authMutations.invalidateAllSessions, {
       userId: session.userId as never,
     });
@@ -487,8 +503,9 @@ export const resetPassword = action({
     newPassword: v.string(),
   },
   handler: async (ctx, args): Promise<AuthResult> => {
-    if (args.newPassword.length < 8) {
-      throw new Error("Password must be at least 8 characters");
+    const strength = checkPasswordStrength(args.newPassword);
+    if (strength.errors.length > 0) {
+      throw new Error(strength.errors[0]!);
     }
 
     const userId = await ctx.runMutation(internal.authMutations.verifyPasswordResetToken, {

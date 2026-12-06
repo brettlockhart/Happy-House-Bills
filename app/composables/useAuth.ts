@@ -1,4 +1,4 @@
-import { computed, inject, ref, readonly } from "vue";
+import { computed, inject, ref, readonly, type Ref } from "vue";
 
 interface Session {
   userId: string;
@@ -8,8 +8,8 @@ interface Session {
 }
 
 export function useClerkAuthWrapper() {
-  // Get session from app.vue's provide
-  const session = ref<Session | null>(null);
+  // Get session from app.vue's provide — this is the actual session ref
+  const session = inject<Ref<Session | null>>("tallyduo-session", ref(null));
   const signOutFn = inject<() => void>("tallyduo-signout", () => {});
 
   const isSignedIn = computed(() => !!session?.value);

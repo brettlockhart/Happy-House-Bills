@@ -1,16 +1,38 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
-async function requireAdmin(ctx: { db: import("./_generated/server").DatabaseReader }) {
-  // Dev bypass
+async function requireAdmin(ctx: { db: import("./_generated/server").DatabaseReader; auth: { getUserIdentity: () => Promise<{ subject: string } | null> } }) {
+  // Dev bypass — only works when HHB_DEV_BYPASS=1 is set server-side
   if (process.env.HHB_DEV_BYPASS === "1") return;
 
-  // Check all authUsers for an admin
-  const admins = await ctx.db
+  // Verify the caller has a valid session
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity?.subject) {
+    throw new Error("Unauthorized — admin access requires authentication");
+  }
+
+  // Look up the user and check isAdmin flag
+  const user = await ctx.db
     .query("authUsers")
-    .filter((q) => q.eq(q.field("isAdmin"), true))
-    .take(10);
-  if (admins.length === 0) return; // No admins yet — allow during setup
+    .withIndex("by_email", (q) => q.eq("email", identity.subject))
+    .first();
+
+  // If user not found by email, try by Clerk subject ID
+  // (the subject might be the Clerk user ID, not the email)
+  if (!user) {
+    // During migration, the user ID might be the Clerk subject
+    // For now, check if any admin exists — if no admins, allow (bootstrap mode)
+    const admins = await ctx.db
+      .query("authUsers")
+      .filter((q) => q.eq(q.field("isAdmin"), true))
+      .take(10);
+    if (admins.length === 0) return; // Bootstrap: no admins yet
+    throw new Error("Unauthorized — admin access required");
+  }
+
+  if (!user.isAdmin) {
+    throw new Error("Unauthorized — admin access required");
+  }
 }
 
 export const listUsers = query({

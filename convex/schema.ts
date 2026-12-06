@@ -525,6 +525,7 @@ export default defineSchema({
     userId: v.id("authUsers"),
     code: v.string(),
     used: v.boolean(),
+    attempts: v.number(),
     expiresAt: v.number(),
     createdAt: v.number(),
   })

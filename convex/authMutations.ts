@@ -271,10 +271,20 @@ export const createVerificationCode = internalMutation({
     code: v.string(),
   },
   handler: async (ctx, args) => {
+    // Invalidate all prior unused codes for this user
+    const existing = await ctx.db
+      .query("authVerificationCodes")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .filter((q) => q.eq(q.field("used"), false))
+      .collect();
+    for (const c of existing) {
+      await ctx.db.patch(c._id, { used: true });
+    }
     await ctx.db.insert("authVerificationCodes", {
       userId: args.userId,
       code: args.code,
       used: false,
+      attempts: 0,
       expiresAt: Date.now() + 10 * 60 * 1000,
       createdAt: Date.now(),
     });
@@ -287,15 +297,32 @@ export const verifyCode = internalMutation({
     code: v.string(),
   },
   handler: async (ctx, args) => {
+    // Find the most recent unused, non-expired code for this user
     const record = await ctx.db
       .query("authVerificationCodes")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
       .filter((q) => q.eq(q.field("used"), false))
       .filter((q) => q.gt(q.field("expiresAt"), Date.now()))
       .first();
-    if (!record || record.code !== args.code) {
+
+    if (!record) {
       return false;
     }
+
+    // Check attempt limit (5 max)
+    if (record.attempts >= 5) {
+      await ctx.db.patch(record._id, { used: true });
+      return false;
+    }
+
+    // Increment attempts
+    await ctx.db.patch(record._id, { attempts: record.attempts + 1 });
+
+    if (record.code !== args.code) {
+      return false;
+    }
+
+    // Correct code — mark as used and verify email
     await ctx.db.patch(record._id, { used: true });
     await ctx.db.patch(args.userId, {
       emailVerified: true,

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { useCurrency } from "~/composables/useCurrency";
+import { useAuth } from "~/composables/useAuth";
 
 const { currencies, currencyMeta, orgCurrency } = useCurrency();
+const { signOut } = useAuth();
 
 const step = ref(1);
 const householdName = ref("");
@@ -15,9 +17,7 @@ const errorMessage = ref("");
 const { createOrg, invitePartner } = useOrgs();
 
 function handleSignOut() {
-  if (typeof localStorage !== "undefined") {
-    localStorage.removeItem("tallyduo-session");
-  }
+  signOut();
   window.location.href = "/";
 }
 
