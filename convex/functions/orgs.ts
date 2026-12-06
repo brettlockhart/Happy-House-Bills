@@ -206,6 +206,89 @@ export const getOrgCurrency = query({
   },
 });
 
+export const updateSplit = mutation({
+  args: {
+    split: v.number(),
+    bypass: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    let org = await ctx.db
+      .query("orgs")
+      .withIndex("by_slug", (q) => q.eq("slug", orgId))
+      .first();
+    if (!org) {
+      org = await ctx.db
+        .query("orgs")
+        .filter((q) => q.eq(q.field("createdBy"), userId))
+        .first();
+    }
+    if (!org) throw new Error("Organisation not found");
+    if (args.split < 0 || args.split > 100 || !Number.isInteger(args.split)) {
+      throw new Error("Split must be an integer between 0 and 100");
+    }
+    await ctx.db.patch(org._id, {
+      defaultSplit: args.split,
+      updatedAt: Date.now(),
+    });
+    return { split: args.split };
+  },
+});
+
+export const updateCategorySplits = mutation({
+  args: {
+    splits: v.string(),  // JSON string
+    bypass: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    let org = await ctx.db
+      .query("orgs")
+      .withIndex("by_slug", (q) => q.eq("slug", orgId))
+      .first();
+    if (!org) {
+      org = await ctx.db
+        .query("orgs")
+        .filter((q) => q.eq(q.field("createdBy"), userId))
+        .first();
+    }
+    if (!org) throw new Error("Organisation not found");
+    // Validate JSON
+    try {
+      JSON.parse(args.splits);
+    } catch {
+      throw new Error("Invalid splits data");
+    }
+    await ctx.db.patch(org._id, {
+      categorySplits: args.splits,
+      updatedAt: Date.now(),
+    });
+    return { success: true };
+  },
+});
+
+export const getSplitSettings = query({
+  args: { bypass: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    let org = await ctx.db
+      .query("orgs")
+      .withIndex("by_slug", (q) => q.eq("slug", orgId))
+      .first();
+    if (!org) {
+      org = await ctx.db
+        .query("orgs")
+        .filter((q) => q.eq(q.field("createdBy"), userId))
+        .first();
+    }
+    if (!org) return null;
+    return {
+      defaultSplit: org.defaultSplit ?? 50,
+      categorySplits: org.categorySplits ? JSON.parse(org.categorySplits) : null,
+    };
+  },
+});
+
 export const getMembership = internalQuery({
   args: { orgId: v.string(), userId: v.string() },
   handler: async (ctx, args) => {

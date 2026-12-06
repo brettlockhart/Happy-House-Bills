@@ -1,17 +1,74 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
+import { useConvexQuery, useConvexMutation } from "convex-vue";
+import { api } from "~~/convex/_generated/api";
 import { useAuth } from "~/composables/useAuth";
 import { useMembers } from "~/composables/useTeams";
 import { usePendingInvites, useOrgs } from "~/composables/useOrgs";
 import { useExpenses } from "~/composables/useExpenses";
 import { formatCurrencyAmount } from "~/composables/useCurrency";
-import { formatRelativeDate } from "~/utils/formatting";
+import SplitPie from "~/components/SplitPie.vue";
 
 const { userId } = useAuth();
 const { data: members } = useMembers();
 const { data: pendingInvites } = usePendingInvites();
 const { invitePartner } = useOrgs();
 const { data: expenses } = useExpenses();
+
+// Split settings
+const splitSettings = useConvexQuery(api.functions.orgs.getSplitSettings, () => ({
+  bypass: import.meta.dev,
+}));
+const updateSplitMutation = useConvexMutation(api.functions.orgs.updateSplit);
+
+const defaultSplit = ref(50);
+const categorySplitsData = ref<Record<string, Record<string, number>> | null>(null);
+const showCategorySplits = ref(false);
+const savingSplit = ref(false);
+
+watch(() => splitSettings.data.value, (val) => {
+  if (val) {
+    defaultSplit.value = (val as { defaultSplit: number }).defaultSplit;
+    categorySplitsData.value = (val as { categorySplits: Record<string, Record<string, number>> | null }).categorySplits;
+  }
+}, { immediate: true });
+
+// Split people for the pie chart
+const splitPeople = computed(() => {
+  const me = userId.value ?? "me";
+  const partnerMember = (members.value as Array<{ userId: string }>)
+    .find((m) => m.userId !== me);
+  return [
+    {
+      id: me,
+      name: "You",
+      color: "#F97316",
+      percent: defaultSplit.value,
+    },
+    {
+      id: partnerMember?.userId ?? "partner",
+      name: "Partner",
+      color: "#0d9488",
+      percent: 100 - defaultSplit.value,
+    },
+  ];
+});
+
+function handleSplitUpdate(people: Array<{ id: string; percent: number }>) {
+  const me = people.find((p) => p.id === userId.value) || people[0];
+  defaultSplit.value = me.percent;
+}
+
+async function saveSplit() {
+  savingSplit.value = true;
+  try {
+    await updateSplitMutation.mutate({ split: defaultSplit.value, bypass: import.meta.dev });
+  } catch {
+    // Split save failed — user can retry
+  } finally {
+    savingSplit.value = false;
+  }
+}
 
 // Partner state
 const partner = computed(() => {
@@ -71,23 +128,34 @@ async function handleResendInvite() {
   }
 }
 
-// Partner activity
-const recentActivity = computed(() => {
-  const allExpenses = (expenses.value as Array<Record<string, unknown>>)
-    .map((e) => ({ ...e, type: "expense", _sortTime: e.createdAt as number }))
-    .sort((a, b) => b._sortTime - a._sortTime)
-    .slice(0, 15);
-  return allExpenses;
+// Partner summary
+const partnerExpenseCount = computed(() => {
+  const me = userId.value;
+  return (expenses.value as Array<Record<string, unknown>>)
+    .filter((e) => e.enteredBy !== me && e.enteredBy !== undefined)
+    .length;
 });
 
-function activityLabel(item: Record<string, unknown>): string {
-  const isMine = item.enteredBy === userId.value;
-  const who = isMine ? "You" : "Your partner";
-  const action = item.type === "settlement" ? "recorded a settlement" : "added an expense";
-  const amount = formatCurrencyAmount(item.amount as number);
-  const store = item.store ? ` at ${item.store}` : "";
-  return `${who} ${action} ${amount}${store}`;
-}
+const partnerTotalAmount = computed(() => {
+  const me = userId.value;
+  return (expenses.value as Array<Record<string, unknown>>)
+    .filter((e) => e.enteredBy !== me && e.enteredBy !== undefined)
+    .reduce((sum, e) => sum + (e.amount as number), 0);
+});
+
+const myExpenseCount = computed(() => {
+  const me = userId.value;
+  return (expenses.value as Array<Record<string, unknown>>)
+    .filter((e) => e.enteredBy === me)
+    .length;
+});
+
+const myTotalAmount = computed(() => {
+  const me = userId.value;
+  return (expenses.value as Array<Record<string, unknown>>)
+    .filter((e) => e.enteredBy === me)
+    .reduce((sum, e) => sum + (e.amount as number), 0);
+});
 </script>
 
 <template>
@@ -148,7 +216,7 @@ function activityLabel(item: Record<string, unknown>): string {
       <p v-if="inviteError" class="partner-error" role="alert">{{ inviteError }}</p>
     </div>
 
-    <!-- Partner connected -->
+    <!-- Partner connected — show split + summary -->
     <div v-else class="partner-connected">
       <!-- Partner info card -->
       <section class="partner-card">
@@ -163,23 +231,64 @@ function activityLabel(item: Record<string, unknown>): string {
         </div>
       </section>
 
-      <!-- Shared activity feed -->
-      <section class="partner-activity">
-        <h2 class="partner-section__title">Recent Activity</h2>
-        <div v-if="recentActivity.length === 0" class="partner-empty-activity">
-          No activity yet. Add your first expense to get started.
+      <!-- Split pie chart -->
+      <section class="split-section">
+        <h2 class="partner-section__title">Default Split</h2>
+        <p class="partner-section__desc">
+          Drag the dividers to set how expenses are split by default.
+          This applies to all new expenses unless overridden per expense or per category.
+        </p>
+        <SplitPie
+          :people="splitPeople"
+          :amount="100"
+          label="Default Split"
+          @update="handleSplitUpdate"
+        />
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--primary"
+          :disabled="savingSplit"
+          @click="saveSplit"
+        >
+          {{ savingSplit ? "Saving..." : "Save Split" }}
+        </button>
+      </section>
+
+      <!-- Category split (progressive disclosure) -->
+      <section class="split-section">
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--secondary"
+          @click="showCategorySplits = !showCategorySplits"
+        >
+          {{ showCategorySplits ? "Hide" : "Set per-category split" }}
+        </button>
+        <div v-if="showCategorySplits" class="category-splits">
+          <p class="partner-section__desc">
+            Override the default split for specific categories. Most couples don't need this.
+          </p>
+          <!-- Category split UI will be expanded here -->
+          <p class="category-splits-placeholder">
+            Per-category split configuration coming soon. For now, all expenses use the default split.
+          </p>
         </div>
-        <ul v-else class="activity-list">
-          <li v-for="item in recentActivity" :key="item._id as string" class="activity-item">
-            <span class="activity-item__icon" aria-hidden="true">
-              {{ item.type === "settlement" ? "&#8652;" : "&#128179;" }}
-            </span>
-            <div class="activity-item__content">
-              <span class="activity-item__text">{{ activityLabel(item) }}</span>
-              <span class="activity-item__date">{{ formatRelativeDate(item._sortTime) }}</span>
-            </div>
-          </li>
-        </ul>
+      </section>
+
+      <!-- Partner summary -->
+      <section class="summary-section">
+        <h2 class="partner-section__title">Summary</h2>
+        <div class="summary-grid">
+          <div class="summary-card">
+            <span class="summary-card__label">Your expenses</span>
+            <span class="summary-card__value">{{ myExpenseCount }}</span>
+            <span class="summary-card__sub">{{ formatCurrencyAmount(myTotalAmount) }}</span>
+          </div>
+          <div class="summary-card">
+            <span class="summary-card__label">Partner's expenses</span>
+            <span class="summary-card__value">{{ partnerExpenseCount }}</span>
+            <span class="summary-card__sub">{{ formatCurrencyAmount(partnerTotalAmount) }}</span>
+          </div>
+        </div>
       </section>
     </div>
   </div>
@@ -201,7 +310,7 @@ function activityLabel(item: Record<string, unknown>): string {
   margin: 0;
 }
 
-/* Empty state — invite form */
+/* Empty state */
 .partner-empty {
   display: flex;
   flex-direction: column;
@@ -254,7 +363,7 @@ function activityLabel(item: Record<string, unknown>): string {
   border-radius: var(--hhb-radius);
 }
 
-/* Pending state — invite sent */
+/* Pending state */
 .partner-pending {
   display: flex;
   flex-direction: column;
@@ -279,7 +388,6 @@ function activityLabel(item: Record<string, unknown>): string {
   font-size: var(--hhb-text-sm);
   color: var(--hhb-color-text-secondary);
   max-width: 24rem;
-  line-height: var(--hhb-leading-normal);
   margin: 0;
 }
 
@@ -289,7 +397,7 @@ function activityLabel(item: Record<string, unknown>): string {
   margin-top: var(--hhb-space-2);
 }
 
-/* Connected — partner info card */
+/* Connected — partner card */
 .partner-card {
   display: flex;
   align-items: center;
@@ -341,66 +449,74 @@ function activityLabel(item: Record<string, unknown>): string {
   color: var(--hhb-color-warning);
 }
 
-/* Activity feed */
-.partner-activity {
-  margin-top: var(--hhb-space-6);
+/* Split section */
+.split-section {
+  margin-bottom: var(--hhb-space-6);
 }
 
 .partner-section__title {
   font-size: var(--hhb-text-lg);
   font-weight: var(--hhb-font-semibold);
-  margin: 0 0 var(--hhb-space-4);
+  margin: 0 0 var(--hhb-space-2);
 }
 
-.partner-empty-activity {
-  padding: var(--hhb-space-6);
-  text-align: center;
-  color: var(--hhb-color-text-muted);
+.partner-section__desc {
   font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+  margin: 0 0 var(--hhb-space-4);
+  line-height: var(--hhb-leading-normal);
+}
+
+.category-splits {
+  margin-top: var(--hhb-space-4);
+}
+
+.category-splits-placeholder {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-muted);
+  padding: var(--hhb-space-4);
+  background: var(--hhb-color-bg-elevated);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  text-align: center;
+}
+
+/* Summary */
+.summary-section {
+  margin-top: var(--hhb-space-6);
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--hhb-space-3);
+}
+
+.summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--hhb-space-4);
   background: var(--hhb-color-bg-elevated);
   border: 1px solid var(--hhb-color-border);
   border-radius: var(--hhb-radius);
 }
 
-.activity-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.activity-item {
-  display: flex;
-  align-items: center;
-  gap: var(--hhb-space-3);
-  padding: var(--hhb-space-3) var(--hhb-space-4);
-  border-bottom: 1px solid var(--hhb-color-border);
-}
-
-.activity-item:last-child {
-  border-bottom: none;
-}
-
-.activity-item__icon {
-  font-size: 1.25rem;
-  width: 1.5rem;
-  text-align: center;
-}
-
-.activity-item__content {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1;
-}
-
-.activity-item__text {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text);
-}
-
-.activity-item__date {
+.summary-card__label {
   font-size: var(--hhb-text-xs);
   color: var(--hhb-color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.summary-card__value {
+  font-size: var(--hhb-text-2xl);
+  font-weight: var(--hhb-font-bold);
+}
+
+.summary-card__sub {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
 }
 
 @media (max-width: 640px) {
@@ -409,6 +525,9 @@ function activityLabel(item: Record<string, unknown>): string {
   }
   .partner-invite-form .hhb-input {
     min-width: 0;
+  }
+  .summary-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

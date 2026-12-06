@@ -88,6 +88,8 @@ export default defineSchema({
     slug: v.string(),
     createdBy: v.string(),
     baseCurrency: v.optional(v.string()),
+    defaultSplit: v.optional(v.number()),
+    categorySplits: v.optional(v.string()),  // JSON: { "Groceries": { "userId1": 60, "userId2": 40 } }
     emailSettings: v.optional(
       v.object({
         expenseNotifications: v.boolean(),
