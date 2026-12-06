@@ -116,9 +116,9 @@ async function handleVerifyEmail(userId: string) {
 }
 
 async function handleDisableUser(userId: string) {
-  const reason = prompt("Reason for disabling this user? (optional)") || "";
+  if (!confirm("Disable this user? They will be unable to sign in. You can re-enable or archive them later.")) return;
   try {
-    await convexClient.mutation(api.admin.disableUser, { userId: userId as never, reason, sessionToken: sessionToken.value ?? "" });
+    await convexClient.mutation(api.admin.disableUser, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
     await loadData();
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Failed to disable user";
