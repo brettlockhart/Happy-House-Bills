@@ -4,6 +4,7 @@ interface Session {
   userId: string;
   email: string;
   fullName: string | null;
+  emailVerified: boolean;
   sessionToken: string;
 }
 
@@ -44,6 +45,7 @@ export function useClerkAuthWrapper() {
     hasOrg,
     isFullyLoaded,
     sessionToken: computed(() => session?.value?.sessionToken ?? null),
+    emailVerified: computed(() => session?.value?.emailVerified ?? false),
     signOut: signOutFn,
   };
 }

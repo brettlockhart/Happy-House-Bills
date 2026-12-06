@@ -13,6 +13,7 @@ interface Session {
   userId: string;
   email: string;
   fullName: string | null;
+  emailVerified: boolean;
   sessionToken: string;
 }
 

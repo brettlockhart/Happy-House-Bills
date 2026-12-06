@@ -71,6 +71,7 @@ interface AuthResult {
   firstName: string | null;
   lastName: string | null;
   fullName: string | null;
+  emailVerified: boolean;
   sessionToken: string;
 }
 
@@ -100,6 +101,7 @@ function extractUserInfo(user: {
   firstName?: string;
   lastName?: string;
   fullName?: string;
+  emailVerified?: boolean;
 }): Omit<AuthResult, "sessionToken"> {
   return {
     userId: user._id,
@@ -107,6 +109,7 @@ function extractUserInfo(user: {
     firstName: user.firstName ?? null,
     lastName: user.lastName ?? null,
     fullName: user.fullName ?? null,
+    emailVerified: user.emailVerified ?? false,
   };
 }
 

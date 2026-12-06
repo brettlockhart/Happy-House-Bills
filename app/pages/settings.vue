@@ -9,6 +9,27 @@ import { useAuth } from "~/composables/useAuth";
 import { usePendingInvites, useOrgs } from "~/composables/useOrgs";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
+const { userId, signOut, emailVerified, sessionToken } = useAuth();
+const convexClient = useConvexClient();
+
+const verifyResendLoading = ref(false);
+const verifyResendError = ref<string | null>(null);
+const verifyResendSent = ref(false);
+
+async function handleResendVerifyCode() {
+  if (!sessionToken.value) return;
+  verifyResendLoading.value = true;
+  verifyResendError.value = null;
+  try {
+    await convexClient.action(api.authAuth.sendVerificationCode, { sessionToken: sessionToken.value });
+    verifyResendSent.value = true;
+    setTimeout(() => { verifyResendSent.value = false; }, 3000);
+  } catch (e: unknown) {
+    verifyResendError.value = (e as Error)?.message || "Failed to send code";
+  } finally {
+    verifyResendLoading.value = false;
+  }
+}
 
 // Suggested currencies based on browser language
 const TOP_BY_LANG: Record<string, string[]> = {
@@ -38,11 +59,9 @@ const suggestedCurrencies = computed(() => {
 const otherCurrencies = computed(() => currencies.filter((c) => !suggestedCurrencies.value.includes(c)));
 const { format: dateFormat, setFormat, availableFormats } = useDateFormat();
 const { data: members } = useMembers();
-const { userId, signOut } = useAuth();
 const { data: pendingInvites } = usePendingInvites();
 const { invitePartner } = useOrgs();
 const bypass = import.meta.dev;
-const convexClient = useConvexClient();
 
 const formatLabels: Record<string, string> = {
   "dd/mm/yyyy": "25/12/2025",
@@ -274,6 +293,33 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
           </div>
           <p v-if="nameSaved" class="settings-saved">Saved!</p>
           <p v-if="nameError" class="settings-error">{{ nameError }}</p>
+        </div>
+      </section>
+
+      <!-- Email Verification -->
+      <section class="settings-section">
+        <h2 class="settings-section__title">Email Verification</h2>
+        <div v-if="emailVerified" class="settings-field">
+          <div class="settings-field__label">
+            <span>Email verified</span>
+            <span class="settings-field__desc">Your email has been verified.</span>
+          </div>
+          <span class="verify-badge verify-badge--ok">&#10003; Verified</span>
+        </div>
+        <div v-else class="settings-field">
+          <div class="settings-field__label">
+            <span>Email not verified</span>
+            <span class="settings-field__desc">Verify your email to secure your account.</span>
+          </div>
+          <button
+            type="button"
+            class="hhb-btn hhb-btn--primary hhb-btn--sm"
+            :disabled="verifyResendLoading"
+            @click="handleResendVerifyCode"
+          >
+            {{ verifyResendLoading ? "Sending..." : verifyResendSent ? "Sent!" : "Send Verification Code" }}
+          </button>
+          <p v-if="verifyResendError" class="settings-error">{{ verifyResendError }}</p>
         </div>
       </section>
 
@@ -651,6 +697,18 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   font-size: var(--hhb-text-sm);
   color: var(--hhb-color-success);
   margin-top: var(--hhb-space-1);
+}
+
+.verify-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: var(--hhb-radius-full);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-medium);
+}
+.verify-badge--ok {
+  background: var(--hhb-color-success-subtle);
+  color: var(--hhb-color-success);
 }
 
 .settings-error {

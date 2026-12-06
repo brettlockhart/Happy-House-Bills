@@ -13,12 +13,38 @@ import NotificationPreferencesModal from "~/components/NotificationPreferencesMo
 import { formatCurrencyAmount } from "~/composables/useCurrency";
 import type { Id } from "~/convex/_generated/dataModel";
 
-const { userId, orgId } = useAuth();
+const { userId, orgId, emailVerified, sessionToken } = useAuth();
 const { createExpense, updateExpense, deleteExpense } = useExpenses();
 const { balance, owesWhom } = useBalance();
 const { createSettlement } = useSettlements();
 const { data: members } = useMembers();
 const { pendingUpgrades, isUpgrading, syncWhenOnline, upgradeReceipt, dismissReceipt } = useReceiptAI();
+
+const showVerifyNag = ref(false);
+const verifyDismissed = ref(false);
+const resendingCode = ref(false);
+const resendError = ref<string | null>(null);
+const resendSent = ref(false);
+
+watchEffect(() => {
+  showVerifyNag.value = !emailVerified.value && !verifyDismissed.value;
+});
+
+async function handleResendCode() {
+  if (!sessionToken.value) return;
+  resendingCode.value = true;
+  resendError.value = null;
+  try {
+    const convex = useConvexClient();
+    await convex.action(api.authAuth.sendVerificationCode, { sessionToken: sessionToken.value });
+    resendSent.value = true;
+    setTimeout(() => { resendSent.value = false; }, 3000);
+  } catch (e: unknown) {
+    resendError.value = (e as Error)?.message || "Failed to send verification code";
+  } finally {
+    resendingCode.value = false;
+  }
+}
 
 const orgDetails = useConvexQuery(api.functions.orgs.getOrgDetails, () => ({
   bypass: import.meta.dev,
@@ -205,6 +231,28 @@ async function handleAIReviewDismiss(id: string) {
 <template>
   <div class="hhb-page">
     <header class="hhb-header">
+      <!-- Email verification nag banner -->
+      <div v-if="showVerifyNag" class="verify-nag" role="status">
+        <span class="verify-nag__icon" aria-hidden="true">&#9993;</span>
+        <span class="verify-nag__text">Please verify your email to secure your account.</span>
+        <button
+          type="button"
+          class="verify-nag__resend"
+          :disabled="resendingCode"
+          @click="handleResendCode"
+        >
+          {{ resendingCode ? "Sending..." : resendSent ? "Sent!" : "Resend code" }}
+        </button>
+        <button
+          type="button"
+          class="verify-nag__close"
+          aria-label="Dismiss verification reminder"
+          @click="verifyDismissed = true"
+        >
+          &#10005;
+        </button>
+      </div>
+
       <div class="flex items-center justify-between">
         <h1>{{ householdName }}</h1>
       </div>
@@ -361,7 +409,76 @@ async function handleAIReviewDismiss(id: string) {
   .hhb-page {
     padding: var(--hhb-space-3);
   }
-  .hhb-header {
+.verify-nag {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-3);
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  margin-bottom: var(--hhb-space-3);
+  background: var(--hhb-color-warning-subtle);
+  border: 1px solid var(--hhb-color-warning);
+  border-radius: var(--hhb-radius);
+  font-size: var(--hhb-text-sm);
+}
+
+.verify-nag__icon {
+  font-size: 1rem;
+  color: var(--hhb-color-warning);
+}
+
+.verify-nag__text {
+  flex: 1;
+  color: var(--hhb-color-text);
+}
+
+.verify-nag__resend {
+  padding: var(--hhb-space-1) var(--hhb-space-3);
+  background: var(--hhb-color-primary);
+  color: var(--hhb-color-primary-contrast);
+  border: none;
+  border-radius: var(--hhb-radius-sm);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-medium);
+  font-family: var(--hhb-font-sans);
+  cursor: pointer;
+  min-height: 32px;
+  white-space: nowrap;
+}
+
+.verify-nag__resend:hover:not(:disabled) {
+  background: var(--hhb-color-primary-dark);
+}
+
+.verify-nag__resend:disabled {
+  opacity: 0.6;
+}
+
+.verify-nag__close {
+  background: none;
+  border: none;
+  color: var(--hhb-color-text-muted);
+  cursor: pointer;
+  font-size: 1rem;
+  padding: 0.25rem;
+  min-height: 32px;
+  min-width: 32px;
+}
+
+.verify-nag__close:hover {
+  color: var(--hhb-color-text);
+}
+
+@media (max-width: 640px) {
+  .verify-nag {
+    flex-wrap: wrap;
+    gap: var(--hhb-space-1);
+  }
+  .verify-nag__text {
+    width: 100%;
+  }
+}
+
+.hhb-header {
     padding: var(--hhb-space-3);
   }
   .hhb-balance-banner {
