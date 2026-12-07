@@ -1,0 +1,388 @@
+<script setup lang="ts">
+import { ref, computed, onMounted } from "vue";
+import { useConvexClient } from "convex-vue";
+import { api } from "~~/convex/_generated/api";
+
+const convexClient = useConvexClient();
+const isOpen = ref(false);
+const households = ref<Array<{
+  _id: string;
+  name: string;
+  householdType: string;
+  householdDescription: string | null;
+  role: string;
+}>>([]);
+const loading = ref(true);
+const showCreateForm = ref(false);
+const newHouseholdName = ref("");
+const newHouseholdType = ref("custom");
+const newHouseholdDescription = ref("");
+const creating = ref(false);
+const createError = ref<string | null>(null);
+
+const activeHouseholdId = ref<string | null>(
+  typeof localStorage !== "undefined"
+    ? localStorage.getItem("tallyduo-active-household")
+    : null
+);
+
+const householdTypes: Array<{ value: string; label: string; icon: string }> = [
+  { value: "couples", label: "Couple", icon: "💑" },
+  { value: "coparenting", label: "Co-parenting", icon: "👨‍👧" },
+  { value: "flatmates", label: "Flatmates", icon: "🏠" },
+  { value: "family", label: "Family", icon: "👨‍👩‍👧‍👦" },
+  { value: "business", label: "Business Partners", icon: "💼" },
+  { value: "custom", label: "Custom", icon: "⚙️" },
+];
+
+function householdTypeLabel(type: string): string {
+  return householdTypes.find((t) => t.value === type)?.label || "Custom";
+}
+
+function householdTypeIcon(type: string): string {
+  return householdTypes.find((t) => t.value === type)?.icon || "⚙️";
+}
+
+async function loadHouseholds() {
+  loading.value = true;
+  try {
+    households.value = await convexClient.query(api.functions.orgs.getOrgs, {}) as typeof households.value;
+    if (!activeHouseholdId.value && households.value.length > 0) {
+      activeHouseholdId.value = households.value[0]!._id;
+      saveActive();
+    }
+  } catch {
+    // Non-critical
+  } finally {
+    loading.value = false;
+  }
+}
+
+function saveActive() {
+  if (typeof localStorage !== "undefined" && activeHouseholdId.value) {
+    localStorage.setItem("tallyduo-active-household", activeHouseholdId.value);
+  }
+}
+
+const activeHousehold = computed(() => {
+  return households.value.find((h) => h._id === activeHouseholdId.value);
+});
+
+function switchHousehold(id: string) {
+  activeHouseholdId.value = id;
+  saveActive();
+  isOpen.value = false;
+  if (typeof window !== "undefined") {
+    window.location.reload();
+  }
+}
+
+async function handleCreateHousehold() {
+  if (!newHouseholdName.value.trim()) return;
+  creating.value = true;
+  createError.value = null;
+  try {
+    await convexClient.mutation(api.functions.orgs.createOrg, {
+      name: newHouseholdName.value.trim(),
+      householdType: newHouseholdType.value,
+      householdDescription: newHouseholdDescription.value.trim() || undefined,
+    });
+    await loadHouseholds();
+    showCreateForm.value = false;
+    newHouseholdName.value = "";
+    newHouseholdDescription.value = "";
+  } catch (e: unknown) {
+    createError.value = (e as Error)?.message || "Failed to create household";
+  } finally {
+    creating.value = false;
+  }
+}
+
+onMounted(loadHouseholds);
+</script>
+
+<template>
+  <div class="household-switcher">
+    <!-- Active household button -->
+    <button
+      class="household-switcher__btn"
+      :aria-expanded="isOpen"
+      @click="isOpen = !isOpen"
+    >
+      <span class="household-switcher__icon">{{ householdTypeIcon(activeHousehold?.householdType || "custom") }}</span>
+      <div class="household-switcher__info">
+        <span class="household-switcher__name">{{ activeHousehold?.name || "Select household" }}</span>
+        <span class="household-switcher__type">{{ householdTypeLabel(activeHousehold?.householdType || "custom") }}</span>
+      </div>
+      <span class="household-switcher__chevron" :class="{ 'is-open': isOpen }" aria-hidden="true">&#9662;</span>
+    </button>
+
+    <!-- Dropdown -->
+    <div v-if="isOpen" class="household-switcher__dropdown" @click.stop>
+      <!-- Household list -->
+      <ul class="household-switcher__list">
+        <li
+          v-for="household in households"
+          :key="household._id"
+          class="household-switcher__item"
+          :class="{ 'is-active': household._id === activeHouseholdId }"
+          @click="switchHousehold(household._id)"
+        >
+          <span class="household-switcher__item-icon">{{ householdTypeIcon(household.householdType) }}</span>
+          <div class="household-switcher__item-info">
+            <span class="household-switcher__item-name">{{ household.name }}</span>
+            <span v-if="household.householdDescription" class="household-switcher__item-desc">{{ household.householdDescription }}</span>
+          </div>
+          <span v-if="household._id === activeHouseholdId" class="household-switcher__item-check" aria-hidden="true">&#10003;</span>
+        </li>
+      </ul>
+
+      <!-- Create new household -->
+      <button
+        v-if="!showCreateForm"
+        class="household-switcher__create-btn"
+        @click="showCreateForm = true"
+      >
+        + Create new household
+      </button>
+
+      <div v-else class="household-switcher__create-form">
+        <h3 class="household-switcher__create-title">New Household</h3>
+        <div class="household-switcher__field">
+          <label class="household-switcher__label">Name</label>
+          <input
+            v-model="newHouseholdName"
+            type="text"
+            class="hhb-input"
+            placeholder="e.g. Our Home"
+            maxlength="100"
+          >
+        </div>
+        <div class="household-switcher__field">
+          <label class="household-switcher__label">Type</label>
+          <select v-model="newHouseholdType" class="hhb-input">
+            <option v-for="t in householdTypes" :key="t.value" :value="t.value">
+              {{ t.icon }} {{ t.label }}
+            </option>
+          </select>
+        </div>
+        <div class="household-switcher__field">
+          <label class="household-switcher__label">Description (optional)</label>
+          <input
+            v-model="newHouseholdDescription"
+            type="text"
+            class="hhb-input"
+            placeholder="e.g. Expenses for our son Liam"
+            maxlength="200"
+          >
+        </div>
+        <p v-if="createError" class="household-switcher__error" role="alert">{{ createError }}</p>
+        <div class="household-switcher__create-actions">
+          <button type="button" class="hhb-btn hhb-btn--sm hhb-btn--ghost" @click="showCreateForm = false; createError = null">Cancel</button>
+          <button
+            type="button"
+            class="hhb-btn hhb-btn--sm hhb-btn--primary"
+            :disabled="creating || !newHouseholdName.trim()"
+            @click="handleCreateHousehold"
+          >
+            {{ creating ? "Creating..." : "Create" }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.household-switcher {
+  position: relative;
+  margin-bottom: var(--hhb-space-2);
+}
+
+.household-switcher__btn {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  width: 100%;
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  background: var(--hhb-color-bg-alt);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--hhb-font-sans);
+  transition: border-color var(--hhb-transition);
+}
+
+.household-switcher__btn:hover {
+  border-color: var(--hhb-color-border-strong);
+}
+
+.household-switcher__icon {
+  font-size: 1.25rem;
+  flex-shrink: 0;
+}
+
+.household-switcher__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.household-switcher__name {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-semibold);
+  color: var(--hhb-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.household-switcher__type {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+}
+
+.household-switcher__chevron {
+  font-size: 0.625rem;
+  color: var(--hhb-color-text-muted);
+  transition: transform var(--hhb-transition);
+  flex-shrink: 0;
+}
+
+.household-switcher__chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.household-switcher__dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background: var(--hhb-color-bg-elevated);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  box-shadow: var(--hhb-shadow-md);
+  padding: var(--hhb-space-2);
+}
+
+.household-switcher__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.household-switcher__item {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  border-radius: var(--hhb-radius-sm);
+  cursor: pointer;
+  transition: background var(--hhb-transition);
+}
+
+.household-switcher__item:hover {
+  background: var(--hhb-color-bg-alt);
+}
+
+.household-switcher__item.is-active {
+  background: var(--hhb-color-primary-subtle);
+}
+
+.household-switcher__item-icon {
+  font-size: 1.125rem;
+  flex-shrink: 0;
+}
+
+.household-switcher__item-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.household-switcher__item-name {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-text);
+}
+
+.household-switcher__item-desc {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.household-switcher__item-check {
+  color: var(--hhb-color-primary);
+  font-size: var(--hhb-text-sm);
+  flex-shrink: 0;
+}
+
+.household-switcher__create-btn {
+  width: 100%;
+  margin-top: var(--hhb-space-2);
+  padding: var(--hhb-space-2);
+  background: none;
+  border: 1px dashed var(--hhb-color-border-strong);
+  border-radius: var(--hhb-radius-sm);
+  color: var(--hhb-color-text-secondary);
+  font-size: var(--hhb-text-sm);
+  font-family: var(--hhb-font-sans);
+  cursor: pointer;
+  transition: all var(--hhb-transition);
+}
+
+.household-switcher__create-btn:hover {
+  background: var(--hhb-color-bg-alt);
+  border-color: var(--hhb-color-primary);
+  color: var(--hhb-color-primary);
+}
+
+.household-switcher__create-form {
+  margin-top: var(--hhb-space-2);
+  padding-top: var(--hhb-space-2);
+  border-top: 1px solid var(--hhb-color-border);
+}
+
+.household-switcher__create-title {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-semibold);
+  margin: 0 0 var(--hhb-space-3);
+}
+
+.household-switcher__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-1);
+  margin-bottom: var(--hhb-space-3);
+}
+
+.household-switcher__label {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-secondary);
+  font-weight: var(--hhb-font-medium);
+}
+
+.household-switcher__error {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-error);
+  margin: var(--hhb-space-1) 0;
+}
+
+.household-switcher__create-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--hhb-space-2);
+}
+</style>

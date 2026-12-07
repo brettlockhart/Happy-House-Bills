@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useAuth } from "~/composables/useAuth";
 import NotificationBell from "~/components/NotificationBell.vue";
+import HouseholdSwitcher from "~/components/HouseholdSwitcher.vue";
 
 const { user, signOut } = useAuth();
 const isNotificationsOpen = ref(false);
@@ -139,6 +140,9 @@ if (typeof document !== "undefined") {
     <div class="hhb-body">
       <!-- Left sidebar (subnav) -->
       <aside class="hhb-sidebar" :class="{ 'is-open': isMobileNavOpen }">
+        <!-- Household switcher at the top -->
+        <HouseholdSwitcher />
+
         <nav class="hhb-sidebar-nav" aria-label="Primary">
           <NuxtLink to="/" class="hhb-sidebar-link" active-class="is-active" @click="closeMobileNav">
             <span class="hhb-sidebar-link__icon" aria-hidden="true">&#8962;</span>

@@ -78,11 +78,22 @@ const langLabel = computed(() => {
 
 const step = ref(1);
 const householdName = ref("");
+const householdType = ref("couples");
+const householdDescription = ref("");
 const partnerEmail = ref("");
 const skipPartner = ref(false);
 const selectedCurrency = ref(orgCurrency.value);
 const isSubmitting = ref(false);
 const errorMessage = ref("");
+
+const householdTypes: Array<{ value: string; label: string; icon: string; desc: string }> = [
+  { value: "couples", label: "Couple", icon: "💑", desc: "Married or partnered, sharing all expenses" },
+  { value: "coparenting", label: "Co-parenting", icon: "👨‍👧", desc: "Shared expenses for a child with an ex" },
+  { value: "flatmates", label: "Flatmates", icon: "🏠", desc: "Rent, utilities, groceries" },
+  { value: "family", label: "Family", icon: "👨‍👩‍👧‍👦", desc: "Parents + children sharing costs" },
+  { value: "business", label: "Business", icon: "💼", desc: "Business partners, shared project" },
+  { value: "custom", label: "Custom", icon: "⚙️", desc: "Any other shared expense arrangement" },
+];
 
 const { createOrg, invitePartner } = useOrgs();
 
@@ -102,7 +113,12 @@ async function handleCreateHousehold() {
   isSubmitting.value = true;
   errorMessage.value = "";
   try {
-    await createOrg({ name: householdName.value.trim(), baseCurrency: selectedCurrency.value });
+    await createOrg({
+      name: householdName.value.trim(),
+      baseCurrency: selectedCurrency.value,
+      householdType: householdType.value,
+      householdDescription: householdDescription.value.trim() || undefined,
+    });
     if (!skipPartner.value && partnerEmail.value.includes("@")) {
       await invitePartner({
         email: partnerEmail.value.trim(),
@@ -131,11 +147,29 @@ async function handleCreateHousehold() {
       <div v-if="step === 1" class="onboard-step">
         <h1 class="onboard-title">Welcome to TallyDuo</h1>
         <p class="onboard-subtitle">
-          The simple way for couples to track shared expenses,
+          The simple way to track shared expenses,
           see who owes what, and settle up without the spreadsheet.
         </p>
 
         <form class="onboard-form" @submit.prevent="step = 2">
+          <div class="field-group">
+            <label>What type of household is this?</label>
+            <div class="household-type-grid">
+              <button
+                v-for="t in householdTypes"
+                :key="t.value"
+                type="button"
+                class="household-type-card"
+                :class="{ 'is-selected': householdType === t.value }"
+                @click="householdType = t.value"
+              >
+                <span class="household-type-card__icon">{{ t.icon }}</span>
+                <span class="household-type-card__label">{{ t.label }}</span>
+                <span class="household-type-card__desc">{{ t.desc }}</span>
+              </button>
+            </div>
+          </div>
+
           <div class="field-group">
             <label for="household-name">Household name</label>
             <input
@@ -144,6 +178,17 @@ async function handleCreateHousehold() {
               type="text"
               placeholder="e.g. Our Home"
               maxlength="100"
+            >
+          </div>
+
+          <div v-if="householdType === 'coparenting' || householdType === 'family'" class="field-group">
+            <label for="household-desc">Description (optional)</label>
+            <input
+              id="household-desc"
+              v-model="householdDescription"
+              type="text"
+              placeholder="e.g. Expenses for our son Liam"
+              maxlength="200"
             >
           </div>
 
@@ -316,6 +361,60 @@ async function handleCreateHousehold() {
 
 .field-group input:focus,
 .field-group select:focus {
+
+/* Household type cards */
+.household-type-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--hhb-space-2);
+}
+
+.household-type-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: var(--hhb-space-3);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-bg);
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--hhb-font-sans);
+  transition: all var(--hhb-transition);
+}
+
+.household-type-card:hover {
+  border-color: var(--hhb-color-primary);
+  background: var(--hhb-color-bg-alt);
+}
+
+.household-type-card.is-selected {
+  border-color: var(--hhb-color-primary);
+  background: var(--hhb-color-primary-subtle);
+}
+
+.household-type-card__icon {
+  font-size: 1.5rem;
+}
+
+.household-type-card__label {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-semibold);
+  color: var(--hhb-color-text);
+}
+
+.household-type-card__desc {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+  line-height: var(--hhb-leading-normal);
+}
+
+@media (max-width: 480px) {
+  .household-type-grid {
+    grid-template-columns: 1fr;
+  }
+}
   outline: none;
   border-color: var(--hhb-color-primary);
   box-shadow: var(--hhb-ring);
