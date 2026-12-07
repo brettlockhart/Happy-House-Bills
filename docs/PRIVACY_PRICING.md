@@ -24,7 +24,7 @@ TallyDuo is **paid-only** (no free tier). One subscription covers all households
 
 | Resource | Included | Overage |
 |----------|----------|---------|
-| AI OCR scans | 100/month | $2 per 50 additional |
+| AI OCR scans | 200/month | $2 per 50 additional |
 | Receipt image storage | 500 images | $1/month per 500 additional |
 | Manual expenses | Unlimited | N/A |
 
@@ -136,9 +136,28 @@ A common scenario: the partner forwards the invite email to their work email, op
 2. Explain: *"Invitations are tied to the email address they were sent to. This protects both you and the household admin from unauthorized access."*
 3. Offer two options:
    - **"Use partner@example.com instead"** — switches the email field back to the invited email (user can then set a password)
-   - **"Ask [admin name] to resend to this email"** — shows: *"If you'd like to use other@email.com, ask [admin name] to send a new invitation to that address from the Partner page."*
+   - **"Ask [admin name] to send you a new invitation"** — shows: *"If you'd like to use a different email, ask [admin name] to send a new invitation to that address from the Partner page in TallyDuo."* No link, no form — just a message. This prevents an interceptor from using a resend link to get an invite sent to their own email.
 
-This handles the honest misunderstanding without being alarming or blocking the user permanently. They can either use the original email (one click) or ask the admin to resend to their preferred email.
+### Admin alert on mismatch attempt
+
+When someone tries to sign up with a non-matching email, the admin receives a notification:
+
+> *"Someone tried to join [Household Name] using the invitation sent to partner@example.com, but they used other@email.com. If this wasn't you or your partner, the invitation link may have been shared or intercepted."*
+
+The admin can then:
+- **Ignore it** — if the partner just forwarded to their work email (honest misunderstanding)
+- **Cancel the invite** — invalidates the old link so no one else can use it
+- **Resend to the correct email** — sends a new invite and cancels the old token
+
+### Admin invite management (Partner page)
+
+The admin sees in the Partner page:
+- **Active invitations** — status: sent, accepted, expired
+- **Failed signup attempts** — shows the attempted email address (so the admin can identify if it's their partner's work email or an unknown person)
+- **"Resend" button** — creates a new invite to a new email, cancels the old token
+- **"Cancel invite" button** — invalidates the token so no one can join with that link
+
+This gives the admin full visibility and control without blocking legitimate users.
 
 ### What no-account users (guests) can NEVER see
 
