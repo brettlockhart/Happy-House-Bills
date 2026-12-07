@@ -113,6 +113,15 @@ The data we're gathering is structured to be analytically valuable, not just use
 - **Priority:** Medium — when transitioning from beta to paid
 - **Details:** See `docs/PRIVACY_PRICING.md` and `docs/STRIPE_SUBSCRIPTION.md`
 
+### Splitwise Migration Import
+- **Goal:** Let Splitwise users export their data and import it into TallyDuo in one step
+- **Flow:** Splitwise → Settings → Export CSV → upload to TallyDuo → auto-import expenses, splits, settlements, balance
+- **Fields mapped:** Date, description, category, cost, currency, paid by, split %
+- **Acquisition value:** "Splitwise alternative with free migration" — the #1 search term for unhappy Splitwise users
+- **Implementation:** CSV parser + batch import Convex action + UI in Settings ("Import from Splitwise")
+- **Priority:** High — biggest acquisition channel before paid marketing
+- **Pitch:** "Switch from Splitwise in 2 minutes. Export, upload, done."
+
 ## Completed
 - [x] Date learning algorithm with corrections + confirmations, recency decay, tiered confidence, timezone, store-specific profiles
 - [x] Auto-categorisation with AI-suggested category from user's custom categories
