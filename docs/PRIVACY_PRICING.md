@@ -24,9 +24,22 @@ TallyDuo is **paid-only** (no free tier). One subscription covers all households
 
 | Resource | Included | Overage |
 |----------|----------|---------|
-| AI OCR scans | 200/month | $2 per 50 additional |
+| AI OCR scans | 500/month | $2 per 50 additional |
 | Receipt image storage | 500 images | $1/month per 500 additional |
 | Manual expenses | Unlimited | N/A |
+
+### OCR abuse monitoring
+
+When a subscription approaches the 500 scan/month limit:
+1. **Auto-alert to app owner** — notification when any subscriber hits 400+ scans/month
+2. **App owner reviews** — check for patterns (rate of scanning, time of day, receipt content)
+3. **Manual increase** — app owner can approve a one-time or recurring quota increase for legitimate heavy users
+4. **Intervention** — if abuse is suspected (e.g., 500 scans in 2 hours, bot-like patterns), the app owner can:
+   - Temporarily suspend OCR access for that subscription
+   - Contact the subscriber for verification
+   - Cancel the subscription if abuse is confirmed
+
+This prevents bot farms from burning through OCR compute while allowing legitimate heavy users (large families, post-trip receipt backlog) to get more scans with owner approval.
 
 ### Invited members (always free)
 
