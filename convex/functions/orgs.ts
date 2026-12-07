@@ -67,7 +67,12 @@ await ctx.db.insert("memberships", {
 export const create = insertOrg;
 
 export const createOrg = mutation({
-  args: { name: v.string(), baseCurrency: v.optional(v.string()) },
+  args: {
+    name: v.string(),
+    baseCurrency: v.optional(v.string()),
+    householdType: v.optional(v.string()),
+    householdDescription: v.optional(v.string()),
+  },
   handler: async (ctx, args): Promise<{ orgId: string }> => {
     const { userId } = await requireAuthenticatedUser(ctx);
     if (!args.name || !args.name.trim()) {
@@ -79,6 +84,8 @@ export const createOrg = mutation({
       slug: userId,
       createdBy: userId,
       baseCurrency: args.baseCurrency || "USD",
+      householdType: args.householdType || "custom",
+      householdDescription: args.householdDescription,
       emailSettings: {
         expenseNotifications: true,
         settlementNotifications: true,
@@ -183,6 +190,11 @@ export const getOrgDetails = query({
     return {
       name: org.name,
       baseCurrency: org.baseCurrency ?? "USD",
+      householdType: org.householdType ?? "custom",
+      householdDescription: org.householdDescription ?? null,
+      approvalThreshold: org.approvalThreshold ?? null,
+      approvalTimeoutDays: org.approvalTimeoutDays ?? null,
+      privacyLevel: org.privacyLevel ?? "transparent",
       orgId,
     };
   },
@@ -286,6 +298,79 @@ export const getSplitSettings = query({
       defaultSplit: org.defaultSplit ?? 50,
       categorySplits: org.categorySplits ? JSON.parse(org.categorySplits) : null,
     };
+  },
+});
+
+export const getOrgs = query({
+  args: { bypass: v.optional(v.boolean()) },
+  handler: async (ctx, _args) => {
+    const { userId } = await requireAuthenticatedUser(ctx);
+    if (!userId) return [];
+
+    const memberships = await ctx.db
+      .query("memberships")
+      .filter((q) => q.eq(q.field("userId"), userId))
+      .filter((q) => q.eq(q.field("status"), "active"))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .collect();
+
+    const orgIds = memberships.map((m) => m.orgId);
+    const orgs = await Promise.all(
+      orgIds.map(async (orgId) => {
+        const org = await ctx.db
+          .query("orgs")
+          .filter((q) => q.eq(q.field("_id"), orgId as never))
+          .first();
+        if (!org) return null;
+        const membership = memberships.find((m) => m.orgId === orgId);
+        return {
+          _id: org._id as string,
+          name: org.name,
+          householdType: org.householdType ?? "custom",
+          householdDescription: org.householdDescription ?? null,
+          role: membership?.role ?? "member",
+        };
+      })
+    );
+    return orgs.filter(Boolean);
+  },
+});
+
+export const updateApprovalSettings = mutation({
+  args: {
+    approvalThreshold: v.optional(v.number()),
+    approvalTimeoutDays: v.optional(v.number()),
+    bypass: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    let org = await ctx.db
+      .query("orgs")
+      .withIndex("by_slug", (q) => q.eq("slug", orgId))
+      .first();
+    if (!org) {
+      org = await ctx.db
+        .query("orgs")
+        .filter((q) => q.eq(q.field("createdBy"), userId))
+        .first();
+    }
+    if (!org) throw new Error("Organisation not found");
+    await ctx.db.patch(org._id, {
+      approvalThreshold: args.approvalThreshold,
+      approvalTimeoutDays: args.approvalTimeoutDays,
+      updatedAt: Date.now(),
+    });
+    return { success: true };
+  },
+});
+
+export const listOrgsWithTimeout = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    return await ctx.db
+      .query("orgs")
+      .filter((q) => q.neq(q.field("approvalTimeoutDays"), undefined))
+      .collect();
   },
 });
 

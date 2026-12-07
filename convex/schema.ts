@@ -40,6 +40,7 @@ export default defineSchema({
       isPersonal: v.optional(v.boolean()),
     }))),
     isPersonal: v.optional(v.boolean()),
+    tagId: v.optional(v.id("householdTags")),
     status: v.union(
       v.literal("pending"),
       v.literal("approved"),
@@ -47,6 +48,7 @@ export default defineSchema({
     ),
     enteredBy: v.string(),
     approvedBy: v.optional(v.string()),
+    approvedAt: v.optional(v.number()),
     rejectReason: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -88,8 +90,13 @@ export default defineSchema({
     slug: v.string(),
     createdBy: v.string(),
     baseCurrency: v.optional(v.string()),
+    householdType: v.optional(v.string()),  // "couples", "coparenting", "flatmates", "family", "business", "custom"
+    householdDescription: v.optional(v.string()),  // e.g. "Expenses for our son Liam"
     defaultSplit: v.optional(v.number()),
-    categorySplits: v.optional(v.string()),  // JSON: { "Groceries": { "userId1": 60, "userId2": 40 } }
+    categorySplits: v.optional(v.string()),
+    approvalThreshold: v.optional(v.number()),  // auto-approve if amount < threshold
+    approvalTimeoutDays: v.optional(v.number()),  // auto-approve after N days
+    privacyLevel: v.optional(v.string()),  // "transparent", "split-only", "admin-only"
     emailSettings: v.optional(
       v.object({
         expenseNotifications: v.boolean(),
@@ -101,7 +108,16 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
   })
-   .index("by_slug", ["slug"]),
+    .index("by_slug", ["slug"]),
+
+  householdTags: defineTable({
+    orgId: v.string(),
+    name: v.string(),
+    tagType: v.string(),  // "child", "project", "other"
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_org", ["orgId"]),
 
   memberships: defineTable({
     orgId: v.string(),

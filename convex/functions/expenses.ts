@@ -1,6 +1,7 @@
-import { internalMutation, mutation, query } from "../_generated/server";
+import { internalMutation, internalAction, internalQuery, mutation, query } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { v } from "convex/values";
+import { internal } from "../_generated/api";
 import { requireAuthenticatedOrg } from "../auth";
 import { assertOrgWriteAccess } from "./permissions";
 import { runDuplicateCheck } from "./duplicateDetection";
@@ -8,7 +9,6 @@ import { assertReceiptUploadsOwned } from "./receiptUpgrades";
 import { sendEmail, renderExpenseNotificationEmail, renderExpenseApprovedEmail, renderExpenseRejectedEmail, checkSensitiveOpRateLimit } from "./email";
 import { clerkRequest } from "./clerk";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internal } from "../_generated/api";
 
 type ExpenseDoc = Doc<"expenses"> & { _id: Id<"expenses"> };
 
@@ -69,6 +69,7 @@ export const create = mutation({
       isPersonal: v.optional(v.boolean()),
     }))),
     isPersonal: v.optional(v.boolean()),
+    tagId: v.optional(v.id("householdTags")),
   },
   handler: async (ctx, args) => {
     const { userId, orgId } = await requireAuthenticatedOrg(ctx);
@@ -163,6 +164,28 @@ export const create = mutation({
     const storageIds = args.receiptImageIds ?? (args.receiptImageId ? [args.receiptImageId] : []);
     await assertReceiptUploadsOwned(ctx, storageIds, orgId);
 
+    // Check approval threshold — auto-approve if amount is below the threshold
+    let autoStatus: "pending" | "approved" = "pending";
+    let autoApprovedBy: string | undefined = undefined;
+    let autoApprovedAt: number | undefined = undefined;
+    if (ctx.db) {
+      let org = await ctx.db
+        .query("orgs")
+        .withIndex("by_slug", (q) => q.eq("slug", orgId))
+        .first();
+      if (!org) {
+        org = await ctx.db
+          .query("orgs")
+          .filter((q) => q.eq(q.field("createdBy"), userId))
+          .first();
+      }
+      if (org?.approvalThreshold && args.amount < org.approvalThreshold) {
+        autoStatus = "approved";
+        autoApprovedBy = userId;
+        autoApprovedAt = now;
+      }
+    }
+
     const duplicateResult = await runDuplicateCheck(ctx, {
       orgId,
       receiptPHash: args.receiptPHash,
@@ -181,9 +204,10 @@ export const create = mutation({
       notes: args.notes,
       share: args.share,
       shares: args.shares,
-      status: "pending" as const,
+      status: autoStatus,
       enteredBy: userId,
-      approvedBy: undefined,
+      approvedBy: autoApprovedBy,
+      approvedAt: autoApprovedAt,
       rejectReason: undefined,
       receiptImageId: args.receiptImageId ?? args.receiptImageIds?.[0],
       receiptImageIds: args.receiptImageIds ?? (args.receiptImageId ? [args.receiptImageId] : undefined),
@@ -202,14 +226,17 @@ export const create = mutation({
       currency: args.currency,
       lineItems: args.lineItems,
       isPersonal: args.isPersonal,
+      tagId: args.tagId,
       createdAt: now,
       updatedAt: now,
       deletedAt: undefined,
     });
 
-    ctx.scheduler.runAfter(0, internal.functions.expenses.notifyExpensePending, {
-      expenseId: id,
-    });
+    if (autoStatus === "pending") {
+      ctx.scheduler.runAfter(0, internal.functions.expenses.notifyExpensePending, {
+        expenseId: id,
+      });
+    }
 
     return {
       id,
@@ -760,5 +787,76 @@ export const notifyExpensePending = internalMutation({
     void getUserDisplayName;
 
     return { sent: false, reason: "Notification delivery not wired to Convex action" };
+  },
+});
+
+// --- Internal helpers for auto-approve ---
+
+export const listPendingForAutoApprove = internalQuery({
+  args: {
+    orgId: v.string(),
+    olderThanMs: v.number(),
+    now: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const pending = await ctx.db
+      .query("expenses")
+      .withIndex("by_org_date", (q) => q.eq("orgId", args.orgId))
+      .filter((q) => q.eq(q.field("status"), "pending"))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .collect();
+    const cutoff = args.now - args.olderThanMs;
+    return pending.filter((e) => e.createdAt < cutoff);
+  },
+});
+
+export const autoApproveExpense = internalMutation({
+  args: {
+    expenseId: v.id("expenses"),
+    approvedBy: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.expenseId, {
+      status: "approved",
+      approvedBy: args.approvedBy,
+      approvedAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/**
+ * Internal action: auto-approve pending expenses that have exceeded the
+ * household's approval timeout. Called daily by the cron job.
+ */
+export const autoApprovePending = internalAction({
+  args: {},
+  handler: async (ctx): Promise<{ approved: number }> => {
+    // Get all orgs that have approvalTimeoutDays set
+    const orgs = await ctx.runQuery(internal.functions.orgs.listOrgsWithTimeout, {});
+    let count = 0;
+    const now = Date.now();
+
+    for (const org of orgs) {
+      if (!org.approvalTimeoutDays) continue;
+      const cutoffMs = org.approvalTimeoutDays * 24 * 60 * 60 * 1000;
+
+      // Find pending expenses for this org that are older than the timeout
+      const pending = await ctx.runQuery(internal.functions.expenses.listPendingForAutoApprove, {
+        orgId: org._id,
+        olderThanMs: cutoffMs,
+        now,
+      });
+
+      for (const expense of pending) {
+        await ctx.runMutation(internal.functions.expenses.autoApproveExpense, {
+          expenseId: expense._id,
+          approvedBy: "system",
+        });
+        count++;
+      }
+    }
+
+    return { approved: count };
   },
 });

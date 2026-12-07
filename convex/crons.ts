@@ -21,4 +21,10 @@ crons.daily(
   internal.settleUpReminders.checkAndSend,
 );
 
+crons.daily(
+  "auto-approve-expenses",
+  { hourUTC: 6, minuteUTC: 0 },
+  internal.functions.expenses.autoApprovePending,
+);
+
 export default crons;
