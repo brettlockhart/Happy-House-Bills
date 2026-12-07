@@ -104,19 +104,14 @@ The data we're gathering is structured to be analytically valuable, not just use
 - **Priority:** Medium
 
 ### Stripe Subscription Integration
-- **Priority:** Medium — when freemium model transitions to paid
-- **Currency display:** All ~90 currencies available globally (no restriction)
-- **App access (free tier):** Global, no country restrictions
-- **Paid subscription checkout:** Restrict by card country at the Stripe payment step
-  - **Allowed countries:** US, Canada, UK, Australia, New Zealand, EU, Brazil, and all other countries except restricted (see below)
-  - **Restricted (high fraud):** Nigeria, Ghana, Russia, Ukraine, Belarus
-  - **Restricted (sanctions — blocked by Stripe anyway but prevent attempts at app level):** Iran, North Korea, Syria, Cuba, Crimea region, Donetsk/Luhansk regions
-  - **Restricted (low revenue potential):** Afghanistan, Burundi, Central African Republic, Eritrea, Guinea-Bissau, Liberia, Libya, Mali, Somalia, South Sudan, Sudan, Vanuatu, Yemen
-  - **Implementation:** Backend checks card country via Stripe payment_intent.country against BLOCKED_COUNTRIES list. Show "TallyDuo subscriptions are not available in your country yet" if blocked.
-  - **Tax/VAT:** No collection required. TallyDuo is a Canadian company; foreign tax jurisdictions have no authority to compel tax collection for a business outside their jurisdiction. If their citizens choose to purchase from a Canadian business, that's their jurisdiction's concern, not ours.
-  - **Stripe Radar:** Use built-in fraud detection as first layer
-  - **Config:** `const BLOCKED_COUNTRIES = [...]` on backend, easy to add/remove as policies change
-  - **Note:** This is a business policy decision, not a technical limitation. Stripe processes globally; the restriction is by choice to reduce fraud and support burden.
+- **Pricing model:** $48/year per subscriber (one sub = all households + all members). No free tier. 14-day trial (no card, no OCR).
+- **No OCR in trial:** AI compute gated behind payment to prevent bot farm abuse
+- **OCR quota:** 100 scans/month included, $2 per 50 overage. 10/hour rate limit.
+- **No-install invite link:** consent screen before showing any data, guest view = balance only
+- **Privacy levels:** full, balance-only, your-share-only (admin-controlled)
+- **Receipt images:** never shown to non-subscribed users
+- **Priority:** Medium — when transitioning from beta to paid
+- **Details:** See `docs/PRIVACY_PRICING.md` and `docs/STRIPE_SUBSCRIPTION.md`
 
 ## Completed
 - [x] Date learning algorithm with corrections + confirmations, recency decay, tiered confidence, timezone, store-specific profiles
