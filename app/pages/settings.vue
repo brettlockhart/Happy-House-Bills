@@ -5,10 +5,19 @@ import { api } from "~~/convex/_generated/api";
 import { useCurrency } from "~/composables/useCurrency";
 import { useDateFormat } from "~/composables/useDateFormat";
 import { useAuth } from "~/composables/useAuth";
+import { useMembers } from "~/composables/useTeams";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
-const { signOut, emailVerified, sessionToken } = useAuth();
+const { signOut, emailVerified, sessionToken, userId } = useAuth();
+const { data: members } = useMembers();
 const convexClient = useConvexClient();
+
+const isHouseholdAdmin = computed(() => {
+  const me = userId.value;
+  const member = (members.value as Array<{ userId: string; role: string }>)
+    .find((m) => m.userId === me);
+  return member?.role === "admin";
+});
 
 const verifyResendLoading = ref(false);
 const verifyResendError = ref<string | null>(null);
@@ -448,6 +457,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
           <div class="approval-threshold-row">
             <span class="approval-threshold__currency">{{ orgCurrency }}</span>
             <input
+              v-if="isHouseholdAdmin"
               v-model.number="approvalThreshold"
               type="number"
               class="hhb-input approval-threshold__input"
@@ -456,6 +466,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
               inputmode="decimal"
               placeholder="0"
             >
+            <span v-else class="approval-threshold__readonly">{{ approvalThreshold }}</span>
           </div>
         </div>
 
@@ -468,6 +479,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
           </div>
           <div class="approval-threshold-row">
             <input
+              v-if="isHouseholdAdmin"
               v-model.number="approvalTimeoutDays"
               type="number"
               class="hhb-input approval-threshold__input"
@@ -477,19 +489,23 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
               inputmode="decimal"
               placeholder="0"
             >
+            <span v-else class="approval-threshold__readonly">{{ approvalTimeoutDays }}</span>
             <span class="approval-threshold__unit">days</span>
           </div>
         </div>
 
-        <button
-          type="button"
-          class="hhb-btn hhb-btn--primary"
-          :disabled="savingApproval"
-          @click="handleSaveApproval"
-        >
-          {{ savingApproval ? "Saving..." : "Save Rules" }}
-        </button>
-        <p v-if="approvalSaved" class="settings-saved">Saved!</p>
+        <template v-if="isHouseholdAdmin">
+          <button
+            type="button"
+            class="hhb-btn hhb-btn--primary"
+            :disabled="savingApproval"
+            @click="handleSaveApproval"
+          >
+            {{ savingApproval ? "Saving..." : "Save Rules" }}
+          </button>
+          <p v-if="approvalSaved" class="settings-saved">Saved!</p>
+        </template>
+        <p v-else class="settings-field__desc">Only the household admin can change these rules.</p>
         <p v-if="approvalError" class="settings-error" role="alert">{{ approvalError }}</p>
       </section>
 
@@ -695,6 +711,18 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 .approval-threshold__input {
   width: 6rem;
   text-align: center;
+}
+
+.approval-threshold__readonly {
+  display: inline-block;
+  width: 6rem;
+  text-align: center;
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-semibold);
+  color: var(--hhb-color-text);
+  padding: var(--hhb-space-2);
+  background: var(--hhb-color-bg-sunken);
+  border-radius: var(--hhb-radius-sm);
 }
 
 .approval-threshold__unit {
