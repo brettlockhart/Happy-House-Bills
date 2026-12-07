@@ -83,8 +83,43 @@ watch(() => orgDetails.data.value, (val) => {
     if (dbCurrency && dbCurrency !== orgCurrency.value) {
       setOrgCurrency(dbCurrency);
     }
+    // Sync approval settings from the org record
+    const details = val as { approvalThreshold?: number; approvalTimeoutDays?: number };
+    if (details.approvalThreshold !== undefined) {
+      approvalThreshold.value = details.approvalThreshold;
+    }
+    if (details.approvalTimeoutDays !== undefined) {
+      approvalTimeoutDays.value = details.approvalTimeoutDays;
+    }
   }
 }, { immediate: true });
+
+// --- Approval threshold ---
+const approvalThreshold = ref(0);
+const approvalTimeoutDays = ref(0);
+const savingApproval = ref(false);
+const approvalSaved = ref(false);
+const approvalError = ref<string | null>(null);
+const updateApprovalMutation = useConvexMutation(api.functions.orgs.updateApprovalSettings);
+
+async function handleSaveApproval() {
+  savingApproval.value = true;
+  approvalError.value = null;
+  approvalSaved.value = false;
+  try {
+    await updateApprovalMutation.mutate({
+      approvalThreshold: approvalThreshold.value || undefined,
+      approvalTimeoutDays: approvalTimeoutDays.value || undefined,
+      bypass: import.meta.dev,
+    });
+    approvalSaved.value = true;
+    setTimeout(() => { approvalSaved.value = false; }, 2000);
+  } catch (e: unknown) {
+    approvalError.value = (e as Error)?.message || "Failed to save approval rules";
+  } finally {
+    savingApproval.value = false;
+  }
+}
 
 const renameMutation = useConvexMutation(api.functions.orgs.renameOrg);
 const currencyMutation = useConvexMutation(api.functions.orgs.updateBaseCurrency);
@@ -396,6 +431,68 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
         <p v-if="notifSaved" class="settings-saved">Saved!</p>
       </section>
 
+      <!-- Approval Thresholds -->
+      <section class="settings-section">
+        <h2 class="settings-section__title">Approval Rules</h2>
+        <p class="settings-field__desc">
+          Reduce friction by auto-approving small expenses. Your partner can still review them later.
+        </p>
+
+        <div class="settings-field">
+          <div class="settings-field__label">
+            <span>Auto-approve under</span>
+            <span class="settings-field__desc">
+              Expenses below this amount are approved automatically. Set to 0 to require approval on everything.
+            </span>
+          </div>
+          <div class="approval-threshold-row">
+            <span class="approval-threshold__currency">{{ orgCurrency }}</span>
+            <input
+              v-model.number="approvalThreshold"
+              type="number"
+              class="hhb-input approval-threshold__input"
+              min="0"
+              step="1"
+              inputmode="decimal"
+              placeholder="0"
+            >
+          </div>
+        </div>
+
+        <div class="settings-field">
+          <div class="settings-field__label">
+            <span>Auto-approve after</span>
+            <span class="settings-field__desc">
+              Pending expenses are auto-approved after this many days of no response. Set to 0 to never auto-approve.
+            </span>
+          </div>
+          <div class="approval-threshold-row">
+            <input
+              v-model.number="approvalTimeoutDays"
+              type="number"
+              class="hhb-input approval-threshold__input"
+              min="0"
+              max="90"
+              step="1"
+              inputmode="decimal"
+              placeholder="0"
+            >
+            <span class="approval-threshold__unit">days</span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--primary"
+          :disabled="savingApproval"
+          @click="handleSaveApproval"
+        >
+          {{ savingApproval ? "Saving..." : "Save Rules" }}
+        </button>
+        <p v-if="approvalSaved" class="settings-saved">Saved!</p>
+        <p v-if="approvalError" class="settings-error" role="alert">{{ approvalError }}</p>
+      </section>
+
       <!-- Export Data -->
       <section class="settings-section">
         <h2 class="settings-section__title">Export Data</h2>
@@ -579,6 +676,30 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   color: var(--hhb-color-text-secondary);
   margin: 0;
   line-height: var(--hhb-leading-normal);
+}
+
+/* Approval threshold */
+.approval-threshold-row {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+}
+
+.approval-threshold__currency {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-text-secondary);
+  white-space: nowrap;
+}
+
+.approval-threshold__input {
+  width: 6rem;
+  text-align: center;
+}
+
+.approval-threshold__unit {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-muted);
 }
 
 .settings-error {
