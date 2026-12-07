@@ -83,21 +83,50 @@ If someone's email is accessible by an organization (shared inbox, corporate ema
 ### Invite flow (revised)
 
 ```
-1. Admin sends invite → partner gets email with link
-2. Link opens a CONSENT SCREEN (not the dashboard):
-   "You've been invited to join [Household Name] on TallyDuo"
-   - Shows: household name, who invited you, what you'll see
-   - Two options: "Create my account" or "View as guest"
-3. Before showing ANY data:
-   "I confirm I am [name] and I want to see shared expenses with [household name]"
-4. Guest view: shows ONLY the running balance + your share
-   - NOT all expenses
-   - NOT receipt images
-   - NOT the partner's individual expenses
-5. "Create account to see more" prompt
+1. Admin sends invite to partner@example.com
+   ↓
+2. Invite token stored in DB, tied to:
+   - invitedEmail: "partner@example.com"
+   - orgId: the household
+   - invitedBy: the admin's userId
+   - expiresAt: 7 days
+   ↓
+3. Partner gets email with link: tallyduo.com/invite?token=xxx
+   ↓
+4. Invite page shows: "You've been invited to join [Household Name]"
+   - Shows the invited email: "This invitation was sent to partner@example.com"
+   - Two options: "Create account" or "View as guest"
+   ↓
+5. If "Create account":
+   - Sign-up form pre-fills the email field with "partner@example.com" (read-only)
+   - User CANNOT change the email — it's locked to the invited email
+   - User sets a password (or uses SSO if the email matches an existing Google/Apple account)
+   - On submit: verify new account email === invited email
+   - If mismatch → reject with "This invitation was sent to a different email address"
+   ↓
+6. If "View as guest":
+   - Shows running balance only (no individual expenses)
+   - "Create account to see more" prompt
+   - Guest session tied to the invite token (expires after 24h)
+   ↓
+7. On successful account creation + email match:
+   - Membership created (role: member, status: active)
+   - Invite token consumed (marked used)
+   - User redirected to dashboard
 ```
 
-### Privacy levels (admin-controlled in Settings)
+### Email match enforcement
+
+**The invite token stores the invited email.** When someone creates an account via the invite link:
+- The email field is **pre-filled and locked** to the invited email
+- The backend verifies `signUpEmail === inviteToken.invitedEmail`
+- If they don't match: `"This invitation was sent to a different email address"`
+- This prevents:
+  - Someone intercepting the invite link and joining with a different email
+  - A bot using the invite link to create an account with a throwaway email
+  - An unauthorized person joining the household
+
+### What no-account users (guests) can NEVER see
 
 | Level | What members see |
 |-------|-----------------|
@@ -128,8 +157,9 @@ If someone's email is accessible by an organization (shared inbox, corporate ema
 | Mass OCR scanning (bot farm) | No OCR in trial + 100/month cap + 10/hour rate limit |
 | Free trial farming | One trial per email + device fingerprint; not renewable |
 | No-account link abuse | Guest view shows balance only, no individual expenses or receipts |
-| Email snooping | Consent screen before showing any data; must confirm identity |
+| Email snooping via invite link | Email field locked to invited email; can't join with a different address |
 | Financial data scraping | No-account users can't see individual expense amounts |
+| Bot account creation via invite | Email must match the invited email; throwaway emails rejected |
 | Receipt image abuse | Receipt images never shown to non-subscribed users |
 | API key theft | OpenRouter key only on Convex backend, never exposed to client |
 | Rate limit bypass | Rate limits on Convex mutations (server-side), not client-side |
