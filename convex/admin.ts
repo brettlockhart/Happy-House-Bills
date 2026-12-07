@@ -1,4 +1,4 @@
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 
 async function requireAdmin(ctx: { db: import("./_generated/server").DatabaseReader }, sessionToken?: string) {
@@ -167,6 +167,17 @@ export const disableUser = mutation({
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, args.sessionToken);
+    // Prevent disabling the last admin
+    const target = await ctx.db.get(args.userId);
+    if (target?.isAdmin) {
+      const admins = await ctx.db
+        .query("authUsers")
+        .filter((q) => q.eq(q.field("isAdmin"), true))
+        .collect();
+      if (admins.length <= 1) {
+        throw new Error("Cannot disable the last admin. Promote another user first.");
+      }
+    }
     const now = Date.now();
     await ctx.db.patch(args.userId, {
       userStatus: "disabled",
@@ -210,6 +221,17 @@ export const archiveUser = mutation({
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, args.sessionToken);
+    // Prevent archiving the last admin
+    const target = await ctx.db.get(args.userId);
+    if (target?.isAdmin) {
+      const admins = await ctx.db
+        .query("authUsers")
+        .filter((q) => q.eq(q.field("isAdmin"), true))
+        .collect();
+      if (admins.length <= 1) {
+        throw new Error("Cannot archive the last admin. Promote another user first.");
+      }
+    }
     const now = Date.now();
     await ctx.db.patch(args.userId, {
       userStatus: "archived",
@@ -478,6 +500,9 @@ export const grantOcrIncrease = mutation({
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, args.sessionToken);
+    if (!Number.isInteger(args.additionalScans) || args.additionalScans < 0 || args.additionalScans > 1000000) {
+      throw new Error("Additional scans must be a positive integer up to 1,000,000");
+    }
     const existing = await ctx.db
       .query("ocrQuotaOverrides")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -562,7 +587,7 @@ export const cancelInvite = mutation({
   },
 });
 
-export const recordInviteAttempt = mutation({
+export const recordInviteAttempt = internalMutation({
   args: {
     token: v.string(),
     attemptedEmail: v.string(),

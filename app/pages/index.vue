@@ -3,7 +3,7 @@ import { useAuth } from "~/composables/useAuth";
 import { useMembers } from "~/composables/useTeams";
 import { useBalance } from "~/composables/useExpenses";
 import { useReceiptAI } from "~/composables/useReceiptAI";
-import { useConvexQuery } from "convex-vue";
+import { useConvexQuery, useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import AddExpenseModal from "~/components/AddExpenseModal.vue";
 import EntryList from "~/components/EntryList.vue";
@@ -30,13 +30,14 @@ watchEffect(() => {
   showVerifyNag.value = !emailVerified.value && !verifyDismissed.value;
 });
 
+const convexClient = useConvexClient();
+
 async function handleResendCode() {
   if (!sessionToken.value) return;
   resendingCode.value = true;
   resendError.value = null;
   try {
-    const convex = useConvexClient();
-    await convex.action(api.authAuth.sendVerificationCode, { sessionToken: sessionToken.value });
+    await convexClient.action(api.authAuth.sendVerificationCode, { sessionToken: sessionToken.value });
     resendSent.value = true;
     setTimeout(() => { resendSent.value = false; }, 3000);
   } catch (e: unknown) {

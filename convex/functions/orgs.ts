@@ -225,6 +225,7 @@ export const updateSplit = mutation({
   },
   handler: async (ctx, args) => {
     const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    await assertOrgAdminAccess(ctx, orgId, userId);
     let org = await ctx.db
       .query("orgs")
       .withIndex("by_slug", (q) => q.eq("slug", orgId))
@@ -254,6 +255,7 @@ export const updateCategorySplits = mutation({
   },
   handler: async (ctx, args) => {
     const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    await assertOrgAdminAccess(ctx, orgId, userId);
     let org = await ctx.db
       .query("orgs")
       .withIndex("by_slug", (q) => q.eq("slug", orgId))
@@ -344,6 +346,7 @@ export const updateApprovalSettings = mutation({
   },
   handler: async (ctx, args) => {
     const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    await assertOrgAdminAccess(ctx, orgId, userId);
     let org = await ctx.db
       .query("orgs")
       .withIndex("by_slug", (q) => q.eq("slug", orgId))

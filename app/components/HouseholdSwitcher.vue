@@ -1,10 +1,25 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, nextTick } from "vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 
 const convexClient = useConvexClient();
 const isOpen = ref(false);
+const btnRef = ref<HTMLElement | null>(null);
+const dropdownStyle = ref<Record<string, string>>({});
+
+watch(isOpen, async (open) => {
+  if (open) {
+    await nextTick();
+    if (btnRef.value) {
+      const rect = btnRef.value.getBoundingClientRect();
+      dropdownStyle.value = {
+        top: `${rect.bottom + 4}px`,
+        left: `${rect.left}px`,
+      };
+    }
+  }
+});
 const households = ref<Array<{
   _id: string;
   name: string;
@@ -47,10 +62,14 @@ async function loadHouseholds() {
   loading.value = true;
   try {
     households.value = await convexClient.query(api.functions.orgs.getOrgs, {}) as typeof households.value;
+    // Validate stored household ID — fall back if stale
+    if (activeHouseholdId.value && !households.value.find((h) => h._id === activeHouseholdId.value)) {
+      activeHouseholdId.value = null;
+    }
     if (!activeHouseholdId.value && households.value.length > 0) {
       activeHouseholdId.value = households.value[0]!._id;
-      saveActive();
     }
+    saveActive();
   } catch {
     // Non-critical
   } finally {
@@ -105,6 +124,7 @@ onMounted(loadHouseholds);
   <div class="household-switcher">
     <!-- Active household button -->
     <button
+      ref="btnRef"
       class="household-switcher__btn"
       :aria-expanded="isOpen"
       @click="isOpen = !isOpen"
@@ -117,25 +137,26 @@ onMounted(loadHouseholds);
       <span class="household-switcher__chevron" :class="{ 'is-open': isOpen }" aria-hidden="true">&#9662;</span>
     </button>
 
-    <!-- Dropdown -->
-    <div v-if="isOpen" class="household-switcher__dropdown" @click.stop>
-      <!-- Household list -->
-      <ul class="household-switcher__list">
-        <li
-          v-for="household in households"
-          :key="household._id"
-          class="household-switcher__item"
-          :class="{ 'is-active': household._id === activeHouseholdId }"
-          @click="switchHousehold(household._id)"
-        >
-          <span class="household-switcher__item-icon">{{ householdTypeIcon(household.householdType) }}</span>
-          <div class="household-switcher__item-info">
-            <span class="household-switcher__item-name">{{ household.name }}</span>
-            <span v-if="household.householdDescription" class="household-switcher__item-desc">{{ household.householdDescription }}</span>
-          </div>
-          <span v-if="household._id === activeHouseholdId" class="household-switcher__item-check" aria-hidden="true">&#10003;</span>
-        </li>
-      </ul>
+    <!-- Dropdown — teleported to body to escape sidebar overflow -->
+    <Teleport v-if="isOpen" to="body">
+      <div class="household-switcher__overlay" @click="isOpen = false" />
+      <div class="household-switcher__dropdown" :style="dropdownStyle" @click.stop>
+        <ul class="household-switcher__list">
+          <li
+            v-for="household in households"
+            :key="household._id"
+            class="household-switcher__item"
+            :class="{ 'is-active': household._id === activeHouseholdId }"
+            @click="switchHousehold(household._id)"
+          >
+            <span class="household-switcher__item-icon">{{ householdTypeIcon(household.householdType) }}</span>
+            <div class="household-switcher__item-info">
+              <span class="household-switcher__item-name">{{ household.name }}</span>
+              <span v-if="household.householdDescription" class="household-switcher__item-desc">{{ household.householdDescription }}</span>
+            </div>
+            <span v-if="household._id === activeHouseholdId" class="household-switcher__item-check" aria-hidden="true">&#10003;</span>
+          </li>
+        </ul>
 
       <!-- Create new household -->
       <button
@@ -189,7 +210,8 @@ onMounted(loadHouseholds);
           </button>
         </div>
       </div>
-    </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -256,16 +278,23 @@ onMounted(loadHouseholds);
   transform: rotate(180deg);
 }
 
+.household-switcher__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: transparent;
+}
+
 .household-switcher__dropdown {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  z-index: 50;
+  position: fixed;
+  z-index: 100;
+  width: 260px;
+  max-height: 70vh;
+  overflow-y: auto;
   background: var(--hhb-color-bg-elevated);
   border: 1px solid var(--hhb-color-border);
   border-radius: var(--hhb-radius);
-  box-shadow: var(--hhb-shadow-md);
+  box-shadow: var(--hhb-shadow-lg);
   padding: var(--hhb-space-2);
 }
 

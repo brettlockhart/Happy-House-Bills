@@ -110,23 +110,19 @@ function onPointerMove(e: PointerEvent) {
   angle = (angle + 90 + 360) % 360;
 
   const idx = draggingIndex.value;
-  const prevIdx = idx === 0 ? people.value.length - 1 : idx - 1;
 
-  const prevPerson = people.value[prevIdx];
   const currPerson = people.value[idx];
 
-  // Can't adjust if either is locked
-  if (prevPerson?.locked || currPerson?.locked) return;
-
-  // Calculate new percentages
   // The divider at end of slice[idx] splits between idx and (idx+1)
-  // Moving it changes the boundary between slice[idx] and slice[(idx+1) % n]
   const nextIdx = (idx + 1) % people.value.length;
   const nextPerson = people.value[nextIdx];
-  if (nextPerson?.locked) return;
+
+  // Can't adjust if either of the two slices being adjusted is locked
+  if (currPerson?.locked || nextPerson?.locked) return;
 
   // Current total of the two slices being adjusted
   const pairTotal = currPerson.percent + nextPerson.percent;
+  if (pairTotal <= 0) return;
 
   // New angle for the divider
   // We need to figure out how much of pairTotal goes to currPerson
