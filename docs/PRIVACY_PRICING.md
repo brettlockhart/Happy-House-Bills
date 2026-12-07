@@ -120,11 +120,25 @@ If someone's email is accessible by an organization (shared inbox, corporate ema
 **The invite token stores the invited email.** When someone creates an account via the invite link:
 - The email field is **pre-filled and locked** to the invited email
 - The backend verifies `signUpEmail === inviteToken.invitedEmail`
-- If they don't match: `"This invitation was sent to a different email address"`
+- If they don't match: **graceful rejection** (see below)
 - This prevents:
   - Someone intercepting the invite link and joining with a different email
   - A bot using the invite link to create an account with a throwaway email
   - An unauthorized person joining the household
+
+### Graceful rejection (honest misunderstandings)
+
+A common scenario: the partner forwards the invite email to their work email, opens it there, and tries to sign up. This is an honest mistake — the rejection should help, not block.
+
+**When email doesn't match:**
+
+1. Show: *"This invitation was sent to **partner@example.com**, but you're signing up with **other@email.com**."*
+2. Explain: *"Invitations are tied to the email address they were sent to. This protects both you and the household admin from unauthorized access."*
+3. Offer two options:
+   - **"Use partner@example.com instead"** — switches the email field back to the invited email (user can then set a password)
+   - **"Ask [admin name] to resend to this email"** — shows: *"If you'd like to use other@email.com, ask [admin name] to send a new invitation to that address from the Partner page."*
+
+This handles the honest misunderstanding without being alarming or blocking the user permanently. They can either use the original email (one click) or ask the admin to resend to their preferred email.
 
 ### What no-account users (guests) can NEVER see
 
