@@ -114,13 +114,19 @@ The data we're gathering is structured to be analytically valuable, not just use
 - **Details:** See `docs/PRIVACY_PRICING.md` and `docs/STRIPE_SUBSCRIPTION.md`
 
 ### Splitwise Migration Import
-- **Goal:** Let Splitwise users export their data and import it into TallyDuo in one step
-- **Flow:** Splitwise → Settings → Export CSV → upload to TallyDuo → auto-import expenses, splits, settlements, balance
+- **Goal:** Let users export their data from any competing app and import it into TallyDuo
+- **Primary target:** Splitwise (CSV export, ~5M users)
+- **Secondary targets:** Tricount (CSV), Settle Up (CSV), generic spreadsheet (any CSV)
+- **Phase 2:** OurFamilyWizard (PDF parsing/OCR)
+- **Flow:** Export from competitor → upload CSV to TallyDuo → auto-import expenses, splits, settlements
 - **Fields mapped:** Date, description, category, cost, currency, paid by, split %
-- **Acquisition value:** "Splitwise alternative with free migration" — the #1 search term for unhappy Splitwise users
-- **Implementation:** CSV parser + batch import Convex action + UI in Settings ("Import from Splitwise")
+- **Category mapping:** Match by name, create new for unmatched
+- **Paid-by mapping:** Match by email to household member, default to current user
+- **Acquisition value:** "Splitwise alternative with free migration" — #1 search term for unhappy Splitwise users
+- **Implementation:** CSV parser + batch import Convex action + preview UI + Settings "Import from another app"
 - **Priority:** High — biggest acquisition channel before paid marketing
 - **Pitch:** "Switch from Splitwise in 2 minutes. Export, upload, done."
+- **Details:** See `docs/MIGRATION_IMPORT.md`
 
 ## Completed
 - [x] Date learning algorithm with corrections + confirmations, recency decay, tiered confidence, timezone, store-specific profiles
