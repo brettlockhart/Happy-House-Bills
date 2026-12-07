@@ -412,3 +412,172 @@ export const updateAuthSettings = mutation({
     return { success: true };
   },
 });
+
+// --- OCR Quota Management ---
+
+const DEFAULT_OCR_MONTHLY_LIMIT = 500;
+const OCR_ABUSE_THRESHOLD = 400;
+
+export const getOcrUsage = query({
+  args: { sessionToken: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
+    const monthStart = new Date();
+    monthStart.setDate(1);
+    monthStart.setHours(0, 0, 0, 0);
+    const monthStartMs = monthStart.getTime();
+
+    const users = await ctx.db.query("authUsers").collect();
+    const usage: Array<{
+      userId: string; email: string; name: string;
+      scansThisMonth: number; overrideScans: number;
+      totalAllowed: number; nearLimit: boolean;
+    }> = [];
+
+    for (const user of users) {
+      const records = await ctx.db
+        .query("emailRateLimits")
+        .filter((q) => q.eq(q.field("userId"), user._id))
+        .collect();
+      const monthRecords = records.filter((r) => {
+        const recordDate = new Date(r.date + "T00:00:00");
+        return recordDate.getTime() >= monthStartMs;
+      });
+      const scansThisMonth = monthRecords.reduce((sum, r) => sum + r.count, 0);
+
+      const override = await ctx.db
+        .query("ocrQuotaOverrides")
+        .withIndex("by_user", (q) => q.eq("userId", user._id))
+        .first();
+
+      usage.push({
+        userId: user._id,
+        email: user.email,
+        name: user.fullName ?? user.email,
+        scansThisMonth,
+        overrideScans: override?.additionalScans ?? 0,
+        totalAllowed: DEFAULT_OCR_MONTHLY_LIMIT + (override?.additionalScans ?? 0),
+        nearLimit: scansThisMonth >= OCR_ABUSE_THRESHOLD,
+      });
+    }
+
+    return {
+      usage: usage.sort((a, b) => b.scansThisMonth - a.scansThisMonth),
+      defaultLimit: DEFAULT_OCR_MONTHLY_LIMIT,
+      abuseThreshold: OCR_ABUSE_THRESHOLD,
+    };
+  },
+});
+
+export const grantOcrIncrease = mutation({
+  args: {
+    userId: v.id("authUsers"),
+    additionalScans: v.number(),
+    reason: v.optional(v.string()),
+    sessionToken: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
+    const existing = await ctx.db
+      .query("ocrQuotaOverrides")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .first();
+    const now = Date.now();
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        additionalScans: existing.additionalScans + args.additionalScans,
+        reason: args.reason,
+      });
+    } else {
+      await ctx.db.insert("ocrQuotaOverrides", {
+        orgId: "", userId: args.userId,
+        additionalScans: args.additionalScans,
+        grantedBy: "admin", reason: args.reason, createdAt: now,
+      });
+    }
+    return { success: true };
+  },
+});
+
+export const getOcrAbuseAlerts = query({
+  args: { sessionToken: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
+    const usage = await ctx.db.query("emailRateLimits").collect();
+    const monthStart = new Date();
+    monthStart.setDate(1);
+    monthStart.setHours(0, 0, 0, 0);
+    const monthStartMs = monthStart.getTime();
+    const byUser = new Map<string, number>();
+    for (const r of usage) {
+      const uid = r.userId as string;
+      const recordDate = new Date(r.date + "T00:00:00");
+      if (recordDate.getTime() >= monthStartMs) {
+        const current = byUser.get(uid) ?? 0;
+        byUser.set(uid, current + r.count);
+      }
+    }
+    const alerts: Array<{ userId: string; scans: number }> = [];
+    byUser.forEach((scans, userId) => {
+      if (scans >= OCR_ABUSE_THRESHOLD) {
+        alerts.push({ userId, scans });
+      }
+    });
+    return alerts.sort((a, b) => b.scans - a.scans);
+  },
+});
+
+// --- Invite Management ---
+
+export const listInvites = query({
+  args: { sessionToken: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
+    const invites = await ctx.db
+      .query("inviteManagement")
+      .order("desc")
+      .take(50);
+    return invites.map((i) => ({
+      _id: i._id, orgId: i.orgId, invitedBy: i.invitedBy,
+      invitedEmail: i.invitedEmail, status: i.status,
+      attemptedEmail: i.attemptedEmail ?? null,
+      attemptedAt: i.attemptedAt ?? null,
+      expiresAt: i.expiresAt, createdAt: i.createdAt,
+    }));
+  },
+});
+
+export const cancelInvite = mutation({
+  args: {
+    inviteId: v.id("inviteManagement"),
+    sessionToken: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
+    await ctx.db.patch(args.inviteId, {
+      status: "cancelled",
+      updatedAt: Date.now(),
+    });
+    return { success: true };
+  },
+});
+
+export const recordInviteAttempt = mutation({
+  args: {
+    token: v.string(),
+    attemptedEmail: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const invite = await ctx.db
+      .query("inviteManagement")
+      .withIndex("by_token", (q) => q.eq("token", args.token))
+      .first();
+    if (!invite) return { success: false };
+    await ctx.db.patch(invite._id, {
+      attemptedEmail: args.attemptedEmail,
+      attemptedAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+    return { success: true };
+  },
+});

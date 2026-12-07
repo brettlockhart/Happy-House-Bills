@@ -63,11 +63,37 @@ interface SecurityStats {
   blockedTooSoon: number;
 }
 
+interface OcrUsageRow {
+  userId: string;
+  email: string;
+  name: string;
+  scansThisMonth: number;
+  overrideScans: number;
+  totalAllowed: number;
+  nearLimit: boolean;
+}
+
+interface InviteRow {
+  _id: string;
+  orgId: string;
+  invitedBy: string;
+  invitedEmail: string;
+  status: string;
+  attemptedEmail: string | null;
+  attemptedAt: number | null;
+  expiresAt: number;
+  createdAt: number;
+}
+
 const users = ref<UserRow[]>([]);
 const sessions = ref<SessionRow[]>([]);
 const stats = ref<Stats | null>(null);
 const securityEvents = ref<SecurityEvent[]>([]);
 const securityStats = ref<SecurityStats | null>(null);
+const ocrUsage = ref<OcrUsageRow[]>([]);
+const ocrDefaultLimit = ref(500);
+const ocrAbuseThreshold = ref(400);
+const invites = ref<InviteRow[]>([]);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const selectedUserId = ref<string | null>(null);
@@ -140,6 +166,11 @@ async function loadData() {
     stats.value = await convexClient.query(api.admin.getStats, { sessionToken: token ?? "" }) as Stats;
     securityEvents.value = await convexClient.query(api.admin.listSecurityEvents, { sessionToken: token ?? "" }) as SecurityEvent[];
     securityStats.value = await convexClient.query(api.admin.getSecurityStats, { sessionToken: token ?? "" }) as SecurityStats;
+    const ocrData = await convexClient.query(api.admin.getOcrUsage, { sessionToken: token ?? "" }) as { usage: OcrUsageRow[]; defaultLimit: number; abuseThreshold: number };
+    ocrUsage.value = ocrData.usage;
+    ocrDefaultLimit.value = ocrData.defaultLimit;
+    ocrAbuseThreshold.value = ocrData.abuseThreshold;
+    invites.value = await convexClient.query(api.admin.listInvites, { sessionToken: token ?? "" }) as InviteRow[];
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Failed to load data";
   } finally {
@@ -230,6 +261,42 @@ function formatDate(ts: number): string {
   return new Date(ts).toLocaleString();
 }
 
+// --- OCR Quota ---
+
+async function handleGrantOcrIncrease(userId: string) {
+  const amount = prompt("How many additional scans to grant?");
+  if (!amount || isNaN(Number(amount))) return;
+  const reason = prompt("Reason for granting additional scans? (optional)") || "";
+  try {
+    await convexClient.mutation(api.admin.grantOcrIncrease, {
+      userId: userId as never,
+      additionalScans: Number(amount),
+      reason: reason || undefined,
+      sessionToken: sessionToken.value ?? "",
+    });
+    await loadData();
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to grant OCR increase";
+  }
+}
+
+// --- Invite Management ---
+
+async function handleCancelInvite(inviteId: string) {
+  showConfirm({
+    title: "Cancel Invitation",
+    message: "This will invalidate the invitation link. The invited person won't be able to join with this link.",
+    confirmLabel: "Cancel Invitation",
+    variant: "danger",
+    action: async () => {
+      await convexClient.mutation(api.admin.cancelInvite, {
+        inviteId: inviteId as never,
+        sessionToken: sessionToken.value ?? "",
+      });
+    },
+  });
+}
+
 function userStatusText(status: string): string {
   if (status === "disabled") return "Disabled";
   if (status === "archived") return "Archived";
@@ -261,6 +328,13 @@ function eventBadgeClass(type: string): string {
   if (type === "password_changed") return "admin-badge--ok";
   if (type.startsWith("reset_blocked") || type === "reset_rate_limited") return "admin-badge--warn";
   return "admin-badge--muted";
+}
+
+function inviteStatusBadge(status: string): string {
+  if (status === "accepted") return "admin-badge admin-badge--ok";
+  if (status === "cancelled") return "admin-badge admin-badge--warn";
+  if (status === "expired") return "admin-badge admin-badge--muted";
+  return "admin-badge admin-badge--muted";
 }
 
 function viewSessions(userId: string) {
@@ -508,6 +582,91 @@ onMounted(loadData);
         <div v-else class="admin-empty">No security events yet.</div>
       </section>
 
+      <!-- OCR Quota Management -->
+      <section class="admin-section">
+        <h2 class="admin-section__title">OCR Quota</h2>
+        <p class="admin-stat__label">
+          Default limit: {{ ocrDefaultLimit }}/month · Abuse alert: {{ ocrAbuseThreshold }}+ scans/month
+        </p>
+        <div v-if="ocrUsage.length === 0" class="admin-empty">No OCR usage this month.</div>
+        <table v-else class="admin-table">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Scans this month</th>
+              <th>Override</th>
+              <th>Total allowed</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in ocrUsage" :key="row.userId" :class="{ 'ocr-near-limit': row.nearLimit }">
+              <td class="admin-table__email">{{ row.email }}</td>
+              <td>
+                <span :class="row.nearLimit ? 'admin-badge--warn' : 'admin-badge--muted'">
+                  {{ row.scansThisMonth }}
+                </span>
+                <span v-if="row.nearLimit" class="admin-badge admin-badge--warn">Near limit</span>
+              </td>
+              <td>{{ row.overrideScans }}</td>
+              <td>{{ row.totalAllowed }}</td>
+              <td class="admin-table__actions">
+                <button
+                  class="admin-btn admin-btn--sm"
+                  @click="handleGrantOcrIncrease(row.userId)"
+                >
+                  Grant more
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Invite Management -->
+      <section class="admin-section">
+        <h2 class="admin-section__title">Invitations</h2>
+        <div v-if="invites.length === 0" class="admin-empty">No invitations sent.</div>
+        <table v-else class="admin-table">
+          <thead>
+            <tr>
+              <th>Invited email</th>
+              <th>Status</th>
+              <th>Attempted email</th>
+              <th>Expires</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="invite in invites" :key="invite._id">
+              <td class="admin-table__email">{{ invite.invitedEmail }}</td>
+              <td>
+                <span :class="inviteStatusBadge(invite.status)">
+                  {{ invite.status }}
+                </span>
+              </td>
+              <td class="admin-table__email">
+                <template v-if="invite.attemptedEmail">
+                  {{ invite.attemptedEmail }}
+                  <span class="admin-badge admin-badge--warn">Mismatch</span>
+                </template>
+                <template v-else>—</template>
+              </td>
+              <td class="admin-table__date">{{ formatDate(invite.expiresAt) }}</td>
+              <td class="admin-table__actions">
+                <button
+                  v-if="invite.status === 'sent'"
+                  class="admin-btn admin-btn--sm admin-btn--danger"
+                  @click="handleCancelInvite(invite._id)"
+                >
+                  Cancel
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
       <button class="admin-btn" @click="loadData">Refresh</button>
     </div>
 
@@ -717,9 +876,20 @@ onMounted(loadData);
   padding: var(--hhb-space-6);
   text-align: center;
   color: var(--hhb-color-text-muted);
+  font-size: var(--hhb-text-sm);
   background: var(--hhb-color-bg-elevated);
   border: 1px solid var(--hhb-color-border);
   border-radius: var(--hhb-radius);
+}
+
+.ocr-near-limit {
+  background: var(--hhb-color-warning-subtle);
+}
+
+.admin-stat__label {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+  margin-bottom: var(--hhb-space-2);
 }
 
 .admin-loading {

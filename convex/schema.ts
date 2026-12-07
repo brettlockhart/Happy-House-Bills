@@ -601,4 +601,32 @@ export default defineSchema({
     hour: v.string(),
   })
     .index("by_email_hour", ["email", "hour"]),
+
+  ocrQuotaOverrides: defineTable({
+    orgId: v.string(),
+    userId: v.string(),
+    additionalScans: v.number(),      // how many extra scans granted beyond the default
+    grantedBy: v.string(),            // admin userId who approved the increase
+    reason: v.optional(v.string()),    // why the increase was granted
+    createdAt: v.number(),
+    expiresAt: v.optional(v.number()),  // optional expiry (null = permanent)
+  })
+    .index("by_org_user", ["orgId", "userId"])
+    .index("by_user", ["userId"]),
+
+  inviteManagement: defineTable({
+    orgId: v.string(),
+    invitedBy: v.string(),
+    invitedEmail: v.string(),
+    token: v.string(),
+    status: v.string(),                // "sent", "accepted", "expired", "cancelled"
+    attemptedEmail: v.optional(v.string()),  // if someone tried to sign up with a different email
+    attemptedAt: v.optional(v.number()),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_token", ["token"])
+    .index("by_status", ["status"]),
 });
