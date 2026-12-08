@@ -126,7 +126,19 @@ The data we're gathering is structured to be analytically valuable, not just use
 - **Google Gemini API:** Use Paid Services tier (Cloud Billing) for no-data-retention terms; TOS discloses AI processing; user responsible for redacting PII on receipts
 - **App analytics vs user analytics:** App analytics = aggregate, anonymised, no PII (appMetrics table). User analytics = per-user data visible only to that user. Separate concerns.
 
-### Splitwise Migration Import
+### Legal Compliance (all allowed jurisdictions)
+- **Priority:** High — before public launch
+- **Details:** See `docs/LEGAL_COMPLIANCE.md`
+- **Privacy Policy:** Required for all jurisdictions (what we collect, why, who we share with, retention, user rights, AI disclosure, "we don't sell data")
+- **Terms of Service:** Required for all jurisdictions (voluntary tool, no third-party sharing, AI disclosure, breach notification, data retention, pricing changes, limitation of liability, export, deletion, support data, Quebec/CCPA rights, export verification)
+- **Data Processing Agreements:** DPAs with Google (Gemini), Resend, Convex, Stripe — required for EU/UK/Brazil users
+- **Quebec Law 25:** Explicit consent, right to deletion, right to export (already built)
+- **CCPA (California):** "Do Not Sell My Personal Information" statement + privacy policy (we don't sell, but must say so)
+- **CASL (Canada):** Unsubscribe mechanism in all commercial electronic messages
+- **EU AI Act:** AI transparency disclosure (OCR uses AI; users informed; AI may make errors; users must review)
+- **GDPR (EU/UK):** Lawful basis, DPA with processors, 72-hour breach notification, data subject rights, privacy by design
+- **Australian NDB:** 72-hour breach notification to OAIC
+- **Important correction:** Privacy law applies based on where the USER is, not where the company is. Must comply with GDPR/CCPA/PIPEDA regardless of being a Canadian company. (Tax law is different — see `docs/STRIPE_SUBSCRIPTION.md`.)
 - **Goal:** Let users export their data from any competing app and import it into TallyDuo
 - **Primary target:** Splitwise (CSV export, ~5M users)
 - **Secondary targets:** Tricount (CSV), Settle Up (CSV), generic spreadsheet (any CSV)
