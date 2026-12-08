@@ -194,7 +194,61 @@ Splitwise exports the payer by name/email. We need to:
 2. If the email matches the current user → assign to current user
 3. If the email doesn't match anyone → assign to current user (the person importing) and show a note
 
-## Implementation Plan
+### AI-assisted column mapping (generic CSV only)
+
+For generic CSV imports, the AI (same model used for OCR) is used to assist with column mapping:
+
+1. **Upload CSV** → read the first 10 rows
+2. **Send to AI** with a prompt: "Here is CSV data from an expense tracking app. Map each column to one of: date, amount, description, category, store, currency, paidBy, split, notes, or skip. Also detect the date format and amount format."
+3. **AI returns:**
+   - Column mapping (e.g., "Column A = date, Column B = amount, Column C = description")
+   - Date format detection (e.g., "DD/MM/YYYY")
+   - Amount format (e.g., "Uses comma as decimal separator")
+   - Category suggestions (e.g., "Column D values look like categories: Groceries, Utilities, Dining")
+   - Confidence score per mapping (high/medium/low)
+4. **User sees** the AI's suggestion with a confidence indicator. They can accept, adjust, or override.
+5. **Low-confidence mappings** are highlighted for manual review.
+
+**Cost:** Negligible — one API call per import (not per row). ~$0.0001 per call.
+
+**When to use AI vs regex:**
+- Splitwise/Tricount — known format, regex only, no AI needed
+- Generic CSV — AI-assisted detection + regex fallback
+- Ambiguous dates — AI can look at surrounding context
+
+## Imported Data Differentiation
+
+Imported/migrated data must be distinguishable from OCR-processed data and from manually entered data, so that:
+- Users know which entries came from an import (may contain errors from the source app's data)
+- OCR confidence flags are not confused with import mapping errors
+- If an imported expense has wrong data, the user knows to check the original source, not blame the OCR
+
+### Database
+
+- `expenses.importSource`: optional string — `"splitwise"`, `"tricount"`, `"generic_csv"`, `null` for normal entries
+- `expenses.importedAt`: optional number — timestamp of when the import happened (null for normal entries)
+- `expenses.ocrSource` remains separate: `"openrouter"`, `"manual"`, `null` for imported
+
+This means:
+- An imported expense: `importSource: "splitwise"`, `ocrSource: null`
+- An OCR-scanned expense: `importSource: null`, `ocrSource: "openrouter"`
+- A manually entered expense: `importSource: null`, `ocrSource: "manual"`
+
+### UI
+
+- **Subtle badge** on imported entries in the EntryList: a small "Imported" tag or icon (e.g. ⬆ or a muted "Imported" text) next to the date or in the meta line
+- **Colour**: muted/grey (not warning/error — imports are expected to be mostly correct)
+- **Tooltip**: "This entry was imported from [Splitwise] on [date]. Data accuracy depends on the original source."
+- **No badge on normal entries** — imported entries are the exception, not the default
+- **Filter**: Add "Imported" to the EntryList filter dropdown so users can filter to see only imported entries
+- **Edit**: Imported entries can be edited like any other expense — once edited, the import badge remains (the data still originated from an import) but the user's corrections are saved
+- **Delete**: Imported entries can be deleted like any other expense
+
+### Audit trail
+
+- `importManagement` table: tracks each import (userId, source, fileName, rowCount, importedAt)
+- Admin can see import history per user in the admin panel
+- Each import creates one record with the count of expenses/settlements imported
 
 1. **Splitwise CSV parser** — parse the Splitwise format specifically
 2. **Generic CSV parser** — parse any CSV with column mapping
