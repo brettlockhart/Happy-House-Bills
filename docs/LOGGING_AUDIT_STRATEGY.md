@@ -289,137 +289,169 @@ Based on the above, our Terms of Service and Privacy Policy must include:
 
 ## FAQ — Design Decisions
 
-### 1. Data Export & Legal Anonymisation
+### 1. Data Export & Personal Information in Exports
 
-**How other apps handle it:**
-- Splitwise: exports with full names + emails attached
-- YNAB: exports with account names (user-defined)
-- OurFamilyWizard: exports with full legal names + case numbers
-- Monarch: exports with category/account labels (no PII)
+**Concern:** If a hacker gains access to a user's account and exports their data, does the export contain personally identifiable information (PII) that could be used for identity theft?
+
+**Answer:** Yes — the current export includes the user's name, email, household name, and partner's name. A hacker who compromises an account can download this data.
 
 **What we should do:**
 
-Export has two modes:
-- **Personal export** (user downloads their own data): includes household name, their name, partner's name, all expenses, stores, amounts — full data (the user owns this data)
-- **Legal/audit export** (court-ordered, or for acquisition diligence): anonymised — replaces names with "User A", "User B", "Household 1", strips emails, strips receipt images. Only amounts, dates, categories, and provenance metadata remain. This proves the app works without exposing who the users are.
+The export should strip PII by default, with an option for the user to include it:
 
-**Why this mitigates legal risk:**
-- If we produce an anonymised audit trail for a court, it proves the *system* worked correctly (OCR scanned, user verified, approval happened) without us being a "witness" to the personal financial details
-- If a user subpoenas their *own* data, they get the full export (they own it)
-- If a third party subpoenas another user's data, we provide only what the court orders — and it's anonymised unless the court specifically orders unmasked data
+1. **Default export (safe):** Strips name, email, household name, partner's name. Contains only: dates, amounts, categories, stores, notes, provenance metadata. This is safe even if a hacker exports it.
+2. **Full export (opt-in):** User clicks "Include my personal details" checkbox. Shows a warning: "This export will include your name, email, and household details. Only download this if you need it." Contains all data including PII.
 
-### 2. Internal Analytics & Anonymisation
+**Why this matters:** If a user's account is compromised, the hacker can export their data. By stripping PII by default, we limit the damage of a breach to financial amounts and dates — not identity. The hacker knows "someone spent $45.99 at Woolworths on Jan 15" but not who they are.
 
-**Can we run analytics internally?**
+**Implementation:** The export Convex action accepts a `includePersonal` boolean. Default `false`. If `true`, requires the user's session token (not just any logged-in user — must be the account owner). The UI shows a warning before enabling the full export.
 
-Yes — this is critical for app improvement and acquisition value. The key is **aggregate-only analytics** — we derive insights without accessing individual records.
+### 2. Expanding Internal Analytics
 
-**How it works:**
-- A scheduled Convex query runs nightly and computes aggregate metrics:
-  - Total expenses per household (count only, not amounts)
-  - OCR accuracy rate: (userVerified / total_ocr) × 100
-  - OCR correction rate: (userEdited / total_ocr) × 100
-  - Feature adoption: % of households that used OCR, analytics, settle-up
-  - Average expenses per user per month (count, not amounts)
-  - Category distribution (top 5 categories by frequency, not by spend)
-  - Retention: DAU/MAU ratio
-- These aggregates are stored in a `appMetrics` table (no user IDs, no emails, no financial content)
-- The app owner dashboard shows these aggregates
-- **The app owner never queries individual expenses for analytics** — only the pre-computed aggregates
+**Future analytics we may add (all aggregate-only, anonymised):**
 
-**What the aggregate data looks like:**
-```
-{ date: "2026-12-01", totalUsers: 250, activeUsers: 180,
-  ocrScansToday: 340, ocrAccuracyRate: 0.94,
-  ocrCorrectionRate: 0.06, newSignups: 12, churnedUsers: 2,
-  avgExpensesPerUser: 8.3, topCategories: ["Groceries","Dining","Utilities"] }
-```
+| Metric | What it tells us | PII risk |
+|--------|-----------------|---------|
+| Store frequency | Which stores appear most often (by count, not amounts) | None |
+| Category spend distribution | Which categories are most used (by count, not amounts) | None |
+| OCR model accuracy by store | Does OCR work better for some stores? | None |
+| Date format preference adoption | Which date formats are most popular | None |
+| Multi-household adoption | % of users with 2+ households | None |
+| Co-parenting adoption | % of households typed "coparenting" | None |
+| Settlement frequency | How often users settle up | None |
+| Approval threshold adoption | % of households that set a threshold | None |
+| Auto-approve usage | % of expenses auto-approved vs manually approved | None |
+| Import migration rate | % of users who imported from another app | None |
+| Churn signals | What features are associated with retention vs churn | None |
 
-This is safe to share with investors, acquirers, or use for product decisions. It contains zero PII and zero financial amounts.
+**TOS clause needed:** "TallyDuo collects aggregate, anonymised usage metrics to improve our product and services. This data does not include your name, email, financial amounts, or personally identifiable information. We may share aggregate statistics with investors or potential acquirers, but never individual user data."
 
-### 3. Data Retention — Clarification
+### 4. AI Privacy & Receipt Disclosure
 
-**No — we do NOT purge data for active subscribers.** The 90-day purge applies only to:
+**How much of a privacy risk is sending receipts to a Google LLM?**
 
-| Data type | Retention | Rationale |
-|-----------|-----------|-----------|
-| **Soft-deleted expenses** | 90 days, then permanent purge | User deleted it; keep for recovery, then remove |
-| **Receipt images** (orphaned, no expense linked) | 90 days, then auto-delete | Storage cleanup; if the expense was deleted, the image is orphaned |
-| **Cancelled subscription data** | 30 days after cancellation, then permanent deletion | Grace period for reactivation; then GDPR/PIPEDA right to erasure |
-| **Purged user accounts** | Immediate (all data deleted) | Irreversible by design |
-| **Active subscriber data** | **Retained indefinitely** | User is paying; data is theirs |
-| **Security events** | 12-24 months | Audit trail for fraud/legal |
-| **App metrics (aggregates)** | Indefinitely | No PII, safe to keep |
+**The risk:**
+- When a user uploads a receipt and clicks "Scan," the receipt image is sent to OpenRouter, which routes it to Google's Gemini model
+- Google's Gemini processes the image and returns extracted text (store name, amounts, items, dates)
+- The receipt content (store name, items, prices, dates) is transmitted to a third party (Google via OpenRouter)
 
-**The principle:** Active subscribers keep all their data forever. We only purge data that the user has explicitly deleted or that is orphaned (no longer linked to an active expense).
+**What Google sees:**
+- The receipt image (if Gemini is the model)
+- The extracted text (returned to us)
+- **Google does NOT see:** the user's name, email, account ID, household name, or any TallyDuo account information
 
-### 4. Encryption in Transit
+**What we send to Google:**
+- The receipt image only
+- No user identifiers
+- No account information
+- No household information
+- The prompt asks for JSON extraction only
 
-**We already encrypt in transit.** All traffic between:
-- Client ↔ Convex: HTTPS (TLS 1.2+)
-- Convex ↔ OpenRouter: HTTPS
-- Convex ↔ Resend: HTTPS
+**What Google may do with the data:**
+- Google's Gemini API terms (as of 2026) state that data sent to the API may be used to improve Google's products
+- This means the receipt image or extracted text **may be retained by Google** for model training purposes
+- Google does NOT identify the user — they see an anonymous receipt image
 
-**Additional protections we could add:**
-- **End-to-end encryption for receipt images:** Encrypt the image client-side before uploading, decrypt client-side when viewing. This means even Convex can't read the receipt content. However, this would prevent us from using server-side OCR (the AI needs to see the image). So this is NOT practical for our architecture.
-- **Field-level encryption for sensitive fields:** Encrypt store names and line item descriptions at the application level (not just DB-level). This would mean even if the DB is compromised, the financial content is unreadable without the decryption key. **This is Phase 2** — adds complexity but significantly improves security.
+**Legal protection we should add:**
 
-**What's already secure:**
-- All data in transit is encrypted (TLS)
-- All data at rest is encrypted (Convex DB + _storage)
-- No plaintext traffic anywhere
-- No secrets in frontend code
+1. **TOS disclosure clause:** "TallyDuo uses AI-powered receipt scanning provided by third-party services (OpenRouter and Google Gemini). When you scan a receipt, the image and its contents are transmitted to these services for text extraction. TallyDuo does not send your name, email, account ID, or any personal identifiers with the receipt image. However, the contents of the receipt (store name, items, amounts) are visible to the AI provider. By using the receipt scanning feature, you acknowledge and consent to this processing."
 
-### 5. Anonymising User Data in the DB
+2. **User opt-in:** The first time a user uses OCR, show a one-time consent dialog: "Receipt scanning uses AI provided by Google Gemini. Your receipt image will be sent to Google's servers for processing. We don't send your name or account details — only the receipt image. Do you want to enable receipt scanning?" with "Enable" and "Skip (enter manually)" options.
 
-**Can we anonymise PII in the database so even a hacker can't identify users?**
+3. **Privacy policy clause:** "Receipt images uploaded to TallyDuo for AI-powered OCR are transmitted to OpenRouter (our AI routing service) and Google Gemini (our AI model provider) for text extraction. TallyDuo does not transmit your name, email, account ID, or any personal identifiers with the receipt image. The AI provider may retain the image or extracted text for model improvement purposes in accordance with their own terms of service. TallyDuo is not responsible for how third-party AI providers use or retain your receipt data once it has been transmitted to them."
 
-**The challenge:** The app needs to display the user's name and email in the UI, send them emails (verification, invites, reset links), and show household members to each other. If we anonymise the data in the DB, we can't do any of these things.
+**Google's terms (for our advantage):**
 
-**What we CAN do (practical anonymisation):**
-- **Hash emails for lookup, store encrypted for display:** Store `emailHash = sha256(email)` for lookups (auth, invites) and `emailEncrypted = encrypt(email, key)` for display. A hacker who steals the DB gets hashes (can't reverse to emails without rainbow tables) and encrypted blobs (can't decrypt without the key).
-- **Pseudonymise names:** Store `nameHash` for any analytics lookups, `nameEncrypted` for display. Same pattern.
-- **Receipt images:** Already in Convex _storage (not in the main DB). Access requires a storage URL that expires.
+Google's Gemini API terms (2026) include:
+- "Customer data is not used to train models without explicit consent" (if we use the API, not the consumer product)
+- Data is processed in the region specified by the API (we can choose US or EU)
+- Data is encrypted in transit
+- Google provides a DPA (Data Processing Agreement) for enterprise customers
 
-**What this means in practice:**
-- **Normal operation:** The app decrypts email/name on the fly for display and email sending
-- **DB breach:** Hacker gets hashes + encrypted blobs. Without the decryption key (stored in Convex env vars), they cannot identify users or read financial data.
-- **Key management:** The decryption key lives in Convex environment variables (server-side only). If Convex itself is breached, all bets are off — but that's Convex's security, not ours.
+**What we should do:** Use the Gemini API (not the consumer Gemini), which gives us stronger data protection terms than the consumer product. The API terms state that Google will not use the data for advertising and will not retain it beyond the processing period (unless we enable data retention).
 
-**Phase 2 implementation:** Field-level encryption for email, name, store names, and notes. Amounts and dates stay in plaintext (they're numbers, not PII). This gives strong protection against DB-level breaches.
+**Anonymisation of receipts sent to AI:**
 
-### 6. Privacy Between Household Members
+We should ensure that when we send a receipt to OpenRouter/Google:
+- The prompt contains NO user identifiers (no email, no name, no account ID)
+- The receipt image contains whatever is on the receipt (store name, items, prices — this is unavoidable for OCR)
+- The response is stored in our DB with provenance (OCR source, confidence) but the image is not sent back to Google
+- We do NOT send the user's TallyDuo account information, household name, or any PII alongside the receipt
 
-**Can one user see another user's data without consent?**
+**What we CANNOT anonymise:** The receipt itself may contain the user's name (e.g., "Customer: Jane Smith" on a receipt) or their payment method (last 4 digits of a card). This is inherent to receipt OCR — the AI needs to read the full receipt to extract the data. We cannot redact the receipt before sending without breaking the OCR.
 
-**Current state:** All household members can see all expenses in the household. This is by design (transparency for couples).
+### 5. Breach Detection & Monitoring
 
-**What we should add:**
+**How does the app owner know if a breach occurred?**
 
-**Privacy levels (admin-controlled, already documented):**
-- **Full transparency:** All members see all expenses, amounts, stores, receipt images
-- **Balance only:** Members see only the running balance ("you owe $47.32"), not individual expenses
-- **Your share only:** Each member sees only their own entries, not the partner's
+**Where breaches could happen:**
 
-**Member consent:**
-- When a user is invited to a household, the invite email should state: "You will be able to see shared expenses with [household name]. The household admin controls what members can see."
-- The invite acceptance screen should show the current privacy level: "This household is set to: Full transparency — all members can see all expenses, amounts, and receipts."
-- User must click "I understand and accept" before joining
+| Layer | Service | Breach risk | Detection tool |
+|-------|---------|-------------|----------------|
+| Frontend hosting | Cloudflare Pages | DDoS, unauthorised access | Cloudflare dashboard (access logs, WAF) |
+| Backend database | Convex | Unauthorised DB access | Convex dashboard (audit logs) |
+| AI API | OpenRouter / Google Gemini | API key leaked, unauthorised calls | OpenRouter dashboard (API usage), Google Cloud console |
+| Email | Resend | Email bounces, unauthorised sends | Resend dashboard (email logs) |
+| Auth | Better Auth (self-hosted on Convex) | Password hashes stolen | Convex dashboard (query logs) |
 
-**What's visible by default vs. what requires opt-in:**
-| Data | Default | Requires opt-in |
-|------|---------|-----------------|
-| Your own expenses | Always visible | N/A |
-| Running balance | Always visible | N/A |
-| Partner's expenses | Visible (full transparency default) | Hidden if admin sets "balance only" or "your share only" |
-| Receipt images | Visible to subscribed members | Hidden from non-subscribed guests |
-| Partner's email/name | Visible to household members | Hidden from non-household users |
-| Your email | Visible to household admin only | Hidden from non-admin members (recommended) |
+**Detection tools we should set up:**
 
-**Personal expenses (isPersonal flag):**
-- Marked as personal — visible to the person who entered it and the admin
-- NOT visible to other members (unless privacy level is "full transparency")
-- This lets a user track a personal item within the shared household without exposing it
+1. **Convex audit logging** — Convex provides function-level audit logs. We should:
+   - Monitor for unusual query patterns (e.g., a single user querying all expenses in 1 second = bot/scraping)
+   - Set up alerts for failed auth attempts (already tracked in `authFailedAttempts` + `authSecurityEvents`)
+   - Monitor for unauthorised admin access attempts (already logged in `authSecurityEvents`)
+
+2. **Cloudflare analytics** — Cloudflare provides:
+   - Access logs (who accessed what URL, from what IP)
+   - WAF (Web Application Firewall) — blocks SQL injection, XSS, bot traffic
+   - Rate limiting — prevent brute force
+   - **Setup:** Enable Cloudflare WAF rules + rate limiting in the Cloudflare dashboard
+   - **Cost:** Free tier covers basic protection
+
+3. **OpenRouter API monitoring** — OpenRouter provides:
+   - API usage dashboard (calls, tokens, cost)
+   - Sudden spike in API calls = potential key leak or bot abuse
+   - **Setup:** Monitor in OpenRouter dashboard; set a monthly spend limit ($10 default)
+   - **Alert:** OpenRouter emails us if the monthly limit is exceeded
+
+4. **Resend email monitoring** — Resend provides:
+   - Email send logs (who, when, bounce rate)
+   - Sudden spike in emails = potential account takeover sending spam
+   - **Setup:** Monitor in Resend dashboard; set a daily send limit
+
+5. **External monitoring (recommended):**
+   - **Uptime monitoring:** UptimeRobot (free) — pings the site every 5 minutes, alerts if down
+   - **Security monitoring:** HuggingFace Model Scanner or similar (scans for exposed API keys in the repo)
+   - **Breach notification:** Haveibeenpwned API (check if our domain appears in breach databases)
+
+**What to do if a breach is detected:**
+
+1. **Rotate all API keys** (OpenRouter, Resend, Clerk if still used)
+2. **Force password reset** for all affected users (via `resetPassword` flow)
+3. **Notify affected users** within 72 hours (TOS requirement)
+4. **Audit the breach scope** — which users' data was accessed (via Convex audit logs)
+5. **Document the breach** — what happened, when, what was exposed, what was done
+6. **Report to authorities** if required by PIPEDA (Canadian law) or GDPR (if EU users)
+
+**Tools to set up now (free or low-cost):**
+
+| Tool | Purpose | Cost |
+|------|---------|------|
+| Cloudflare WAF | Block malicious traffic, DDoS, bots | Free (included in Cloudflare) |
+| Cloudflare Rate Limiting | Prevent brute force | Free (included) |
+| UptimeRobot | Uptime monitoring + alerts | Free |
+| OpenRouter spend limit | Alert if AI spend spikes | Free (set in OpenRouter) |
+| Resend daily limit | Alert if email volume spikes | Free (set in Resend) |
+| Convex audit logs | Monitor DB access patterns | Free (included in Convex) |
+| GitHub secret scanning | Detect leaked API keys in commits | Free (included in GitHub) |
+
+**Tools to consider later (paid):**
+
+| Tool | Purpose | Cost |
+|------|---------|------|
+| Sentry | Error tracking + breach alerts | $26/month (Team plan) |
+| Datadog | Infrastructure monitoring | $15/host/month |
+| Snyk | Vulnerability scanning | Free tier available |
 
 ### Summary of Design Decisions
 
