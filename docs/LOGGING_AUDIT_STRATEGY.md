@@ -286,3 +286,148 @@ Based on the above, our Terms of Service and Privacy Policy must include:
 | Phase 2 | Session token hashing at rest | Medium |
 | Phase 2 | Detailed audit trail export (for legal purposes) | Low |
 | Phase 2 | Data retention cron job (auto-purge old soft-deleted data) | Low |
+
+## FAQ — Design Decisions
+
+### 1. Data Export & Legal Anonymisation
+
+**How other apps handle it:**
+- Splitwise: exports with full names + emails attached
+- YNAB: exports with account names (user-defined)
+- OurFamilyWizard: exports with full legal names + case numbers
+- Monarch: exports with category/account labels (no PII)
+
+**What we should do:**
+
+Export has two modes:
+- **Personal export** (user downloads their own data): includes household name, their name, partner's name, all expenses, stores, amounts — full data (the user owns this data)
+- **Legal/audit export** (court-ordered, or for acquisition diligence): anonymised — replaces names with "User A", "User B", "Household 1", strips emails, strips receipt images. Only amounts, dates, categories, and provenance metadata remain. This proves the app works without exposing who the users are.
+
+**Why this mitigates legal risk:**
+- If we produce an anonymised audit trail for a court, it proves the *system* worked correctly (OCR scanned, user verified, approval happened) without us being a "witness" to the personal financial details
+- If a user subpoenas their *own* data, they get the full export (they own it)
+- If a third party subpoenas another user's data, we provide only what the court orders — and it's anonymised unless the court specifically orders unmasked data
+
+### 2. Internal Analytics & Anonymisation
+
+**Can we run analytics internally?**
+
+Yes — this is critical for app improvement and acquisition value. The key is **aggregate-only analytics** — we derive insights without accessing individual records.
+
+**How it works:**
+- A scheduled Convex query runs nightly and computes aggregate metrics:
+  - Total expenses per household (count only, not amounts)
+  - OCR accuracy rate: (userVerified / total_ocr) × 100
+  - OCR correction rate: (userEdited / total_ocr) × 100
+  - Feature adoption: % of households that used OCR, analytics, settle-up
+  - Average expenses per user per month (count, not amounts)
+  - Category distribution (top 5 categories by frequency, not by spend)
+  - Retention: DAU/MAU ratio
+- These aggregates are stored in a `appMetrics` table (no user IDs, no emails, no financial content)
+- The app owner dashboard shows these aggregates
+- **The app owner never queries individual expenses for analytics** — only the pre-computed aggregates
+
+**What the aggregate data looks like:**
+```
+{ date: "2026-12-01", totalUsers: 250, activeUsers: 180,
+  ocrScansToday: 340, ocrAccuracyRate: 0.94,
+  ocrCorrectionRate: 0.06, newSignups: 12, churnedUsers: 2,
+  avgExpensesPerUser: 8.3, topCategories: ["Groceries","Dining","Utilities"] }
+```
+
+This is safe to share with investors, acquirers, or use for product decisions. It contains zero PII and zero financial amounts.
+
+### 3. Data Retention — Clarification
+
+**No — we do NOT purge data for active subscribers.** The 90-day purge applies only to:
+
+| Data type | Retention | Rationale |
+|-----------|-----------|-----------|
+| **Soft-deleted expenses** | 90 days, then permanent purge | User deleted it; keep for recovery, then remove |
+| **Receipt images** (orphaned, no expense linked) | 90 days, then auto-delete | Storage cleanup; if the expense was deleted, the image is orphaned |
+| **Cancelled subscription data** | 30 days after cancellation, then permanent deletion | Grace period for reactivation; then GDPR/PIPEDA right to erasure |
+| **Purged user accounts** | Immediate (all data deleted) | Irreversible by design |
+| **Active subscriber data** | **Retained indefinitely** | User is paying; data is theirs |
+| **Security events** | 12-24 months | Audit trail for fraud/legal |
+| **App metrics (aggregates)** | Indefinitely | No PII, safe to keep |
+
+**The principle:** Active subscribers keep all their data forever. We only purge data that the user has explicitly deleted or that is orphaned (no longer linked to an active expense).
+
+### 4. Encryption in Transit
+
+**We already encrypt in transit.** All traffic between:
+- Client ↔ Convex: HTTPS (TLS 1.2+)
+- Convex ↔ OpenRouter: HTTPS
+- Convex ↔ Resend: HTTPS
+
+**Additional protections we could add:**
+- **End-to-end encryption for receipt images:** Encrypt the image client-side before uploading, decrypt client-side when viewing. This means even Convex can't read the receipt content. However, this would prevent us from using server-side OCR (the AI needs to see the image). So this is NOT practical for our architecture.
+- **Field-level encryption for sensitive fields:** Encrypt store names and line item descriptions at the application level (not just DB-level). This would mean even if the DB is compromised, the financial content is unreadable without the decryption key. **This is Phase 2** — adds complexity but significantly improves security.
+
+**What's already secure:**
+- All data in transit is encrypted (TLS)
+- All data at rest is encrypted (Convex DB + _storage)
+- No plaintext traffic anywhere
+- No secrets in frontend code
+
+### 5. Anonymising User Data in the DB
+
+**Can we anonymise PII in the database so even a hacker can't identify users?**
+
+**The challenge:** The app needs to display the user's name and email in the UI, send them emails (verification, invites, reset links), and show household members to each other. If we anonymise the data in the DB, we can't do any of these things.
+
+**What we CAN do (practical anonymisation):**
+- **Hash emails for lookup, store encrypted for display:** Store `emailHash = sha256(email)` for lookups (auth, invites) and `emailEncrypted = encrypt(email, key)` for display. A hacker who steals the DB gets hashes (can't reverse to emails without rainbow tables) and encrypted blobs (can't decrypt without the key).
+- **Pseudonymise names:** Store `nameHash` for any analytics lookups, `nameEncrypted` for display. Same pattern.
+- **Receipt images:** Already in Convex _storage (not in the main DB). Access requires a storage URL that expires.
+
+**What this means in practice:**
+- **Normal operation:** The app decrypts email/name on the fly for display and email sending
+- **DB breach:** Hacker gets hashes + encrypted blobs. Without the decryption key (stored in Convex env vars), they cannot identify users or read financial data.
+- **Key management:** The decryption key lives in Convex environment variables (server-side only). If Convex itself is breached, all bets are off — but that's Convex's security, not ours.
+
+**Phase 2 implementation:** Field-level encryption for email, name, store names, and notes. Amounts and dates stay in plaintext (they're numbers, not PII). This gives strong protection against DB-level breaches.
+
+### 6. Privacy Between Household Members
+
+**Can one user see another user's data without consent?**
+
+**Current state:** All household members can see all expenses in the household. This is by design (transparency for couples).
+
+**What we should add:**
+
+**Privacy levels (admin-controlled, already documented):**
+- **Full transparency:** All members see all expenses, amounts, stores, receipt images
+- **Balance only:** Members see only the running balance ("you owe $47.32"), not individual expenses
+- **Your share only:** Each member sees only their own entries, not the partner's
+
+**Member consent:**
+- When a user is invited to a household, the invite email should state: "You will be able to see shared expenses with [household name]. The household admin controls what members can see."
+- The invite acceptance screen should show the current privacy level: "This household is set to: Full transparency — all members can see all expenses, amounts, and receipts."
+- User must click "I understand and accept" before joining
+
+**What's visible by default vs. what requires opt-in:**
+| Data | Default | Requires opt-in |
+|------|---------|-----------------|
+| Your own expenses | Always visible | N/A |
+| Running balance | Always visible | N/A |
+| Partner's expenses | Visible (full transparency default) | Hidden if admin sets "balance only" or "your share only" |
+| Receipt images | Visible to subscribed members | Hidden from non-subscribed guests |
+| Partner's email/name | Visible to household members | Hidden from non-household users |
+| Your email | Visible to household admin only | Hidden from non-admin members (recommended) |
+
+**Personal expenses (isPersonal flag):**
+- Marked as personal — visible to the person who entered it and the admin
+- NOT visible to other members (unless privacy level is "full transparency")
+- This lets a user track a personal item within the shared household without exposing it
+
+### Summary of Design Decisions
+
+| Question | Answer |
+|----------|--------|
+| Can legal export be anonymised? | Yes — two modes: personal (full data) and legal/audit (anonymised) |
+| Can we run internal analytics? | Yes — aggregate-only, stored in `appMetrics` table, no PII |
+| Do we purge active subscriber data? | No — active data retained indefinitely; only deleted/orphaned data is purged |
+| Do we encrypt in transit? | Yes — TLS 1.2+ everywhere; field-level encryption is Phase 2 |
+| Can we anonymise PII in the DB? | Yes — hash for lookup + encrypt for display (Phase 2) |
+| Is member privacy protected? | Yes — privacy levels + consent on invite + personal expense flag |
