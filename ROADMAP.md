@@ -113,6 +113,19 @@ The data we're gathering is structured to be analytically valuable, not just use
 - **Priority:** Medium — when transitioning from beta to paid
 - **Details:** See `docs/PRIVACY_PRICING.md` and `docs/STRIPE_SUBSCRIPTION.md`
 
+### Security Hardening & Breach Response
+- **Priority:** High — before public launch
+- **Details:** See `docs/SECURITY_HARDENING_PLAN.md`
+- **Service configuration:** Cloudflare WAF + rate limiting, Convex audit logs, OpenRouter spend limits, Resend daily limits, GitHub secret scanning + Dependabot
+- **Breach detection:** Automated alerts (Cloudflare, UptimeRobot, OpenRouter, Resend), weekly manual monitoring, `authSecurityEvents` table
+- **Breach response:** Rotate keys → force password reset → notify within 72h → audit scope → document → report to authorities
+- **Security audits:** Weekly (auth logs), monthly (npm audit, Cloudflare WAF), quarterly (API key rotation), annually (full code review)
+- **Disaster recovery:** Convex automatic backups, GitHub code backups, RTO < 1h for outages, RTO < 24h for data corruption
+- **User communication:** Email (Resend), app banner, in-app notifications, segmentation by role/subscription/breach scope
+- **Export verification:** Require email verification code before allowing data export (prevents compromised account data exfiltration)
+- **Google Gemini API:** Use Paid Services tier (Cloud Billing) for no-data-retention terms; TOS discloses AI processing; user responsible for redacting PII on receipts
+- **App analytics vs user analytics:** App analytics = aggregate, anonymised, no PII (appMetrics table). User analytics = per-user data visible only to that user. Separate concerns.
+
 ### Splitwise Migration Import
 - **Goal:** Let users export their data from any competing app and import it into TallyDuo
 - **Primary target:** Splitwise (CSV export, ~5M users)
