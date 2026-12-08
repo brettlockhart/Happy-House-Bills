@@ -129,16 +129,14 @@ The data we're gathering is structured to be analytically valuable, not just use
 ### Legal Compliance (all allowed jurisdictions)
 - **Priority:** High — before public launch
 - **Details:** See `docs/LEGAL_COMPLIANCE.md`
-- **Privacy Policy:** Required for all jurisdictions (what we collect, why, who we share with, retention, user rights, AI disclosure, "we don't sell data")
-- **Terms of Service:** Required for all jurisdictions (voluntary tool, no third-party sharing, AI disclosure, breach notification, data retention, pricing changes, limitation of liability, export, deletion, support data, Quebec/CCPA rights, export verification)
-- **Data Processing Agreements:** DPAs with Google (Gemini), Resend, Convex, Stripe — required for EU/UK/Brazil users
-- **Quebec Law 25:** Explicit consent, right to deletion, right to export (already built)
-- **CCPA (California):** "Do Not Sell My Personal Information" statement + privacy policy (we don't sell, but must say so)
-- **CASL (Canada):** Unsubscribe mechanism in all commercial electronic messages
-- **EU AI Act:** AI transparency disclosure (OCR uses AI; users informed; AI may make errors; users must review)
-- **GDPR (EU/UK):** Lawful basis, DPA with processors, 72-hour breach notification, data subject rights, privacy by design
-- **Australian NDB:** 72-hour breach notification to OAIC
-- **Important correction:** Privacy law applies based on where the USER is, not where the company is. Must comply with GDPR/CCPA/PIPEDA regardless of being a Canadian company. (Tax law is different — see `docs/STRIPE_SUBSCRIPTION.md`.)
+- **Jurisdictional position:** Canadian company, no foreign entities. We comply voluntarily where it aligns with our security posture (GDPR, CCPA, PIPEDA — same requirements). We do NOT accept foreign jurisdiction; we comply because it's good practice, not because we're forced.
+- **Government data requests:** Will NOT comply with foreign government data access requests without a Canadian court order. Will block jurisdictions that require age verification, data localisation, or government backdoors.
+- **Privacy Policy:** Required — what we collect, why, who we share with, retention, user rights, AI disclosure, "we don't sell data"
+- **Terms of Service:** Required — voluntary tool, no third-party sharing, AI disclosure, breach notification, data retention, pricing changes, limitation of liability, export, deletion, support data
+- **Data Processing Agreements:** DPAs with Google, Resend, Convex, Stripe
+- **Accessibility:** WCAG 2.1 Level AA — because it's the right thing to do, not because of a law. See `docs/ACCESSIBILITY.md`
+- **What we will NOT do:** age verification, data localisation, foreign government data access, foreign DPO appointments, weaken encryption for any government
+- **What we WILL do:** honour data subject rights, 72h breach notification, privacy by design, unsubscribe, privacy policy, not sell data
 - **Goal:** Let users export their data from any competing app and import it into TallyDuo
 - **Primary target:** Splitwise (CSV export, ~5M users)
 - **Secondary targets:** Tricount (CSV), Settle Up (CSV), generic spreadsheet (any CSV)

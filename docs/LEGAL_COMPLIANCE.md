@@ -4,7 +4,80 @@
 
 TallyDuo is a Canadian company operating a web-based SaaS app. This document covers legal requirements for all countries we're NOT blocking (everything except sanctioned/high-fraud/low-revenue countries per `docs/STRIPE_SUBSCRIPTION.md`).
 
-## Jurisdiction Analysis
+## Jurisdictional Position
+
+### Our stance
+
+TallyDuo is a Canadian company with **no business entities, offices, servers, or employees in any country outside Canada**. We do not believe we fall under the jurisdiction of any non-Canadian government simply because users in those countries choose to use our service. 
+
+However, many foreign privacy laws (GDPR, CCPA, Australian Privacy Act) have **extraterritorial reach** — they claim jurisdiction over any company processing data of their residents, regardless of where the company is located. We take the following position:
+
+1. **We comply voluntarily where it aligns with our security posture.** GDPR, CCPA, PIPEDA, and similar laws all require roughly the same things: transparency, data minimisation, user rights (access, export, deletion), breach notification, and privacy by design. We're already doing all of these because they're good security practices. We comply because it makes sense, not because we accept foreign jurisdiction.
+
+2. **We will NOT comply with foreign government data requests without a Canadian court order.** This includes:
+   - Age verification laws (e.g., UK Online Safety Act, France's SREN law)
+   - Government access to user identity or financial data
+   - Law enforcement requests for user data from non-Canadian authorities
+   - Mandatory data localisation requirements (storing data in a specific country)
+   
+   If a foreign government wants access to our users' data, they must go through the Canadian legal system (Mutual Legal Assistance Treaty, Canadian court order). We will not voluntarily hand over user data to any foreign government.
+
+3. **We will not collect identity verification data we don't need.** We collect email and password (for auth). We do NOT collect:
+   - Government ID numbers
+   - Date of birth (unless the user voluntarily provides it)
+   - Physical address
+   - Phone number (unless the user voluntarily provides it)
+   - Biometric data
+   - Age verification documents
+   
+   If a jurisdiction requires age verification for app usage, we will **block that jurisdiction** rather than collect identity documents. We will not build age verification infrastructure.
+
+4. **What we WILL do:**
+   - Honour data subject rights (access, export, deletion) for all users — because it's good practice
+   - Notify users of breaches within 72 hours — because it's the right thing to do
+   - Maintain a privacy policy — because users deserve transparency
+   - Use privacy by design — because it's how we build the app
+   - Not sell user data — because we don't sell data
+   - Provide an unsubscribe mechanism — because spam is bad
+
+5. **What we will NOT do:**
+   - Submit to foreign government data requests without a Canadian court order
+   - Build age verification systems
+   - Store data in foreign jurisdictions (data localisation)
+   - Appoint a foreign Data Protection Representative
+   - Register with foreign data protection authorities
+   - Comply with laws that require us to weaken our encryption or security
+
+### Practical effect
+
+Our security and privacy practices already meet or exceed the requirements of:
+- PIPEDA (Canada — our actual jurisdiction)
+- GDPR (EU) — we do everything GDPR asks, voluntarily
+- CCPA (California) — we don't sell data, we allow deletion
+- Australian Privacy Act — same approach
+- Quebec Law 25 — we allow explicit consent + deletion
+
+We meet these requirements because they align with good security, not because we accept foreign jurisdiction. If a foreign law conflicts with our security posture or user privacy, we will block that jurisdiction rather than comply.
+
+### Laws we will NOT comply with (and will block the jurisdiction if required)
+
+| Law | Country | What it requires | Our position |
+|-----|---------|-----------------|--------------|
+| UK Online Safety Act | UK | Age verification, content moderation, government data access | Block UK if enforced |
+| France SREN | France | Age verification, data localisation | Block France if enforced |
+| Russia data localisation | Russia | Store data in Russia | Already blocked (sanctions) |
+| China cybersecurity law | China | Data localisation, government backdoors | Already blocked |
+| Any age verification mandate | Any | Collect identity documents | Block that jurisdiction |
+
+### Accessibility compliance
+
+We will meet WCAG 2.1 Level AA accessibility standards because:
+- It's the right thing to do (accessibility is a human right)
+- It improves the product for all users
+- It reduces legal risk (accessibility laws exist in many jurisdictions)
+- See `docs/ACCESSIBILITY.md` for the full implementation plan
+
+Accessibility is not a jurisdictional question — it's a design principle. We build accessible because it's good, not because a law says so.
 
 ### Canada (home jurisdiction)
 TallyDuo is incorporated in Canada. Canadian law applies to how we collect, store, and process user data.
