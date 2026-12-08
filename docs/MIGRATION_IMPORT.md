@@ -102,14 +102,83 @@ TallyDuo should make it easy for users to switch from any competing expense-shar
 
 ### Generic CSV → TallyDuo
 
-| User-Defined | TallyDuo Field |
-|-------------|----------------|
-| Column 1 (user maps) | `expense.date` |
-| Column 2 (user maps) | `expense.amount` |
-| Column 3 (user maps) | `expense.notes` |
-| Column 4 (user maps) | `expense.category` |
-| Column 5 (user maps) | `expense.paidBy` |
-| Column 6 (user maps) | `expense.share` |
+Generic CSV import uses a **column-mapping UI** that lets the user assign each CSV column to a TallyDuo field. The flow is:
+
+```
+1. User uploads any CSV file
+   ↓
+2. TallyDuo reads the first row (header row) and first 5 data rows
+   ↓
+3. Auto-detect:
+   - Try to match header names to TallyDuo fields by fuzzy matching
+     ("date" → date, "amount"/"cost"/"price" → amount, "description"/"desc"/"notes" → notes,
+      "category"/"cat" → category, "paid by"/"payer"/"who paid" → paidBy,
+      "store"/"merchant" → store, "currency" → currency, "split"/"share" → share)
+   - If no header row detected, use Column A, Column B, etc.
+   ↓
+4. Column Mapping UI:
+   - Shows a preview table with the first 5 rows
+   - For each CSV column, shows a dropdown with TallyDuo fields:
+     [Date] [Amount] [Description] [Category] [Store] [Currency]
+     [Paid By] [Split %] [Notes] [Skip this column]
+   - Pre-fills with auto-detected matches
+   - User adjusts any incorrect mappings
+   - Required fields (Date, Amount) are highlighted — can't proceed without them
+   - Optional fields default to "Skip this column"
+   ↓
+5. Format hints:
+   - Date column: show detected date format (MM/DD/YYYY, DD/MM/YYYY, YYYY-MM-DD)
+     User can override if wrong
+   - Amount column: show detected format ($45.99, 45,99, etc.)
+     User can override
+   - Currency column: if missing, default to household currency
+   - Paid By column: if missing, default to current user
+   - Split column: if missing, default to household default split %
+   ↓
+6. User clicks "Import" → batch insert
+```
+
+**TallyDuo fields available for mapping:**
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| Date | ✅ | Purchase date (any format, auto-detected) |
+| Amount | ✅ | Expense amount (number, any currency format) |
+| Description | Optional | Notes or description of the expense |
+| Category | Optional | Category name (mapped to TallyDuo categories or created) |
+| Store | Optional | Merchant/store name |
+| Currency | Optional | ISO code (defaults to household currency) |
+| Paid By | Optional | Who paid (defaults to current user) |
+| Split % | Optional | Your share (defaults to household default) |
+| Notes | Optional | Additional notes |
+| (Skip) | N/A | Don't import this column |
+
+**Auto-detection heuristics:**
+
+| Header Pattern | Maps To | Confidence |
+|----------------|---------|------------|
+| date, dt, transaction date | Date | High |
+| amount, cost, price, total, value | Amount | High |
+| description, desc, notes, memo, detail | Description | High |
+| category, cat, type, tag | Category | High |
+| store, merchant, vendor, shop, where | Store | Medium |
+| currency, curr, ccy | Currency | High |
+| paid by, payer, who paid, paid | Paid By | High |
+| split, share, %, percent, your share | Split % | Medium |
+| notes, comment, remark | Notes | Medium |
+
+**Date format auto-detection:**
+
+| Detected Pattern | Format | Example |
+|-----------------|--------|---------|
+| `2025-01-15` | YYYY-MM-DD | ISO |
+| `01/15/2025` | MM/DD/YYYY | US |
+| `15/01/2025` | DD/MM/YYYY | EU |
+| `Jan 15, 2025` | MMM DD, YYYY | Human |
+| `15-Jan-2025` | DD-MMM-YYYY | Mixed |
+| `1/15/25` | MM/DD/YY | US short |
+
+If ambiguous (e.g. `01/02/2025` — could be Jan 2 or Feb 1), use the user's date format preference (from Settings) as a tiebreaker, then default to DD/MM/YYYY.
 
 ## Category Mapping
 
