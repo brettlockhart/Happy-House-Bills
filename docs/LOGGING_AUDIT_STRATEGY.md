@@ -1,0 +1,199 @@
+# Logging, Audit & Data Security Strategy
+
+## Overview
+
+TallyDuo handles sensitive financial data shared between people in high-trust relationships. This document defines what we log, who can access it, what is encrypted, and how the data serves app performance auditing, legal compliance, and acquisition value.
+
+## Data Classification
+
+### Tier 1: Financial Data (highest sensitivity)
+| Data | Examples | Access | Encryption |
+|------|----------|--------|------------|
+| Expense amounts | $45.99, $1,200.00 | User + household members only | Encrypted at rest (Convex DB encryption) |
+| Store names | "Woolworths", "Amazon" | User + household members only | Encrypted at rest |
+| Receipt images | Uploaded photos | User + household members only | Stored in Convex _storage (encrypted) |
+| Receipt raw text (OCR) | Full receipt text | User + household members only | Encrypted at rest |
+| Line items | Product descriptions | User + household members only | Encrypted at rest |
+| Settlement amounts | "Paid $50 via bank transfer" | User + household members only | Encrypted at rest |
+| Running balance | "You owe $47.32" | User + household members only | Encrypted at rest |
+
+**Rule:** Tier 1 data is NEVER visible to the app owner (us) in plaintext. We see aggregate metrics only (counts, accuracy rates). We cannot read individual expense amounts, store names, or receipt contents.
+
+### Tier 2: Identity & Auth Data (high sensitivity)
+| Data | Examples | Access | Encryption |
+|------|----------|--------|------------|
+| Email addresses | user@example.com | App owner (admin panel) | Encrypted at rest |
+| Password hashes | scrypt hash | No one (not even admin) | Hashed (scrypt, non-reversible) |
+| Session tokens | 32-byte hex | No one (lookup only) | Hashed at rest (recommended) |
+| User names | "Jane Smith" | App owner (admin panel) | Encrypted at rest |
+| Household names | "Our Home" | App owner (admin panel) | Encrypted at rest |
+
+**Rule:** Tier 2 data is visible to the app owner for account management (admin panel), but passwords and tokens are never accessible to anyone.
+
+### Tier 3: Operational & Audit Data (medium sensitivity)
+| Data | Examples | Access | Encryption |
+|------|----------|--------|------------|
+| Entry method | "ocr", "manual", "import" | App owner (aggregate only) | Not encrypted (metadata) |
+| OCR confidence | 0-100 | App owner (aggregate only) | Not encrypted (metadata) |
+| User verified | true/false | App owner (aggregate only) | Not encrypted (metadata) |
+| User edited | true/false | App owner (aggregate only) | Not encrypted (metadata) |
+| Import source | "splitwise" | App owner (aggregate only) | Not encrypted (metadata) |
+| Security events | "password_reset_request" | App owner (admin panel) | Not encrypted (metadata) |
+| Auth settings | Password policy, rate limits | App owner (admin panel) | Not encrypted (config) |
+
+**Rule:** Tier 3 data is metadata about how data was entered, not the data itself. Safe to aggregate and use for app performance analytics and acquisition value.
+
+### Tier 4: Public/Config Data (low sensitivity)
+| Data | Examples | Access | Encryption |
+|------|----------|--------|------------|
+| Categories | "Groceries", "Dining" | All household members | Not encrypted |
+| Currency settings | "AUD", "USD" | All household members | Not encrypted |
+| Date format | "dd mmm yyyy" | All household members | Not encrypted |
+| App settings | Approval thresholds | Household admin | Not encrypted |
+
+## What the App Owner Can See
+
+### Can see (admin panel)
+- User count, active sessions, verified users
+- User email + name (for support)
+- User status (active, disabled, archived)
+- Subscription status
+- OCR scan count per user (aggregate number, not individual receipts)
+- Security events (type, email, timestamp — not receipt content)
+- Import history (source, row count, timestamp — not imported data)
+- Invite status (sent, accepted, cancelled)
+
+### Cannot see
+- Individual expense amounts
+- Store names
+- Receipt images or raw text
+- Line item descriptions
+- Settlement amounts or notes
+- Running balances
+- What users bought or where
+
+## What the App Owner Can Aggregate
+
+### For app performance
+- OCR accuracy rate: (userVerified / total_ocr_entries) × 100
+- OCR correction rate: (userEdited / total_ocr_entries) × 100
+- Average OCR confidence: mean(ocrConfidence) across all OCR entries
+- Confidence vs accuracy correlation: does high confidence = low correction?
+- Category accuracy: which categories have highest correction rates?
+- Import success rate: (successful_imports / total_imports) × 100
+- User retention: DAU/MAU ratio
+- Feature usage: % of users who use OCR, analytics, settle-up, etc.
+
+### For legal/compliance (co-parenting)
+- Audit trail: who entered what, when, and how
+- Entry method provenance: "This expense was entered via OCR on 2026-01-15 at 14:32, confidence 92%, verified by user without edits"
+- Approval trail: "This expense was approved by [partner] on [date] after [N] days"
+- Import provenance: "This expense was imported from Splitwise on [date]"
+- Settlement trail: "Settlement of $50 was recorded on [date] and confirmed by [partner] on [date]"
+
+### For acquisition value
+- Total users, paying users, churn rate
+- OCR accuracy metrics (proves the AI works)
+- Feature adoption rates (OCR %, analytics %, multi-household %)
+- Average expenses per user per month (engagement metric)
+- Revenue per user, LTV, CAC
+- Data volume metrics (number of expenses, settlements, receipts)
+
+## Audit Trail Design
+
+### What to log
+
+Every expense entry has an immutable audit trail:
+
+```
+expense.entryMethod: "ocr" | "manual" | "import"
+expense.ocrConfidence: number | null
+expense.userVerified: boolean (confirmed OCR data without changes)
+expense.userEdited: boolean (made corrections to OCR data)
+expense.importSource: string | null
+expense.importedAt: number | null
+expense.enteredBy: userId
+expense.enteredAt: timestamp
+expense.approvedBy: userId | null
+expense.approvedAt: timestamp | null
+expense.autoApproved: boolean (auto-approved via threshold or timeout)
+expense.updatedAt: timestamp (last edit)
+expense.updatedBy: userId | null (who made the last edit)
+```
+
+### What NOT to log
+
+- The actual content of edits (we don't store "changed store from X to Y")
+- Receipt images in audit logs (stored separately in _storage)
+- Personal financial details in security events
+- Individual expense amounts in admin-visible logs
+
+### Immutability
+
+- The audit fields (`entryMethod`, `ocrConfidence`, `userVerified`, `userEdited`, `importSource`, `importedAt`, `enteredBy`, `enteredAt`, `autoApproved`) are **write-once** — set when the expense is created and never modified
+- `updatedAt` and `updatedBy` track edits to the expense content (amount, date, store, etc.) but the provenance fields stay fixed
+- This means: if an OCR-scanned expense is later edited, we know it was originally OCR-scanned AND was subsequently edited — both facts are preserved
+
+## Encryption Strategy
+
+### At rest
+| Data | Encryption | Implementation |
+|------|------------|-----------------|
+| Financial data (amounts, stores, notes, line items) | Encrypted | Convex DB encryption (automatic) |
+| Receipt images | Encrypted | Convex _storage (automatic) |
+| Receipt raw text | Encrypted | Convex DB encryption (automatic) |
+| Password hashes | Hashed (non-reversible) | scrypt |
+| Session tokens | Hashed at rest (recommended) | sha256(token) for lookup |
+| Email addresses | Encrypted | Convex DB encryption (automatic) |
+| Audit metadata | Not encrypted | Operational data (Tier 3) |
+| Security events | Not encrypted | Operational data (Tier 3) |
+
+### In transit
+- All client ↔ Convex traffic: HTTPS (TLS 1.2+)
+- All Convex ↔ OpenRouter: HTTPS
+- All Convex ↔ Resend: HTTPS
+- No plaintext traffic anywhere
+
+### Keys and secrets
+- OpenRouter API key: Convex env var (server-side only)
+- Clerk secret key: Convex env var (server-side only, being phased out)
+- Better Auth secret: Convex env var (server-side only)
+- Resend API key: Convex env var (server-side only)
+- No secrets in frontend code, localStorage, or client bundles
+
+## Legal Considerations
+
+### Co-parenting evidence
+- The audit trail serves as evidence of who entered what and when
+- `entryMethod` + `ocrConfidence` + `userVerified` + `userEdited` proves whether the data was AI-generated and whether a human confirmed it
+- `approvedBy` + `approvedAt` + `autoApproved` proves whether the other parent reviewed the expense
+- `importSource` proves the data came from another system (not fabricated in TallyDuo)
+- Settlement records with `confirmedBy` prove both parties agreed to the settlement
+
+### Privacy law (PIPEDA/GDPR)
+- Users can export all their data (CSV/JSON — already built)
+- Users can delete their account (already built — purgeUser)
+- Financial data is encrypted at rest
+- No third-party data sharing (no analytics SDKs, no ad SDKs)
+- No data sold to any third party
+
+### Retention
+- Active data: kept indefinitely while subscription is active
+- Deleted expenses: soft-deleted (deletedAt timestamp), purged after 90 days (configurable)
+- Purged users: all data permanently deleted (sessions, expenses, receipts, backup codes, email tokens)
+- Security events: retained 12-24 months for audit purposes
+- Receipt images: 500 image cap, oldest auto-deleted after 90 days (configurable in Settings)
+
+## Implementation Priority
+
+| Phase | What | Priority |
+|-------|------|----------|
+| Now (schema) | `entryMethod`, `ocrConfidence`, `userVerified`, `userEdited` on expenses | High |
+| Now (schema) | `importSource`, `importedAt` on expenses | High |
+| Now (schema) | `autoApproved` on expenses | High |
+| Near-term | Aggregate metrics query (OCR accuracy, correction rate) | Medium |
+| Near-term | Admin panel: aggregate metrics display (not individual expenses) | Medium |
+| Near-term | EntryList UI: subtle "Imported" / "OCR verified" badges | Medium |
+| Phase 2 | Session token hashing at rest | Medium |
+| Phase 2 | Detailed audit trail export (for legal purposes) | Low |
+| Phase 2 | Data retention cron job (auto-purge old soft-deleted data) | Low |
