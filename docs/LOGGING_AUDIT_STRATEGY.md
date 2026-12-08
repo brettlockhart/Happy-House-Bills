@@ -134,6 +134,40 @@ expense.updatedBy: userId | null (who made the last edit)
 - `updatedAt` and `updatedBy` track edits to the expense content (amount, date, store, etc.) but the provenance fields stay fixed
 - This means: if an OCR-scanned expense is later edited, we know it was originally OCR-scanned AND was subsequently edited — both facts are preserved
 
+### Per-expense provenance (legal access)
+
+The admin panel shows **aggregate metrics only** (counts, rates, totals). However, the database stores **full per-expense provenance** for every single expense. This data is accessible via database queries in the following scenarios:
+
+| Scenario | Access | What's revealed |
+|----------|--------|-----------------|
+| User requests support for a specific expense | Database query (by expense ID) | `entryMethod`, `ocrConfidence`, `userVerified`, `userEdited`, `enteredBy`, `enteredAt`, `updatedAt`, `updatedBy` — but NOT the financial content (amount, store) |
+| Court order / subpoena | Database query | Full provenance + financial content as required by law |
+| User data request (GDPR/PIPEDA) | Database export | All of the user's data including provenance |
+| Admin panel (normal operation) | UI only | Aggregate metrics (counts, rates) — no individual expense data |
+
+**Scenario: user claims OCR made a mistake on a manual entry**
+
+Query the specific expense:
+- `entryMethod: "manual"` → proves it was manually entered, not OCR
+- `ocrConfidence: null` → no AI involved
+- `ocrSource: null` → no OCR scan happened
+- `enteredBy: userId` → who entered it
+- `enteredAt: timestamp` → when
+
+This definitively proves the entry was manual, not OCR. The user cannot claim the AI made an error when `entryMethod` is `"manual"`.
+
+**Scenario: user claims OCR was wrong and they didn't verify it**
+
+Query the specific expense:
+- `entryMethod: "ocr"` → AI scanned it
+- `ocrConfidence: 92` → AI was 92% confident
+- `userVerified: true` → user confirmed without changes (user DID verify)
+- `userEdited: false` → no corrections were made
+- `enteredAt: timestamp` → when the scan happened
+- `updatedAt: null` → never edited after initial save
+
+This proves the user reviewed and confirmed the OCR data without making corrections.
+
 ## Encryption Strategy
 
 ### At rest
