@@ -218,7 +218,62 @@ This proves the user reviewed and confirmed the OCR data without making correcti
 - Security events: retained 12-24 months for audit purposes
 - Receipt images: 500 image cap, oldest auto-deleted after 90 days (configurable in Settings)
 
-## Implementation Priority
+## Legal Precedents & Protections
+
+### Issues that hit similar apps
+
+| App | Issue | Outcome | Our protection |
+|-----|-------|---------|----------------|
+| Splitwise | Expense records disputed in court; court questioned tamper-proofing since unlimited edits allowed with no audit trail | Data reliability questioned | Immutable provenance fields (entryMethod, enteredBy, enteredAt are write-once). Edit tracking (updatedAt, updatedBy) separate from provenance. Stronger than Splitwise. |
+| OurFamilyWizard | Parents sued OFW after court-mandated usage + bugs/lost data. Court mandate made OFW responsible for record accuracy. | OFW liable for data accuracy under mandate | TallyDuo is voluntary, NOT court-mandated. TOS must state: "TallyDuo is a voluntary expense-tracking tool, not a court-mandated platform. Users are responsible for verifying their own data." |
+| Honeydue | Class action for sharing financial data with third-party analytics providers without consent. | Settled ~$2M | NO third-party analytics, NO ad SDKs, NO data sharing. Privacy policy must state explicitly: "We do not share your financial data with any third party. No analytics SDKs. No advertising SDKs." |
+| Mint/budgeting apps | Sued after data breaches exposed financial data. Liability around encryption adequacy. | Various settlements | Convex encrypts at rest. Receipt images in Convex _storage (encrypted). No plaintext financial data in logs. TOS must include breach notification language. |
+| YNAB | Class action after switching from one-time purchase to subscription. Users alleged "bait and switch" on free tier. | Settled | We never had a free tier. TOS must state: "Pricing may change with 30-day notice for existing subscribers." |
+| Generic fintech | User disputes AI-generated data accuracy (OCR errors) blamed on the app. | App liable if no audit trail | Full per-expense provenance: entryMethod, ocrConfidence, userVerified, userEdited. Proves whether user confirmed AI data or made corrections. |
+
+### TOS / Privacy Policy Requirements
+
+Based on the above, our Terms of Service and Privacy Policy must include:
+
+1. **Voluntary tool disclaimer:** "TallyDuo is a voluntary expense-tracking tool. We are not a court-mandated platform, a financial institution, or a payment processor. Users are responsible for verifying the accuracy of their own data."
+
+2. **No third-party data sharing:** "We do not share, sell, or transmit your financial data to any third party. No analytics SDKs, no advertising SDKs, no data brokers."
+
+3. **AI disclosure:** "TallyDuo uses AI to scan receipts and extract data. AI-extracted data may contain errors. Users must review and confirm AI-extracted data before saving. Confirmed data is marked as 'user verified' in our audit trail."
+
+4. **Breach notification:** "In the event of a data breach affecting your financial information, we will notify affected users within 72 hours of discovery via email."
+
+5. **Data retention:** "Your data is retained while your subscription is active. Deleted expenses are purged after 90 days. Cancelled subscriptions retain data for 30 days before permanent deletion."
+
+6. **Pricing changes:** "Subscription pricing may change with 30 days' notice to existing subscribers. Existing subscribers are locked in at their current rate until renewal."
+
+7. **Limitation of liability:** "TallyDuo is not liable for financial decisions made based on the app's data. The app is a tracking tool, not financial advice."
+
+8. **Data export:** "Users may export all their data at any time in CSV or JSON format from Settings."
+
+9. **Data deletion:** "Users may permanently delete their account and all associated data at any time from Settings. Deletion is irreversible."
+
+### What to implement now (schema-level)
+
+| Field | Purpose | Priority |
+|------|---------|----------|
+| `expense.entryMethod` | Proves how data was entered (ocr/manual/import) | High |
+| `expense.ocrConfidence` | AI confidence score | High |
+| `expense.userVerified` | User confirmed AI data without changes | High |
+| `expense.userEdited` | User made corrections to AI data | High |
+| `expense.autoApproved` | Auto-approved via threshold/timeout | High |
+| `expense.importSource` | Data came from another app | High |
+| `expense.importedAt` | When the import happened | High |
+| `expense.updatedBy` | Who last edited the expense | Medium |
+| `expense.enteredAt` | When the expense was first created | High (already exists) |
+
+### What to implement later (TOS/Privacy)
+
+- Terms of Service document (with the 9 clauses above)
+- Privacy Policy document (with PIPEDA/GDPR compliance)
+- Breach notification system (email all affected users within 72 hours)
+- Data retention cron job (auto-purge after 90 days)
+- Cookie consent banner (if needed for Canadian law)
 
 | Phase | What | Priority |
 |-------|------|----------|
