@@ -141,6 +141,37 @@ The data we're gathering is structured to be analytically valuable, not just use
 - **Pitch:** "Switch from Splitwise in 2 minutes. Export, upload, done."
 - **Details:** See `docs/MIGRATION_IMPORT.md`
 
+### User Communication & Support
+- **Priority:** Medium — before launch (TOS), Phase 2 (tools)
+- **Details:** See `docs/COMMUNICATION_SUPPORT.md`
+- **Transactional emails:** Already built (verification, reset, settle-up reminders) via Resend
+- **Product announcements:** App banner (dismissible) + email for important ones (pricing, security)
+- **Customer support:** Phase 1 = email (support@tallyduo.com); Phase 2 = shared inbox (Front/Help Scout); Phase 3 = full suite (Intercom/Zendesk)
+- **Support data collection:** TOS discloses that we store email + message content for support; we do NOT access financial data for support
+- **Segmentation tools:** Admin tool to send to all / affected / admins / subscribers / trial / churned / by household type / by region
+- **In-app notifications:** `notifications` table + NotificationBell (partially built); admin can send to segments
+- **Export verification:** Require email code before export (protects against compromised accounts)
+- **TOS clauses needed:** 7 clauses (support data, transactional emails, announcements, security incidents, AI disclosure, export verification, analytics)
+
+### Google Gemini Paid Services API Setup
+- **Priority:** High — before any user scans a receipt
+- **Action:** Create Google Cloud project with billing account (even $1) to qualify for Paid Services terms
+- **Benefit:** No data retention for model training, no human review, processed per DPA
+- **Cost:** Same pricing as free tier — it's a terms change, not a price change
+- **Current status:** Using OpenRouter → Gemini free quota (Google may retain data). Switch to Paid tier key.
+- **TOS clause:** Discloses AI processing, user responsible for redacting PII on receipts
+
+### Open Questions (further research/decisions needed)
+- [ ] Email marketing tool (Resend broadcasts vs ConvertKit/Mailchimp/Beehiiv)
+- [ ] Support tool selection (Front vs Help Scout vs Crisp vs Intercom) — revisit at 200+ users
+- [ ] SMS for critical alerts (Twilio) — is email sufficient?
+- [ ] In-app chat widget — or redirect to email?
+- [ ] Data Processing Agreement (DPA) for EU users — template needed
+- [ ] Cyber insurance — revisit at 100+ paying users
+- [ ] Privacy policy generator (Termly/Iubenda) vs custom — before launch
+- [ ] Cookie consent banner — depends on whether we add third-party analytics
+- [ ] GDPR data request form — is Settings export sufficient?
+
 ## Completed
 - [x] Date learning algorithm with corrections + confirmations, recency decay, tiered confidence, timezone, store-specific profiles
 - [x] Auto-categorisation with AI-suggested category from user's custom categories
