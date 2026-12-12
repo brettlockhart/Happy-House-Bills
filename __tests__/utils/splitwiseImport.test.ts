@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseCsv, parseSplitwiseCsv } from "../../app/utils/splitwiseImport";
+import { parseCsv, parseSplitwiseCsv, sanitizeCsvCell } from "../../app/utils/splitwiseImport";
 
 describe("parseCsv", () => {
   it("parses a simple CSV with headers", () => {
@@ -102,6 +102,18 @@ describe("parseSplitwiseCsv", () => {
     expect(result.rows[0]?.cost).toBe(45.99);
   });
 
+  it("handles European format 1.234,56 (dot=thousands, comma=decimal)", () => {
+    const csv = 'Date,Description,Category,Cost,Currency\n2025-01-15,Groceries,Food,"1.234,56",EUR';
+    const result = parseSplitwiseCsv(csv);
+    expect(result.rows[0]?.cost).toBe(1234.56);
+  });
+
+  it("handles US format 1,234.56 (comma=thousands, dot=decimal)", () => {
+    const csv = 'Date,Description,Category,Cost,Currency\n2025-01-15,Groceries,Food,"1,234.56",USD';
+    const result = parseSplitwiseCsv(csv);
+    expect(result.rows[0]?.cost).toBe(1234.56);
+  });
+
   it("collects errors for invalid rows", () => {
     const csv = "Date,Description,Category,Cost,Currency\n2025-01-15,Groceries,Food,45.99,USD\ninvalid-date,Groceries,Food,45.99,USD\n2025-02-01,Dinner,Dining,0,USD";
     const result = parseSplitwiseCsv(csv);
@@ -175,5 +187,51 @@ describe("parseSplitwiseCsv", () => {
     const result = parseSplitwiseCsv(csv);
     expect(result.rows).toHaveLength(0);
     expect(result.errors).toHaveLength(0);
+  });
+});
+
+describe("sanitizeCsvCell — CSV formula-injection mitigation (B2)", () => {
+  it("prefixes leading = with single quote and escapes quotes", () => {
+    expect(sanitizeCsvCell("=HYPERLINK(\"http://evil\",\"click\")")).toBe("'=HYPERLINK(\"\"http://evil\"\",\"\"click\"\")");
+  });
+
+  it("prefixes leading + with single quote", () => {
+    expect(sanitizeCsvCell("+cmd|' /C calc'!A0")).toBe("'+cmd|' /C calc'!A0");
+  });
+
+  it("prefixes leading - with single quote", () => {
+    expect(sanitizeCsvCell("-1+1")).toBe("'-1+1");
+  });
+
+  it("prefixes leading @ with single quote", () => {
+    expect(sanitizeCsvCell("@SUM(A1:A10)")).toBe("'@SUM(A1:A10)");
+  });
+
+  it("prefixes leading tab with single quote", () => {
+    expect(sanitizeCsvCell("\tSUM(A1)")).toBe("'\tSUM(A1)");
+  });
+
+  it("prefixes leading carriage return with single quote", () => {
+    expect(sanitizeCsvCell("\rSUM(A1)")).toBe("'\rSUM(A1)");
+  });
+
+  it("escapes double quotes by doubling them", () => {
+    expect(sanitizeCsvCell('hello "world"')).toBe('hello ""world""');
+  });
+
+  it("does not modify safe values", () => {
+    expect(sanitizeCsvCell("Groceries")).toBe("Groceries");
+    expect(sanitizeCsvCell("45.99")).toBe("45.99");
+    expect(sanitizeCsvCell("2025-01-15")).toBe("2025-01-15");
+  });
+
+  it("handles null and undefined", () => {
+    expect(sanitizeCsvCell(null)).toBe("");
+    expect(sanitizeCsvCell(undefined)).toBe("");
+  });
+
+  it("handles numbers", () => {
+    expect(sanitizeCsvCell(45.99)).toBe("45.99");
+    expect(sanitizeCsvCell(0)).toBe("0");
   });
 });

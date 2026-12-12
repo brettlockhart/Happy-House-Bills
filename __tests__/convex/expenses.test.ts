@@ -1830,3 +1830,52 @@ describe("provenance — additional edge cases", () => {
     expect(patchCall?.data.userEdited).toBeUndefined();
   });
 });
+
+describe("autoApproveExpense — timeout path (B1)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("sets autoApproved true on timeout path", async () => {
+    const { autoApproveExpense } = await import("../../convex/functions/expenses");
+    const patched: Array<{ id: string; data: Record<string, unknown> }> = [];
+    const ctx = {
+      db: {
+        patch: (id: string, data: Record<string, unknown>) => {
+          patched.push({ id, data });
+          return Promise.resolve();
+        },
+      },
+    };
+    await autoApproveExpense.handler(ctx as never, {
+      expenseId: "exp_1" as never,
+      approvedBy: "system",
+    });
+    expect(patched).toHaveLength(1);
+    expect(patched[0].data).toMatchObject({
+      status: "approved",
+      approvedBy: "system",
+      autoApproved: true,
+    });
+    expect(patched[0].data.approvedAt).toBeGreaterThan(0);
+    expect(patched[0].data.updatedAt).toBeGreaterThan(0);
+  });
+
+  it("patches the correct expenseId", async () => {
+    const { autoApproveExpense } = await import("../../convex/functions/expenses");
+    const patched: Array<{ id: string; data: Record<string, unknown> }> = [];
+    const ctx = {
+      db: {
+        patch: (id: string, data: Record<string, unknown>) => {
+          patched.push({ id, data });
+          return Promise.resolve();
+        },
+      },
+    };
+    await autoApproveExpense.handler(ctx as never, {
+      expenseId: "exp_timeout_42" as never,
+      approvedBy: "cron",
+    });
+    expect(patched[0].id).toBe("exp_timeout_42");
+  });
+});

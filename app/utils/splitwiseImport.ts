@@ -130,12 +130,23 @@ function parseDate(raw: string): string | null {
 function parseAmount(raw: string): number | null {
   let trimmed = raw.trim().replace(/[$£€]/g, "");
   if (!trimmed) return null;
-  if (trimmed.includes(",") && trimmed.includes(".")) {
-    trimmed = trimmed.replace(/,/g, "");
-  } else if (trimmed.includes(",") && !trimmed.includes(".")) {
-    trimmed = trimmed.replace(",", ".");
-  }
   trimmed = trimmed.replace(/\s/g, "");
+  const lastComma = trimmed.lastIndexOf(",");
+  const lastDot = trimmed.lastIndexOf(".");
+  if (lastComma !== -1 && lastDot !== -1) {
+    if (lastComma > lastDot) {
+      trimmed = trimmed.replace(/\./g, "").replace(",", ".");
+    } else {
+      trimmed = trimmed.replace(/,/g, "");
+    }
+  } else if (lastComma !== -1) {
+    const afterComma = trimmed.slice(lastComma + 1);
+    if (afterComma.length <= 2) {
+      trimmed = trimmed.replace(",", ".");
+    } else {
+      trimmed = trimmed.replace(/,/g, "");
+    }
+  }
   const value = parseFloat(trimmed);
   if (Number.isNaN(value) || value <= 0) return null;
   return Math.round(value * 100) / 100;
@@ -253,4 +264,12 @@ export interface ImportPreview {
   categories: string[];
   currency: string | null;
   previewRows: SplitwiseRow[];
+}
+
+export function sanitizeCsvCell(value: unknown): string {
+  let str = String(value ?? "");
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  return str.replace(/"/g, '""');
 }

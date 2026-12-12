@@ -7,6 +7,7 @@ import { useDateFormat } from "~/composables/useDateFormat";
 import { useAuth } from "~/composables/useAuth";
 import { useMembers } from "~/composables/useTeams";
 import ImportModal from "~/components/ImportModal.vue";
+import { sanitizeCsvCell } from "~/utils/splitwiseImport";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
 const { signOut, emailVerified, sessionToken, userId } = useAuth();
@@ -210,14 +211,6 @@ function scheduleExportExpiry() {
 onUnmounted(() => {
   if (exportExpiryTimer) clearTimeout(exportExpiryTimer);
 });
-
-function sanitizeCsvCell(value: unknown): string {
-  let str = String(value ?? "");
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  return str.replace(/"/g, '""');
-}
 
 async function handleRequestExportCode() {
   if (!sessionToken.value) {
