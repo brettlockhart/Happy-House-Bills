@@ -70,6 +70,16 @@ export const create = mutation({
     }))),
     isPersonal: v.optional(v.boolean()),
     tagId: v.optional(v.id("householdTags")),
+    // --- Provenance fields ---
+    entryMethod: v.optional(v.union(
+      v.literal("ocr"),
+      v.literal("manual"),
+      v.literal("import"),
+    )),
+    userVerified: v.optional(v.boolean()),
+    userEdited: v.optional(v.boolean()),
+    importSource: v.optional(v.string()),
+    importedAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const { userId, orgId } = await requireAuthenticatedOrg(ctx);
@@ -194,6 +204,10 @@ export const create = mutation({
       date: args.date,
     });
 
+    // Infer entry method if not explicitly provided
+    const inferredEntryMethod: "ocr" | "manual" | "import" =
+      args.importSource ? "import" : args.ocrSource ? "ocr" : "manual";
+
     const id = await ctx.db.insert("expenses", {
       orgId,
       amount: args.amount,
@@ -227,6 +241,14 @@ export const create = mutation({
       lineItems: args.lineItems,
       isPersonal: args.isPersonal,
       tagId: args.tagId,
+      // Provenance fields
+      entryMethod: args.entryMethod ?? inferredEntryMethod,
+      userVerified: args.userVerified,
+      userEdited: args.userEdited,
+      autoApproved: autoStatus === "approved",
+      importSource: args.importSource,
+      importedAt: args.importedAt,
+      updatedBy: undefined,
       createdAt: now,
       updatedAt: now,
       deletedAt: undefined,
@@ -375,7 +397,14 @@ export const update = mutation({
       }
     }
 
-    const patch: Record<string, unknown> = { updatedAt: Date.now() };
+    const patch: Record<string, unknown> = {
+      updatedAt: Date.now(),
+      updatedBy: userId,
+    };
+    // Mark userEdited when the original entry was OCR and the user makes content changes
+    if (expense.entryMethod === "ocr" && expense.userEdited !== true) {
+      patch.userEdited = true;
+    }
     if (args.amount !== undefined) patch.amount = args.amount;
     if (args.date !== undefined) patch.date = args.date;
     if (args.category !== undefined) patch.category = args.category;
@@ -820,6 +849,7 @@ export const autoApproveExpense = internalMutation({
       status: "approved",
       approvedBy: args.approvedBy,
       approvedAt: Date.now(),
+      autoApproved: true,
       updatedAt: Date.now(),
     });
   },
@@ -858,5 +888,120 @@ export const autoApprovePending = internalAction({
     }
 
     return { approved: count };
+  },
+});
+
+// --- Splitwise / generic CSV batch import (MIGRATION_IMPORT.md) ---
+// Inserts expenses with provenance fields set (entryMethod "import", importSource, importedAt).
+
+const MAX_IMPORT_ROWS = 1000;
+
+export const batchImport = mutation({
+  args: {
+    expenses: v.array(v.object({
+      amount: v.number(),
+      date: v.string(),
+      category: v.string(),
+      notes: v.optional(v.string()),
+      paidBy: v.string(),
+      currency: v.optional(v.string()),
+      splitPercent: v.optional(v.number()),
+      importSource: v.optional(v.string()),
+    })),
+    importSource: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx);
+    await assertOrgWriteAccess(ctx, orgId, userId);
+
+    if (args.expenses.length === 0) {
+      throw new Error("No expenses to import");
+    }
+    if (args.expenses.length > MAX_IMPORT_ROWS) {
+      throw new Error(`Too many expenses to import (maximum ${MAX_IMPORT_ROWS} per import)`);
+    }
+
+    const now = Date.now();
+    let org: { approvalThreshold?: number } | null = await ctx.db
+      .query("orgs")
+      .withIndex("by_slug", (q) => q.eq("slug", orgId))
+      .first();
+    if (!org) {
+      org = await ctx.db
+        .query("orgs")
+        .filter((q) => q.eq(q.field("createdBy"), userId))
+        .first();
+    }
+    const approvalThreshold = org?.approvalThreshold;
+
+    const insertedIds: Id<"expenses">[] = [];
+
+    for (const item of args.expenses) {
+      if (!Number.isFinite(item.amount) || item.amount <= 0 || item.amount > 1_000_000) {
+        throw new Error(`Invalid amount in import row: ${item.amount}`);
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(item.date) || Number.isNaN(Date.parse(item.date))) {
+        throw new Error(`Invalid date in import row: ${item.date}`);
+      }
+      if ((item.notes?.length ?? 0) > 2000) {
+        throw new Error("Notes exceeds 2000 character limit");
+      }
+      if (item.paidBy !== userId) {
+        throw new Error("Imported expense paidBy must match authenticated user");
+      }
+      if (item.splitPercent !== undefined) {
+        if (!Number.isFinite(item.splitPercent) || item.splitPercent < 0 || item.splitPercent > 100) {
+          throw new Error(`Invalid splitPercent in import row: ${item.splitPercent}`);
+        }
+      }
+
+      let autoStatus: "pending" | "approved" = "pending";
+      if (approvalThreshold && item.amount < approvalThreshold) {
+        autoStatus = "approved";
+      }
+
+      const id = await ctx.db.insert("expenses", {
+        orgId,
+        amount: item.amount,
+        date: item.date,
+        category: item.category,
+        paidBy: item.paidBy,
+        notes: item.notes,
+        share: item.splitPercent,
+        status: autoStatus,
+        enteredBy: userId,
+        approvedBy: autoStatus === "approved" ? userId : undefined,
+        approvedAt: autoStatus === "approved" ? now : undefined,
+        rejectReason: undefined,
+        currency: item.currency,
+        // Provenance fields
+        entryMethod: "import",
+        userVerified: false,
+        userEdited: false,
+        autoApproved: autoStatus === "approved",
+        importSource: args.importSource,
+        importedAt: now,
+        updatedBy: undefined,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: undefined,
+      });
+      insertedIds.push(id);
+    }
+
+    await ctx.db.insert("auditLogs", {
+      orgId,
+      userId,
+      action: "batchImport",
+      resource: "expenses",
+      resourceId: undefined,
+      metadata: { count: insertedIds.length, importSource: args.importSource },
+      createdAt: now,
+    });
+
+    return {
+      imported: insertedIds.length,
+      ids: insertedIds,
+    };
   },
 });

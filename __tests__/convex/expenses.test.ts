@@ -193,9 +193,11 @@ function createMockCtx(
         if (table === "memberships") {
           const orgId = user?.org_id || "org_1";
           const subject = user?.subject || "user_1";
+          // auth.ts uses orgId = userId (subject), so include both org_id and subject-based memberships
           const m1: Record<string, unknown> = { orgId, userId: subject, role: "member", status: "active" };
+          const m1b: Record<string, unknown> = { orgId: subject, userId: subject, role: "member", status: "active" };
           const m2: Record<string, unknown> = { orgId, userId: "user_2", role: "member", status: "active" };
-          const result: unknown[] = [m1];
+          const result: unknown[] = [m1, m1b];
           if (subject !== "user_2") {
             result.push(m2);
           }
@@ -1411,5 +1413,420 @@ describe("expenses.getReceiptUrls", () => {
     } as never;
     const result = await getReceiptUrls.handler(ctx as never, { expenseId: "exp_1" as never });
     expect(result).toEqual(["https://example.com/img1.jpg"]);
+  });
+});
+
+describe("provenance fields — entryMethod, userVerified, userEdited, autoApproved, importSource, importedAt, updatedBy", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("create infers entryMethod 'manual' when no OCR or import source", async () => {
+    const { create } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await create.handler(ctx as never, {
+      amount: 100,
+      date: "2024-01-01",
+      category: "groceries",
+      paidBy: "user_1",
+    });
+    expect(ctx._insertCalls?.[0]).toMatchObject({ entryMethod: "manual" });
+  });
+
+  it("create infers entryMethod 'ocr' when ocrSource is provided", async () => {
+    const { create } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await create.handler(ctx as never, {
+      amount: 100,
+      date: "2024-01-01",
+      category: "groceries",
+      paidBy: "user_1",
+      ocrSource: "openrouter",
+    });
+    expect(ctx._insertCalls?.[0]).toMatchObject({ entryMethod: "ocr" });
+  });
+
+  it("create infers entryMethod 'import' when importSource is provided", async () => {
+    const { create } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await create.handler(ctx as never, {
+      amount: 100,
+      date: "2024-01-01",
+      category: "groceries",
+      paidBy: "user_1",
+      importSource: "splitwise",
+    });
+    expect(ctx._insertCalls?.[0]).toMatchObject({ entryMethod: "import", importSource: "splitwise" });
+  });
+
+  it("create stores userVerified and userEdited when provided", async () => {
+    const { create } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await create.handler(ctx as never, {
+      amount: 100,
+      date: "2024-01-01",
+      category: "groceries",
+      paidBy: "user_1",
+      ocrSource: "openrouter",
+      userVerified: true,
+      userEdited: false,
+    });
+    expect(ctx._insertCalls?.[0]).toMatchObject({ userVerified: true, userEdited: false });
+  });
+
+  it("create stores importedAt when provided", async () => {
+    const { create } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    const ts = Date.now();
+    await create.handler(ctx as never, {
+      amount: 100,
+      date: "2024-01-01",
+      category: "groceries",
+      paidBy: "user_1",
+      importSource: "splitwise",
+      importedAt: ts,
+    });
+    expect(ctx._insertCalls?.[0]).toMatchObject({ importedAt: ts });
+  });
+
+  it("create sets autoApproved true when expense is auto-approved by threshold", async () => {
+    const { create } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    // Mock org with approvalThreshold — auth returns orgId = userId = "user_1"
+    ctx.db.query = ((table: string) => {
+      if (table === "memberships") {
+        return createQueryChain([
+          { orgId: "user_1", userId: "user_1", role: "member", status: "active" },
+        ]);
+      }
+      if (table === "orgs") {
+        return createQueryChain([{ slug: "user_1", createdBy: "user_1", approvalThreshold: 500 }]);
+      }
+      return createQueryChain([]);
+    }) as never;
+    await create.handler(ctx as never, {
+      amount: 50,
+      date: "2024-01-01",
+      category: "groceries",
+      paidBy: "user_1",
+    });
+    expect(ctx._insertCalls?.[0]).toMatchObject({ autoApproved: true, status: "approved" });
+  });
+
+  it("create sets autoApproved false when expense is pending", async () => {
+    const { create } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await create.handler(ctx as never, {
+      amount: 100,
+      date: "2024-01-01",
+      category: "groceries",
+      paidBy: "user_1",
+    });
+    expect(ctx._insertCalls?.[0]).toMatchObject({ autoApproved: false, status: "pending" });
+  });
+
+  it("create sets updatedBy to undefined on initial creation", async () => {
+    const { create } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await create.handler(ctx as never, {
+      amount: 100,
+      date: "2024-01-01",
+      category: "groceries",
+      paidBy: "user_1",
+    });
+    expect(ctx._insertCalls?.[0]).toMatchObject({ updatedBy: undefined });
+  });
+
+  it("update sets updatedBy to the editing user", async () => {
+    const { update } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: {
+        _id: "exp_1",
+        orgId: "user_1",
+        enteredBy: "user_1",
+        amount: 50,
+        status: "approved",
+        deletedAt: undefined,
+        entryMethod: "manual",
+      },
+    });
+    await update.handler(ctx as never, {
+      expenseId: "exp_1" as never,
+      amount: 75,
+    });
+    const patchCall = ctx._patchCalls?.find((p) => p.id === "exp_1");
+    expect(patchCall?.data.updatedBy).toBe("user_1");
+  });
+
+  it("update sets userEdited true when editing an OCR entry", async () => {
+    const { update } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: {
+        _id: "exp_1",
+        orgId: "user_1",
+        enteredBy: "user_1",
+        amount: 50,
+        status: "approved",
+        deletedAt: undefined,
+        entryMethod: "ocr",
+        userEdited: false,
+      },
+    });
+    await update.handler(ctx as never, {
+      expenseId: "exp_1" as never,
+      amount: 75,
+    });
+    const patchCall = ctx._patchCalls?.find((p) => p.id === "exp_1");
+    expect(patchCall?.data.userEdited).toBe(true);
+  });
+
+  it("update does not set userEdited when entryMethod is manual", async () => {
+    const { update } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: {
+        _id: "exp_1",
+        orgId: "user_1",
+        enteredBy: "user_1",
+        amount: 50,
+        status: "approved",
+        deletedAt: undefined,
+        entryMethod: "manual",
+      },
+    });
+    await update.handler(ctx as never, {
+      expenseId: "exp_1" as never,
+      amount: 75,
+    });
+    const patchCall = ctx._patchCalls?.find((p) => p.id === "exp_1");
+    expect(patchCall?.data.userEdited).toBeUndefined();
+  });
+});
+
+describe("batchImport — Splitwise CSV import", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("rejects when no expenses provided", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity());
+    await expect(
+      batchImport.handler(ctx as never, { expenses: [], importSource: "splitwise" }),
+    ).rejects.toThrow("No expenses to import");
+  });
+
+  it("rejects when exceeding max import rows", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity());
+    const many = Array.from({ length: 1001 }, () => ({
+      amount: 10,
+      date: "2025-01-15",
+      category: "Food",
+      paidBy: "user_1",
+    }));
+    await expect(
+      batchImport.handler(ctx as never, { expenses: many, importSource: "splitwise" }),
+    ).rejects.toThrow("Too many expenses");
+  });
+
+  it("rejects invalid amount in import row", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity());
+    await expect(
+      batchImport.handler(ctx as never, {
+        expenses: [{ amount: -5, date: "2025-01-15", category: "Food", paidBy: "user_1" }],
+        importSource: "splitwise",
+      }),
+    ).rejects.toThrow("Invalid amount");
+  });
+
+  it("rejects invalid date in import row", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity());
+    await expect(
+      batchImport.handler(ctx as never, {
+        expenses: [{ amount: 10, date: "not-a-date", category: "Food", paidBy: "user_1" }],
+        importSource: "splitwise",
+      }),
+    ).rejects.toThrow("Invalid date");
+  });
+
+  it("inserts expenses with provenance fields set", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    const result = await batchImport.handler(ctx as never, {
+      expenses: [
+        { amount: 45.99, date: "2025-01-15", category: "Groceries", notes: "Weekly shop", paidBy: "user_1", currency: "AUD", splitPercent: 50 },
+        { amount: 120.0, date: "2025-01-20", category: "Utilities", paidBy: "user_1", currency: "AUD" },
+      ],
+      importSource: "splitwise",
+    });
+    expect(result.imported).toBe(2);
+    expect(ctx._insertCalls?.length).toBeGreaterThanOrEqual(2);
+    const firstExpense = ctx._insertCalls?.[0];
+    expect(firstExpense).toMatchObject({
+      entryMethod: "import",
+      importSource: "splitwise",
+      importedAt: expect.any(Number),
+      userVerified: false,
+      userEdited: false,
+      autoApproved: false,
+      updatedBy: undefined,
+      status: "pending",
+    });
+  });
+
+  it("auto-approves when amount is below approval threshold", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    ctx.db.query = ((table: string) => {
+      if (table === "memberships") {
+        return createQueryChain([{ orgId: "user_1", userId: "user_1", role: "admin", status: "active" }]);
+      }
+      if (table === "orgs") {
+        return createQueryChain([{ slug: "user_1", createdBy: "user_1", approvalThreshold: 500 }]);
+      }
+      return createQueryChain([]);
+    }) as never;
+    const result = await batchImport.handler(ctx as never, {
+      expenses: [
+        { amount: 50, date: "2025-01-15", category: "Food", paidBy: "user_1" },
+      ],
+      importSource: "splitwise",
+    });
+    expect(result.imported).toBe(1);
+    const firstExpense = ctx._insertCalls?.[0];
+    expect(firstExpense).toMatchObject({ autoApproved: true, status: "approved" });
+  });
+
+  it("inserts an audit log entry for the batch import", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await batchImport.handler(ctx as never, {
+      expenses: [
+        { amount: 10, date: "2025-01-15", category: "Food", paidBy: "user_1" },
+      ],
+      importSource: "splitwise",
+    });
+    const audit = ctx._insertCalls?.find((i) => i.action === "batchImport");
+    expect(audit).toBeDefined();
+    expect(audit?.metadata).toMatchObject({ count: 1, importSource: "splitwise" });
+  });
+
+  it("throws when caller is unauthenticated", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(null as never, { expenses: [] });
+    await expect(
+      batchImport.handler(ctx as never, {
+        expenses: [{ amount: 10, date: "2025-01-15", category: "Food", paidBy: "user_1" }],
+        importSource: "splitwise",
+      }),
+    ).rejects.toThrow("Unauthenticated");
+  });
+
+  it("rejects notes exceeding 2000 characters", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await expect(
+      batchImport.handler(ctx as never, {
+        expenses: [{ amount: 10, date: "2025-01-15", category: "Food", paidBy: "user_1", notes: "x".repeat(2001) }],
+        importSource: "splitwise",
+      }),
+    ).rejects.toThrow("Notes exceeds 2000 character limit");
+  });
+
+  it("rejects amount exceeding 1,000,000 upper bound", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await expect(
+      batchImport.handler(ctx as never, {
+        expenses: [{ amount: 1_000_001, date: "2025-01-15", category: "Food", paidBy: "user_1" }],
+        importSource: "splitwise",
+      }),
+    ).rejects.toThrow("Invalid amount");
+  });
+
+  it("rejects paidBy not matching authenticated user", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await expect(
+      batchImport.handler(ctx as never, {
+        expenses: [{ amount: 10, date: "2025-01-15", category: "Food", paidBy: "other_user" }],
+        importSource: "splitwise",
+      }),
+    ).rejects.toThrow("paidBy must match authenticated user");
+  });
+
+  it("rejects splitPercent out of range (>100)", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await expect(
+      batchImport.handler(ctx as never, {
+        expenses: [{ amount: 10, date: "2025-01-15", category: "Food", paidBy: "user_1", splitPercent: 150 }],
+        importSource: "splitwise",
+      }),
+    ).rejects.toThrow("Invalid splitPercent");
+  });
+
+  it("rejects splitPercent out of range (<0)", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await expect(
+      batchImport.handler(ctx as never, {
+        expenses: [{ amount: 10, date: "2025-01-15", category: "Food", paidBy: "user_1", splitPercent: -10 }],
+        importSource: "splitwise",
+      }),
+    ).rejects.toThrow("Invalid splitPercent");
+  });
+
+  it("stores share from splitPercent", async () => {
+    const { batchImport } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await batchImport.handler(ctx as never, {
+      expenses: [{ amount: 45.99, date: "2025-01-15", category: "Food", paidBy: "user_1", splitPercent: 50 }],
+      importSource: "splitwise",
+    });
+    expect(ctx._insertCalls?.[0]).toMatchObject({ share: 50 });
+  });
+});
+
+describe("provenance — additional edge cases", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("create honours explicit entryMethod over inference", async () => {
+    const { create } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), { expenses: [] });
+    await create.handler(ctx as never, {
+      amount: 100,
+      date: "2024-01-01",
+      category: "groceries",
+      paidBy: "user_1",
+      ocrSource: "openrouter",
+      entryMethod: "manual",
+    });
+    expect(ctx._insertCalls?.[0]).toMatchObject({ entryMethod: "manual" });
+  });
+
+  it("update does not set userEdited when entryMethod is import", async () => {
+    const { update } = await import("../../convex/functions/expenses");
+    const ctx = createMockCtx(validIdentity(), {
+      expenseToGet: {
+        _id: "exp_1",
+        orgId: "user_1",
+        enteredBy: "user_1",
+        amount: 50,
+        status: "approved",
+        deletedAt: undefined,
+        entryMethod: "import",
+      },
+    });
+    await update.handler(ctx as never, {
+      expenseId: "exp_1" as never,
+      amount: 75,
+    });
+    const patchCall = ctx._patchCalls?.find((p) => p.id === "exp_1");
+    expect(patchCall?.data.userEdited).toBeUndefined();
   });
 });

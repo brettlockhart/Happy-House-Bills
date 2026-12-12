@@ -1,9 +1,9 @@
 "use node";
 import { action } from "./_generated/server";
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
+import { internal, api } from "./_generated/api";
 import { promisify } from "node:util";
-import { randomBytes, scrypt as _scrypt, timingSafeEqual } from "node:crypto";
+import { randomBytes, scrypt as _scrypt, timingSafeEqual, createHash } from "node:crypto";
 
 const scrypt = promisify(_scrypt) as (
   password: string,
@@ -609,5 +609,147 @@ export const verifyEmailByToken = action({
       userId: userId as never,
     });
     return { success: true, email: user?.email };
+  },
+});
+
+// --- Export verification (SEC-009) ---
+// Requires email verification code before allowing data export.
+// Prevents compromised accounts from exfiltrating financial data.
+// Codes are hashed at rest; unlock state is enforced server-side.
+
+const EXPORT_CODE_RATE_LIMIT = 5;
+
+function generateExportCode(): string {
+  const digits = "0123456789";
+  let code = "";
+  const bytes = randomBytes(6);
+  for (let i = 0; i < 6; i++) {
+    code += digits[bytes[i]! % 10];
+  }
+  return code;
+}
+
+function hashExportCode(code: string): string {
+  return createHash("sha256").update(code).digest("hex");
+}
+
+export const requestExportCode = action({
+  args: {
+    sessionToken: v.string(),
+  },
+  handler: async (ctx, args): Promise<{ success: boolean }> => {
+    const session = await ctx.runQuery(internal.authQueries.findSession, {
+      token: args.sessionToken,
+    });
+    if (!session || session.expiresAt < Date.now()) {
+      throw new Error("Session expired. Please sign in again.");
+    }
+
+    const user = await ctx.runQuery(internal.authQueries.getUserById, {
+      userId: session.userId as never,
+    });
+    if (!user) throw new Error("User not found");
+
+    const recentCount = await ctx.runQuery(internal.authQueries.countRecentExportCodes, {
+      userId: session.userId as never,
+    });
+    if (recentCount >= EXPORT_CODE_RATE_LIMIT) {
+      throw new Error("Too many export code requests. Please try again later.");
+    }
+
+    const code = generateExportCode();
+    const codeHash = hashExportCode(code);
+    await ctx.runMutation(internal.authMutations.createExportCode, {
+      userId: session.userId as never,
+      codeHash,
+    });
+
+    const resendKey = process.env.RESEND_API_KEY;
+    const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@tallyduo.com";
+
+    if (resendKey) {
+      try {
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: fromEmail,
+            to: user.email,
+            subject: "Your TallyDuo export verification code",
+            html: `<p>You requested a data export from TallyDuo.</p><p>Your verification code is: <strong style="font-size:24px;letter-spacing:4px;">${code}</strong></p><p>This code expires in 15 minutes. If you didn't request this export, please ignore this email and consider changing your password.</p>`,
+          }),
+        });
+      } catch {
+        /* Non-critical — user can retry */
+      }
+    }
+
+    return { success: true };
+  },
+});
+
+export const verifyExportCode = action({
+  args: {
+    sessionToken: v.string(),
+    code: v.string(),
+  },
+  handler: async (ctx, args): Promise<{ success: boolean }> => {
+    const session = await ctx.runQuery(internal.authQueries.findSession, {
+      token: args.sessionToken,
+    });
+    if (!session || session.expiresAt < Date.now()) {
+      throw new Error("Session expired. Please sign in again.");
+    }
+
+    const codeHash = hashExportCode(args.code);
+    const verified = await ctx.runMutation(internal.authMutations.verifyExportCode, {
+      userId: session.userId as never,
+      codeHash,
+    });
+
+    if (!verified) {
+      throw new Error("Invalid or expired export code");
+    }
+
+    await ctx.runMutation(internal.authMutations.createExportUnlock, {
+      userId: session.userId as never,
+    });
+
+    return { success: true };
+  },
+});
+
+export const exportData = action({
+  args: {
+    sessionToken: v.string(),
+  },
+  handler: async (ctx, args): Promise<{ expenses: unknown[]; settlements: unknown[] }> => {
+    const session = await ctx.runQuery(internal.authQueries.findSession, {
+      token: args.sessionToken,
+    });
+    if (!session || session.expiresAt < Date.now()) {
+      throw new Error("Session expired. Please sign in again.");
+    }
+
+    const unlocked = await ctx.runQuery(internal.authMutations.checkExportUnlock, {
+      userId: session.userId as never,
+    });
+    if (!unlocked) {
+      throw new Error("Export not unlocked. Please verify your email first.");
+    }
+
+    const { requireAuthenticatedOrg } = await import("./auth");
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx);
+
+    const expenses = await ctx.runQuery(api.functions.expenses.list, {});
+    const settlements = await ctx.runQuery(api.functions.settlements.list, {});
+
+    void userId;
+    void orgId;
+
+    return { expenses, settlements };
   },
 });

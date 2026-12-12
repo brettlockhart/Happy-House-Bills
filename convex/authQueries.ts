@@ -43,3 +43,16 @@ export const checkAccountLock = internalQuery({
     return { locked: false };
   },
 });
+
+export const countRecentExportCodes = internalQuery({
+  args: { userId: v.id("authUsers") },
+  handler: async (ctx, args) => {
+    const oneHourAgo = Date.now() - 60 * 60 * 1000;
+    const recent = await ctx.db
+      .query("authExportCodes")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .filter((q) => q.gt(q.field("createdAt"), oneHourAgo))
+      .collect();
+    return recent.length;
+  },
+});

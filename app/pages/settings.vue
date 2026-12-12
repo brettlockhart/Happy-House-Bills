@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, onUnmounted } from "vue";
 import { useConvexQuery, useConvexMutation, useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { useCurrency } from "~/composables/useCurrency";
 import { useDateFormat } from "~/composables/useDateFormat";
 import { useAuth } from "~/composables/useAuth";
 import { useMembers } from "~/composables/useTeams";
+import ImportModal from "~/components/ImportModal.vue";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
 const { signOut, emailVerified, sessionToken, userId } = useAuth();
 const { data: members } = useMembers();
 const convexClient = useConvexClient();
+
+const showImportModal = ref(false);
 
 const isHouseholdAdmin = computed(() => {
   const me = userId.value;
@@ -171,19 +174,120 @@ async function handleNotifSave() {
   setTimeout(() => { notifSaved.value = false; }, 2000);
 }
 
-// --- Export data ---
+// --- Export data (SEC-009: email verification required, server-gated) ---
 const exporting = ref(false);
-async function handleExport(format: "csv" | "json") {
-  exporting.value = true;
+const exportError = ref<string | null>(null);
+const exportUnlocked = ref(false);
+const exportUnlockedAt = ref<number | null>(null);
+const exportCodeRequested = ref(false);
+const exportCodeSending = ref(false);
+const exportCodeVerifying = ref(false);
+const exportCodeInput = ref("");
+const EXPORT_UNLOCK_DURATION_MS = 15 * 60 * 1000;
+let exportExpiryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearExportUnlock() {
+  exportUnlocked.value = false;
+  exportUnlockedAt.value = null;
+  if (exportExpiryTimer) {
+    clearTimeout(exportExpiryTimer);
+    exportExpiryTimer = null;
+  }
+}
+
+const isExportUnlocked = computed(() => {
+  if (!exportUnlocked.value || !exportUnlockedAt.value) return false;
+  return Date.now() - exportUnlockedAt.value < EXPORT_UNLOCK_DURATION_MS;
+});
+
+function scheduleExportExpiry() {
+  if (exportExpiryTimer) clearTimeout(exportExpiryTimer);
+  exportExpiryTimer = setTimeout(() => {
+    clearExportUnlock();
+  }, EXPORT_UNLOCK_DURATION_MS);
+}
+
+onUnmounted(() => {
+  if (exportExpiryTimer) clearTimeout(exportExpiryTimer);
+});
+
+function sanitizeCsvCell(value: unknown): string {
+  let str = String(value ?? "");
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  return str.replace(/"/g, '""');
+}
+
+async function handleRequestExportCode() {
+  if (!sessionToken.value) {
+    exportError.value = "You must be signed in to export data.";
+    return;
+  }
+  exportCodeSending.value = true;
+  exportError.value = null;
   try {
-    const expenses = await convexClient.query(api.functions.expenses.list, {}) as Array<Record<string, unknown>>;
-    const settlements = await convexClient.query(api.functions.settlements.list, {}) as Array<Record<string, unknown>>;
+    await convexClient.action(api.authAuth.requestExportCode, {
+      sessionToken: sessionToken.value,
+    });
+    exportCodeRequested.value = true;
+  } catch (e) {
+    exportError.value = (e as Error).message || "Failed to send verification code.";
+  } finally {
+    exportCodeSending.value = false;
+  }
+}
+
+async function handleVerifyExportCode() {
+  if (!sessionToken.value) {
+    exportError.value = "You must be signed in to export data.";
+    return;
+  }
+  if (!exportCodeInput.value.trim()) {
+    exportError.value = "Please enter the verification code.";
+    return;
+  }
+  exportCodeVerifying.value = true;
+  exportError.value = null;
+  try {
+    await convexClient.action(api.authAuth.verifyExportCode, {
+      sessionToken: sessionToken.value,
+      code: exportCodeInput.value.trim(),
+    });
+    exportUnlocked.value = true;
+    exportUnlockedAt.value = Date.now();
+    exportCodeInput.value = "";
+    exportCodeRequested.value = false;
+    scheduleExportExpiry();
+  } catch (e) {
+    exportError.value = (e as Error).message || "Invalid or expired code.";
+  } finally {
+    exportCodeVerifying.value = false;
+  }
+}
+
+async function handleExport(format: "csv" | "json") {
+  if (!isExportUnlocked.value) {
+    exportError.value = "Please verify your email to unlock exports.";
+    return;
+  }
+  if (!sessionToken.value) {
+    exportError.value = "You must be signed in to export data.";
+    return;
+  }
+  exporting.value = true;
+  exportError.value = null;
+  try {
+    const result = await convexClient.action(api.authAuth.exportData, {
+      sessionToken: sessionToken.value,
+    }) as { expenses: Array<Record<string, unknown>>; settlements: Array<Record<string, unknown>> };
+    const { expenses, settlements } = result;
     let content: string;
     let mime: string;
     if (format === "csv") {
       const headers = ["date", "amount", "category", "store", "notes", "paidBy", "share", "isPersonal", "status"];
       const rows = expenses.map((e) =>
-        headers.map((h) => `"${String(e[h] ?? "").replace(/"/g, '""')}"`).join(","),
+        headers.map((h) => `"${sanitizeCsvCell(e[h] ?? "")}"`).join(","),
       );
       content = headers.join(",") + "\n" + rows.join("\n");
       mime = "text/csv";
@@ -198,7 +302,9 @@ async function handleExport(format: "csv" | "json") {
     a.download = `tallyduo-export.${format}`;
     a.click();
     URL.revokeObjectURL(url);
-  } catch { /* export failed silently */ } finally {
+  } catch (e) {
+    exportError.value = (e as Error).message || "Export failed. Please try again.";
+  } finally {
     exporting.value = false;
   }
 }
@@ -515,14 +621,65 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
         <p class="hhb-hint">
           Download all your expenses and settlements. Useful for backups or importing into other tools.
         </p>
-        <div class="settings-export-row">
+        <p v-if="!isExportUnlocked" class="hhb-hint" role="alert">
+          For security, exports require email verification. Click "Send Code" to receive a verification code at your email address.
+        </p>
+        <div v-if="exportError" class="settings-error" role="alert">{{ exportError }}</div>
+        <div v-if="!isExportUnlocked && !exportCodeRequested" class="settings-export-row">
+          <button class="hhb-btn hhb-btn--secondary" :disabled="exportCodeSending" @click="handleRequestExportCode">
+            {{ exportCodeSending ? "Sending..." : "Send Code" }}
+          </button>
+        </div>
+        <div v-if="!isExportUnlocked && exportCodeRequested" class="settings-export-verify">
+          <p class="hhb-hint">Enter the 6-digit code sent to your email:</p>
+          <div class="settings-export-verify-row">
+            <input
+              v-model="exportCodeInput"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              placeholder="123456"
+              class="settings-export-code-input"
+              aria-label="Export verification code"
+            >
+            <button class="hhb-btn hhb-btn--primary" :disabled="exportCodeVerifying || !exportCodeInput.trim()" @click="handleVerifyExportCode">
+              {{ exportCodeVerifying ? "Verifying..." : "Verify" }}
+            </button>
+            <button class="hhb-btn hhb-btn--secondary" :disabled="exportCodeSending" @click="handleRequestExportCode">
+              Resend
+            </button>
+          </div>
+        </div>
+        <div v-if="isExportUnlocked" class="settings-export-row">
           <button class="hhb-btn hhb-btn--secondary settings-export-btn" :disabled="exporting" @click="handleExport('csv')">
             {{ exporting ? "Exporting..." : "Export as CSV" }}
           </button>
           <button class="hhb-btn hhb-btn--secondary settings-export-btn" :disabled="exporting" @click="handleExport('json')">
             {{ exporting ? "Exporting..." : "Export as JSON" }}
           </button>
+          <p class="hhb-hint">Export unlocked for 15 minutes.</p>
         </div>
+      </section>
+
+      <!-- Import from another app -->
+      <section class="settings-section">
+        <h2 class="settings-section__title">Import from another app</h2>
+        <p class="hhb-hint">
+          Switching from Splitwise? Export your data from Splitwise (Settings &rarr; Export Data),
+          then import it here. Your expenses, categories, and splits carry over.
+        </p>
+        <div class="settings-export-row">
+          <button class="hhb-btn hhb-btn--secondary settings-export-btn" @click="showImportModal = true">
+            Import from Splitwise
+          </button>
+        </div>
+        <ImportModal
+          :is-open="showImportModal"
+          :current-user-id="userId ?? ''"
+          :default-currency="orgCurrency ?? 'USD'"
+          @close="showImportModal = false"
+        />
       </section>
 
       <!-- Danger Zone -->
@@ -1025,6 +1182,42 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
     flex-direction: column;
   }
   .settings-delete-btn {
+    width: 100%;
+  }
+}
+
+.settings-export-verify {
+  margin-top: var(--hhb-space-3);
+}
+
+.settings-export-verify-row {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  flex-wrap: wrap;
+}
+
+.settings-export-code-input {
+  width: 8rem;
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius-md);
+  font-size: var(--hhb-text-lg);
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+
+.settings-export-code-input:focus {
+  outline: 2px solid var(--hhb-color-primary);
+  outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  .settings-export-verify-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .settings-export-code-input {
     width: 100%;
   }
 }

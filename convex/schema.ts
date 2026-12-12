@@ -53,6 +53,18 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
+    // --- Provenance fields (LOGGING_AUDIT_STRATEGY.md "What to implement now") ---
+    entryMethod: v.optional(v.union(
+      v.literal("ocr"),
+      v.literal("manual"),
+      v.literal("import"),
+    )),
+    userVerified: v.optional(v.boolean()),
+    userEdited: v.optional(v.boolean()),
+    autoApproved: v.optional(v.boolean()),
+    importSource: v.optional(v.string()),
+    importedAt: v.optional(v.number()),
+    updatedBy: v.optional(v.string()),
   })
   .index("by_org", ["orgId"])
   .index("by_org_date", ["orgId", "date"])
@@ -63,7 +75,8 @@ export default defineSchema({
   .index("by_org_clientRequest", ["orgId", "clientRequestId"])
   .index("by_org_categoryId", ["orgId", "categoryId"])
   .index("by_org_category", ["orgId", "category"])
-  .index("by_org_enteredBy", ["orgId", "enteredBy"]),
+  .index("by_org_enteredBy", ["orgId", "enteredBy"])
+  .index("by_org_entryMethod", ["orgId", "entryMethod"]),
 
   settlements: defineTable({
     orgId: v.string(),
@@ -629,4 +642,24 @@ export default defineSchema({
     .index("by_org", ["orgId"])
     .index("by_token", ["token"])
     .index("by_status", ["status"]),
+
+  // SEC-009: Export verification — email code required before data export
+  // Prevents compromised accounts from exfiltrating financial data
+  authExportCodes: defineTable({
+    userId: v.id("authUsers"),
+    codeHash: v.string(),
+    used: v.boolean(),
+    attempts: v.number(),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_userId", ["userId"]),
+
+  // SEC-009: Server-side export unlock state — set by verifyExportCode, checked by exportData
+  authExportUnlocks: defineTable({
+    userId: v.id("authUsers"),
+    expiresAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_userId", ["userId"]),
 });

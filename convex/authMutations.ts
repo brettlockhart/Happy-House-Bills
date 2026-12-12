@@ -1,4 +1,4 @@
-import { internalMutation } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 
 export const createUser = internalMutation({
@@ -365,5 +365,92 @@ export const verifyEmailToken = internalMutation({
       updatedAt: Date.now(),
     });
     return record.userId;
+  },
+});
+
+// --- Export verification (SEC-009) ---
+
+export const createExportCode = internalMutation({
+  args: {
+    userId: v.id("authUsers"),
+    codeHash: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("authExportCodes")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .filter((q) => q.eq(q.field("used"), false))
+      .collect();
+    for (const c of existing) {
+      await ctx.db.patch(c._id, { used: true });
+    }
+    await ctx.db.insert("authExportCodes", {
+      userId: args.userId,
+      codeHash: args.codeHash,
+      used: false,
+      attempts: 0,
+      expiresAt: Date.now() + 15 * 60 * 1000,
+      createdAt: Date.now(),
+    });
+  },
+});
+
+export const verifyExportCode = internalMutation({
+  args: {
+    userId: v.id("authUsers"),
+    codeHash: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const record = await ctx.db
+      .query("authExportCodes")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .filter((q) => q.eq(q.field("used"), false))
+      .filter((q) => q.gt(q.field("expiresAt"), Date.now()))
+      .first();
+
+    if (!record) {
+      return false;
+    }
+
+    if (record.attempts >= 5) {
+      await ctx.db.patch(record._id, { used: true });
+      return false;
+    }
+
+    await ctx.db.patch(record._id, { attempts: record.attempts + 1 });
+
+    if (record.codeHash !== args.codeHash) {
+      return false;
+    }
+
+    await ctx.db.patch(record._id, { used: true });
+    return true;
+  },
+});
+
+export const createExportUnlock = internalMutation({
+  args: {
+    userId: v.id("authUsers"),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("authExportUnlocks", {
+      userId: args.userId,
+      expiresAt: Date.now() + 15 * 60 * 1000,
+      createdAt: Date.now(),
+    });
+  },
+});
+
+export const checkExportUnlock = internalQuery({
+  args: {
+    userId: v.id("authUsers"),
+  },
+  handler: async (ctx, args) => {
+    const record = await ctx.db
+      .query("authExportUnlocks")
+      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+      .filter((q) => q.gt(q.field("expiresAt"), Date.now()))
+      .first();
+    return record !== null;
   },
 });

@@ -64,6 +64,11 @@ export const seed = internalMutation({
         currency: "AUD",
         ocrSource: opts.ocrSource ?? "manual",
         ocrConfidence: 90,
+        entryMethod: opts.ocrSource ? "ocr" as const : "manual" as const,
+        userVerified: true,
+        userEdited: false,
+        autoApproved: false,
+        updatedBy: undefined,
         createdAt: ts,
         updatedAt: ts,
       };
