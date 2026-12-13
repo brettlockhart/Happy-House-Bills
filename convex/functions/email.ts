@@ -300,6 +300,30 @@ export function renderExpenseRejectedEmail(
 </html>`;
 }
 
+export function renderStorageWarningEmail(
+  usedPercent: number,
+  usedBytes: number,
+  quotaBytes: number,
+  orgName: string,
+  appUrl: string,
+): string {
+  const deepLink = `${appUrl}/settings`;
+  const unsubscribeLink = `${appUrl}/settings/notifications`;
+  const usedMB = Math.round(usedBytes / (1024 * 1024));
+  const quotaMB = Math.round(quotaBytes / (1024 * 1024));
+  const colour = usedPercent >= 0.95 ? "#ef4444" : "#f59e0b";
+
+  return `<html>
+<body style="font-family: system-ui, sans-serif; color: #0f172a; max-width: 600px; margin: 0 auto; padding: 24px;">
+  <h2 style="color: ${colour};">Storage ${usedPercent}% full</h2>
+  <p>Your household <strong>${escapeHtml(orgName)}</strong> is using <strong>${usedMB} MB</strong> of <strong>${quotaMB} MB</strong> (${usedPercent}%).</p>
+  <p>To free up space, you can download receipts to keep your own copies and then delete them from storage, or upgrade your plan for more storage.</p>
+  <a href="${deepLink}" style="display: inline-block; padding: 12px 24px; background: #F97316; color: white; text-decoration: none; border-radius: 8px;">Manage storage</a>
+  <p style="color: #64748b; font-size: 12px;"><a href="${unsubscribeLink}" style="color: #64748b;">Unsubscribe</a></p>
+</body>
+</html>`;
+}
+
 export const send = internalAction({
   args: {
     to: v.array(v.string()),

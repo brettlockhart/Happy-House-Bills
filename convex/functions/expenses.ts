@@ -2,7 +2,7 @@ import { internalMutation, internalAction, internalQuery, mutation, query } from
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
-import { requireAuthenticatedOrg } from "../auth";
+import { requireAuthenticatedOrg, requireAuthenticatedOrgFor } from "../auth";
 import { assertOrgWriteAccess } from "./permissions";
 import { runDuplicateCheck } from "./duplicateDetection";
 import { assertReceiptUploadsOwned } from "./receiptUpgrades";
@@ -1003,5 +1003,22 @@ export const batchImport = mutation({
       imported: insertedIds.length,
       ids: insertedIds,
     };
+  },
+});
+
+export const downloadAllReceiptUrls = query({
+  args: { orgId: v.string(), bypass: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const { orgId } = await requireAuthenticatedOrgFor(ctx, args.orgId, args.bypass);
+    const uploads = await ctx.db
+      .query("receiptUploads")
+      .withIndex("by_org", (q) => q.eq("orgId", orgId))
+      .filter((q) => q.eq(q.field("deletingAt"), undefined))
+      .collect();
+    const storageIds = uploads.map((u) => u.storageId);
+    const urls = await Promise.all(
+      storageIds.map((id) => ctx.storage.getUrl(id)),
+    );
+    return urls.filter((u): u is string => u !== null);
   },
 });

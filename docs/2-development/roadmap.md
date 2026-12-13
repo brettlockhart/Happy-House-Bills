@@ -82,7 +82,7 @@ approve/reject expenses, record settlements, and see a real-time balance.
 other's expenses, settle up, and see their real-time balance on mobile browsers. Duplicate
 receipt detection warns on duplicates. Deploy from clean repo to production in under 10 minutes.
 
-**Completed slices:** D1 — Expense Management Foundation (`04-implemented/d1-expense-management.md`), D2 — Settlement API (`04-implemented/d2-settlement-api.md`), D3 — Onboarding Flow (`04-implemented/d3-onboarding-flow.md`), D4 — Receipt Upload & OCR (`04-implemented/d4-receipt-upload-ocr.md`), D5 — Duplicate Detection (`04-implemented/d5-duplicate-detection.md`), D6 — Frontend UI Shell (`04-implemented/d6-frontend-ui-shell.md`), D7 — Email Notifications (`04-implemented/d7-email-notifications.md`), D8 — CI/CD Pipeline (`04-implemented/d8-ci-cd-pipeline.md`), D9 — Mobile Browser Compatibility (`04-implemented/d9-mobile-browser-compat.md`), D10 — 10-Minute Deployment (`04-implemented/d10-10-minute-deployment.md`)
+**Completed slices:** D1 — Expense Management Foundation (`docs/2-development/04-implemented/d1-expense-management.md`), D2 — Settlement API (`docs/2-development/04-implemented/d2-settlement-api.md`), D3 — Onboarding Flow (`docs/2-development/04-implemented/d3-onboarding-flow.md`), D4 — Receipt Upload & OCR (`docs/2-development/04-implemented/d4-receipt-upload-ocr.md`), D5 — Duplicate Detection (`docs/2-development/04-implemented/d5-duplicate-detection.md`), D6 — Frontend UI Shell (`docs/2-development/04-implemented/d6-frontend-ui-shell.md`), D7 — Email Notifications (`docs/2-development/04-implemented/d7-email-notifications.md`), D8 — CI/CD Pipeline (`docs/2-development/04-implemented/d8-ci-cd-pipeline.md`), D9 — Mobile Browser Compatibility (`docs/2-development/04-implemented/d9-mobile-browser-compat.md`), D10 — 10-Minute Deployment (`docs/2-development/04-implemented/d10-10-minute-deployment.md`)
 
 | Slice | Draft → In-Progress | In-Progress → Review | Review → Implemented | Total Days | Status |
 |-------|---------------------|----------------------|---------------------|------------|--------|
@@ -110,6 +110,16 @@ receipt detection warns on duplicates. Deploy from clean repo to production in u
   - Vision LLM via OpenRouter (`google/gemini-2.5-flash` default) with multi-frame and line-item support
 - [x] **Push notifications**
   - Real-time WebSocket notifications via Convex (upgrade from email-only)
+- [x] **Per-membership user preferences** (D30)
+  - Date format and auto-categorise per-membership (account-scoped), with user-level defaults used only as a seeding hint
+  - No cross-account leakage (`requireAuthenticatedOrgFor` for org-scoped auth)
+- [x] **Receipt storage quota & data portability** (D31)
+  - Per-household storage quota (1 GB paying, 10 GB Pro); no auto-purge; subscriber controls lifecycle
+  - Client-side WebP compression (1200px, grayscale, 0.8 quality) — ~130 KB/receipt, 1 GB holds ~7,700
+  - Individual + bulk receipt download; admin-gated receipt image deletion with inline R2 cleanup
+  - Storage warning email at 80%/95% quota; respects D22 notification preferences
+  - Server-side EXIF stripping/rejection for all accepted formats (HS-006); HEIC removed from server upload (client canvas converts)
+  - Pro quota applied unconditionally in Stripe webhook after HMAC verification (SC-4); lapse downgrade on subscription deletion (SC-14)
 
 **Non-goals for v1** (explicitly excluded):
 - No line-item extraction from receipts
@@ -132,7 +142,7 @@ receipt detection warns on duplicates. Deploy from clean repo to production in u
 
 **Dependencies:** Phase 1 complete.
 
-**Completed slices:** D11 — Advanced Features (`04-implemented/d11-advanced-features.md`), D12 — Mobile-First UI/UX Shell (`04-implemented/d12-mobile-responsive-ui-shell.md`), D13 — Team Workspaces & Collaboration (`04-implemented/d13-team-workspaces-collaboration.md`), D14 — Advanced Integrations (`04-implemented/d14-advanced-integrations.md`), D15 — Advanced Analytics & Insights (`04-implemented/d15-advanced-analytics-insights.md`), D16 — Performance & Reliability (`04-implemented/d16-performance-reliability.md`), D17 — OpenRouter LLM OCR (`04-implemented/d17-openrouter-ocr.md`), D18 — Push Notifications (`04-implemented/d18-push-notifications.md`), D19 — Line-Item Extraction (`04-implemented/d19-line-item-extraction.md`), D20 — Expense Categories Enhancement (`04-implemented/d20-expense-categories-enhancement.md`), D21 — Analytics Export & Custom Reports (`04-implemented/d21-analytics-export-reports.md`), D22 — Notification Preferences & Rich Actions (`04-implemented/d22-notification-preferences-rich-actions.md`), D23 — Goal Tracking & Budget Variance (`04-implemented/d23-goal-tracking-budget-variance.md`), D24 — Commercial Model & Responsibility Ratios (`04-implemented/d24-commercial-model.md`)
+**Completed slices:** D11 — Advanced Features (`docs/2-development/04-implemented/d11-advanced-features.md`), D12 — Mobile-First UI/UX Shell (`docs/2-development/04-implemented/d12-mobile-responsive-ui-shell.md`), D13 — Team Workspaces & Collaboration (`docs/2-development/04-implemented/d13-team-workspaces-collaboration.md`), D14 — Advanced Integrations (`docs/2-development/04-implemented/d14-advanced-integrations.md`), D15 — Advanced Analytics & Insights (`docs/2-development/04-implemented/d15-advanced-analytics-insights.md`), D16 — Performance & Reliability (`docs/2-development/04-implemented/d16-performance-reliability.md`), D17 — OpenRouter LLM OCR (`docs/2-development/04-implemented/d17-openrouter-ocr.md`), D18 — Push Notifications (`docs/2-development/04-implemented/d18-push-notifications.md`), D19 — Line-Item Extraction (`docs/2-development/04-implemented/d19-line-item-extraction.md`), D20 — Expense Categories Enhancement (`docs/2-development/04-implemented/d20-expense-categories-enhancement.md`), D21 — Analytics Export & Custom Reports (`docs/2-development/04-implemented/d21-analytics-export-reports.md`), D22 — Notification Preferences & Rich Actions (`docs/2-development/04-implemented/d22-notification-preferences-rich-actions.md`), D23 — Goal Tracking & Budget Variance (`docs/2-development/04-implemented/d23-goal-tracking-budget-variance.md`), D24 — Commercial Model & Responsibility Ratios (`docs/2-development/04-implemented/d24-commercial-model.md`), D30 — Per-Membership User Preferences (`docs/2-development/04-implemented/d30-per-membership-preferences.md`), D31 — Receipt Storage Quota & Data Portability (`docs/2-development/04-implemented/d31-receipt-storage-quota.md`)
 
 | Slice | Review → Implemented | Status |
 |-------|----------------------|--------|

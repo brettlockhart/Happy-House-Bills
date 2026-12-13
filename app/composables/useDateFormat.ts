@@ -1,8 +1,11 @@
 import { ref, watch } from "vue";
+import { useConvexQuery, useConvexMutation } from "convex-vue";
+import { api } from "~~/convex/_generated/api";
 
 export type DateFormat = "dd/mm/yyyy" | "mm/dd/yyyy" | "yyyy-mm-dd" | "dd-mm-yyyy" | "dd.mm.yyyy" | "dd mmm yyyy" | "mmm dd, yyyy";
 
 const STORAGE_KEY = "hhb-date-format";
+const ACTIVE_HOUSEHOLD_KEY = "tallyduo-active-household";
 
 const VALID_FORMATS: DateFormat[] = [
   "dd/mm/yyyy",
@@ -14,27 +17,71 @@ const VALID_FORMATS: DateFormat[] = [
   "mmm dd, yyyy",
 ];
 
-function loadFormat(): DateFormat {
+function loadFormatFromStorage(): DateFormat {
   if (typeof localStorage === "undefined") return "dd mmm yyyy";
   const stored = localStorage.getItem(STORAGE_KEY) as DateFormat | null;
   if (stored && VALID_FORMATS.includes(stored)) return stored;
-  // Default to a format showing the month name — makes day/month swap errors
-  // obvious at a glance ("25 Dec" can't be confused with "Dec 25" the way "25/12" can).
   return "dd mmm yyyy";
 }
 
-export const dateFormat = ref<DateFormat>(loadFormat());
+function getActiveOrgId(): string | null {
+  if (typeof localStorage === "undefined") return null;
+  return localStorage.getItem(ACTIVE_HOUSEHOLD_KEY);
+}
 
-watch(dateFormat, (val) => {
-  if (typeof localStorage !== "undefined") {
-    localStorage.setItem(STORAGE_KEY, val);
-  }
-});
+export const dateFormat = ref<DateFormat>(loadFormatFromStorage());
 
 export function useDateFormat() {
+  const orgId = ref(getActiveOrgId());
+  const bypass = import.meta.dev;
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", (e: StorageEvent) => {
+      if (e.key === ACTIVE_HOUSEHOLD_KEY) {
+        orgId.value = e.newValue;
+      }
+    });
+  }
+
+  const prefsQuery = useConvexQuery(
+    api.functions.orgs.getMyMembershipPreferences,
+    () => ({ orgId: orgId.value ?? "", bypass }),
+  );
+  const updatePrefsMutation = useConvexMutation(api.functions.orgs.updateMyMembershipPreferences);
+
+  watch(
+    () => prefsQuery.data.value,
+    (val) => {
+      if (val && typeof val === "object" && "dateFormat" in val) {
+        const dbFormat = (val as { dateFormat?: string }).dateFormat;
+        if (dbFormat && VALID_FORMATS.includes(dbFormat as DateFormat)) {
+          dateFormat.value = dbFormat as DateFormat;
+          if (typeof localStorage !== "undefined") {
+            localStorage.setItem(STORAGE_KEY, dbFormat);
+          }
+        }
+      }
+    },
+    { immediate: true },
+  );
+
+  async function setFormat(f: DateFormat) {
+    dateFormat.value = f;
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(STORAGE_KEY, f);
+    }
+    if (orgId.value) {
+      try {
+        await updatePrefsMutation.mutate({ orgId: orgId.value, dateFormat: f, bypass });
+      } catch {
+        // Backend save failed — localStorage still holds the value; user can retry
+      }
+    }
+  }
+
   return {
     format: dateFormat,
-    setFormat: (f: DateFormat) => { dateFormat.value = f; },
+    setFormat,
     availableFormats: VALID_FORMATS,
   };
 }
@@ -73,24 +120,15 @@ export function isValidReceiptDate(dateStr: string): { valid: boolean; warning?:
   return { valid: true };
 }
 
-/**
- * Returns true if the ISO date could result from an ambiguous day/month swap.
- * Only relevant for dates where day ≤ 12 (since day >12 is unambiguous).
- * Checks whether swapping day and month would produce a different valid date
- * that is also "recent" (within 2 years), meaning the AI could have plausibly
- * picked the wrong interpretation.
- */
 export function isAmbiguousDate(dateStr: string): boolean {
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return false;
   const day = d.getDate();
-  if (day > 12) return false; // day is unambiguous
+  if (day > 12) return false;
   const month = d.getMonth() + 1;
-  if (month === day) return false; // swapping gives the same date
-  // Would swapping day and month produce a valid date?
+  if (month === day) return false;
   const swapped = new Date(d.getFullYear(), day - 1, month);
-  if (isNaN(swapped.getTime())) return false; // invalid date after swap (e.g. swapped month=30)
-  // Is the swapped date also plausibly recent (within 2 years)?
+  if (isNaN(swapped.getTime())) return false;
   const now = new Date();
   const twoYearsAgo = new Date(now.getFullYear() - 2, now.getMonth(), now.getDate());
   const twoYearsAhead = new Date(now.getFullYear() + 2, now.getMonth(), now.getDate());

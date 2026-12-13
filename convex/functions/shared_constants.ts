@@ -44,3 +44,7 @@ export function checkPermission(role: string, permission: string): boolean {
 export const INVITE_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const RETENTION_DAYS = 90;
+
+export const STORAGE_QUOTA_PAYING_BYTES = 1 * 1024 * 1024 * 1024;
+export const STORAGE_QUOTA_PRO_BYTES = 10 * 1024 * 1024 * 1024;
+export const STORAGE_WARNING_THRESHOLDS = [0.8, 0.95] as const;

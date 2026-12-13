@@ -16,6 +16,12 @@ crons.daily(
 );
 
 crons.daily(
+  "storage-warning-check",
+  { hourUTC: 4, minuteUTC: 15 },
+  internal.functions.retention.scheduleStorageWarning,
+);
+
+crons.daily(
   "settle-up-reminders",
   { hourUTC: 5, minuteUTC: 0 },
   internal.settleUpReminders.checkAndSend,

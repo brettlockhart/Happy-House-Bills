@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requireAuthenticatedOrg } from "../auth";
+import { STORAGE_QUOTA_PAYING_BYTES } from "./shared_constants";
 
 const OCR_DAILY_LIMIT = 50;
 
@@ -85,9 +86,27 @@ export const assertReceiptsOwned = internalQuery({
 });
 
 export const recordReceiptUpload = internalMutation({
-  args: { storageId: v.id("_storage"), orgId: v.string(), uploadedBy: v.string() },
+  args: { storageId: v.id("_storage"), orgId: v.string(), uploadedBy: v.string(), sizeBytes: v.optional(v.number()) },
   handler: async (ctx, args) => {
     await ctx.db.insert("receiptUploads", { ...args, createdAt: Date.now() });
+  },
+});
+
+export const getStorageUsageBytes = internalQuery({
+  args: { orgId: v.string() },
+  handler: async (ctx, args) => {
+    const uploads = await ctx.db
+      .query("receiptUploads")
+      .withIndex("by_org", (q) => q.eq("orgId", args.orgId))
+      .filter((q) => q.eq(q.field("deletingAt"), undefined))
+      .collect();
+    const usedBytes = uploads.reduce((sum, u) => sum + (u.sizeBytes ?? 0), 0);
+    const org = await ctx.db
+      .query("orgs")
+      .filter((q) => q.eq(q.field("slug"), args.orgId))
+      .first();
+    const quotaBytes = org?.storageQuotaBytes ?? STORAGE_QUOTA_PAYING_BYTES;
+    return { usedBytes, quotaBytes };
   },
 });
 

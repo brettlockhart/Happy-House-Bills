@@ -3,6 +3,7 @@ import type { MutationCtx } from "../_generated/server";
 import { v } from "convex/values";
 import { requireAuthenticatedOrg } from "../auth";
 import { assertOrgWriteAccess } from "./permissions";
+import { STORAGE_QUOTA_PAYING_BYTES, STORAGE_QUOTA_PRO_BYTES } from "./shared_constants";
 
 type SubscriptionStatus =
   | "pending"
@@ -265,18 +266,28 @@ async function handleCheckoutCompleted(
   });
 
   // D26: Upgrade org membership subscriptionRole to paying on checkout success
-  if (status === "active" && existing.orgId) {
-    const members = await ctx.db
-      .query("memberships")
-      .withIndex("by_org", (q) => q.eq("orgId", existing.orgId))
-      .collect();
+  if (existing.orgId) {
+    const org = await ctx.db
+      .query("orgs")
+      .filter((q) => q.eq(q.field("slug"), existing.orgId))
+      .first();
+    if (org) {
+      await ctx.db.patch(org._id, { storageQuotaBytes: STORAGE_QUOTA_PRO_BYTES, updatedAt: now });
+    }
 
-    for (const member of members) {
-      if (member.subscriptionRole !== "admin") {
-        await ctx.db.patch(member._id, {
-          subscriptionRole: "paying",
-          updatedAt: now,
-        });
+    if (status === "active") {
+      const members = await ctx.db
+        .query("memberships")
+        .withIndex("by_org", (q) => q.eq("orgId", existing.orgId))
+        .collect();
+
+      for (const member of members) {
+        if (member.subscriptionRole !== "admin") {
+          await ctx.db.patch(member._id, {
+            subscriptionRole: "paying",
+            updatedAt: now,
+          });
+        }
       }
     }
   }
@@ -373,11 +384,22 @@ async function handleSubscriptionDeleted(
 
   if (!existing) return;
 
+  const now = Date.now();
   await ctx.db.patch(existing._id, {
     status: "canceled",
     plan: "free",
-    updatedAt: Date.now(),
+    updatedAt: now,
   });
+
+  if (existing.orgId) {
+    const org = await ctx.db
+      .query("orgs")
+      .filter((q) => q.eq(q.field("slug"), existing.orgId))
+      .first();
+    if (org) {
+      await ctx.db.patch(org._id, { storageQuotaBytes: STORAGE_QUOTA_PAYING_BYTES, updatedAt: now });
+    }
+  }
 }
 
 export const cancel = mutation({

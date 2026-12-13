@@ -22,12 +22,14 @@ All reviews are complete for D1–D16. The following slices have been promoted t
 - D16 — Performance & Reliability
 - D22 — Notification Preferences & Rich Actions
 - D23 — Goal Tracking & Budget Variance
+- D30 — Per-Membership User Preferences
 
 ## Active Reviews
 
 | Slice | Type | Reviewer | Status | Submitted | Last updated |
 |-------|------|----------|---------|-----------|---------------|
-| — | — | — | — | — | No active reviews |
+| D30 — Per-Membership User Preferences | Uncommitted work | — | Awaiting review | 12-December-2026 | 13-December-2026 |
+| D31 — Receipt Storage Quota & Data Portability | Uncommitted work | — | Awaiting review | 13-December-2026 | 13-December-2026 |
 
 
 ## Completed Reviews
@@ -85,6 +87,16 @@ All reviews are complete for D1–D16. The following slices have been promoted t
 | D23 — Goal Tracking & Budget Variance | Implementation | implementation-reviewer | Pass | 18-November-2026 |
 | D23 — Goal Tracking & Budget Variance | Security | security-engineer | Pass | 20-November-2026 |
 | D23 — Goal Tracking & Budget Variance | Test Coverage | test-engineer | Pass | 20-November-2026 |
+| D30 — Per-Membership User Preferences | Implementation | implementation-reviewer | Pass | 12-December-2026 |
+| D30 — Per-Membership User Preferences | Security | security-engineer | Pass (all 9 SEC properties implemented) | 12-December-2026 |
+| D30 — Per-Membership User Preferences | Test Coverage | test-engineer | Pass (41 tests) | 12-December-2026 |
+| D31 — Receipt Storage Quota & Data Portability | Spec | spec-reviewer | Pass (CHANGES-REQUIRED → fixed) | 13-December-2026 |
+| D31 — Receipt Storage Quota & Data Portability | Security (spec-level) | security-engineer | Pass (SC-1–SC-15 added) | 13-December-2026 |
+| D31 — Receipt Storage Quota & Data Portability | Implementation | implementation-reviewer | Pass (re-review: 3 blocking → fixed) | 13-December-2026 |
+| D31 — Receipt Storage Quota & Data Portability | Security | security-engineer | Pass (re-review: HEIC EXIF + trial quota → fixed) | 13-December-2026 |
+| D31 — Receipt Storage Quota & Data Portability | Test Coverage | test-engineer | Pass (re-review: false positives fixed, SC-13 added; 22 tests) | 13-December-2026 |
+| D31 — Receipt Storage Quota & Data Portability | Spec | spec-reviewer | Pass (CHANGES-REQUIRED → fixed) | 13-December-2026 |
+| D31 — Receipt Storage Quota & Data Portability | Security (spec-level) | security-engineer | Pass (SC-1–SC-15 added) | 13-December-2026 |
 
 ## Review Process
 

@@ -57,6 +57,25 @@ function prev() {
   if (currentUrl.value > 0) currentUrl.value--;
 }
 
+async function downloadCurrent() {
+  const url = urls.value[currentUrl.value];
+  if (!url) return;
+  try {
+    const response = await fetch(url);
+    const blob = await response.blob();
+    const ext = blob.type.split("/")[1] ?? "jpg";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `receipt-${props.expenseId ?? "image"}-${currentUrl.value + 1}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+  } catch {
+    // Download failed — user can retry
+  }
+}
+
 function handleKeydown(e: KeyboardEvent) {
   if (!isOpen.value) return;
   if (e.key === "Escape") close();
@@ -115,6 +134,13 @@ if (typeof window !== "undefined") {
               &#8594;
             </button>
           </div>
+          <button
+            class="receipt-viewer__btn receipt-viewer__download"
+            aria-label="Download receipt image"
+            @click.stop="downloadCurrent"
+          >
+            Download
+          </button>
         </template>
       </div>
     </div>
@@ -200,5 +226,15 @@ if (typeof window !== "undefined") {
   font-size: var(--hhb-text-sm);
   min-width: 3rem;
   text-align: center;
+}
+
+.receipt-viewer__download {
+  margin-top: var(--hhb-space-3);
+  background: var(--hhb-accent, #F97316);
+  color: white;
+  font-weight: 600;
+}
+.receipt-viewer__download:hover {
+  opacity: 0.9;
 }
 </style>

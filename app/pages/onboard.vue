@@ -2,9 +2,11 @@
 import { ref, computed } from "vue";
 import { useCurrency } from "~/composables/useCurrency";
 import { useAuth } from "~/composables/useAuth";
+import { useSeedPreferences } from "~/composables/useSeedPreferences";
 
 const { currencies, currencyMeta, orgCurrency } = useCurrency();
 const { signOut } = useAuth();
+const { seedPreferencesForNewMembership } = useSeedPreferences();
 
 // Top currencies grouped by language family for easy selection
 const TOP_BY_LANG: Record<string, string[]> = {
@@ -113,19 +115,20 @@ async function handleCreateHousehold() {
   isSubmitting.value = true;
   errorMessage.value = "";
   try {
-    await createOrg({
+    const result = await createOrg({
       name: householdName.value.trim(),
       baseCurrency: selectedCurrency.value,
       householdType: householdType.value,
       householdDescription: householdDescription.value.trim() || undefined,
-    });
+    }) as { orgId: string };
     if (!skipPartner.value && partnerEmail.value.includes("@")) {
       await invitePartner({
         email: partnerEmail.value.trim(),
-        orgId: "",
+        orgId: result.orgId,
         orgName: householdName.value.trim(),
       }).catch(() => { /* invite is optional */ });
     }
+    await seedPreferencesForNewMembership(result.orgId);
     window.location.href = "/";
   } catch (e: unknown) {
     errorMessage.value = (e as Error)?.message || "Failed to create household";

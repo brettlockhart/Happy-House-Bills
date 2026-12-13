@@ -110,6 +110,7 @@ export default defineSchema({
     approvalThreshold: v.optional(v.number()),  // auto-approve if amount < threshold
     approvalTimeoutDays: v.optional(v.number()),  // auto-approve after N days
     privacyLevel: v.optional(v.string()),  // "transparent", "split-only", "admin-only"
+    storageQuotaBytes: v.optional(v.number()),  // D31: per-household storage limit, set by subscription tier
     emailSettings: v.optional(
       v.object({
         expenseNotifications: v.boolean(),
@@ -145,6 +146,13 @@ export default defineSchema({
     ),
     invitedBy: v.optional(v.string()),
     joinedAt: v.optional(v.number()),
+    // D30: per-membership preferences (account-scoped, no cross-account leakage)
+    preferences: v.optional(
+      v.object({
+        dateFormat: v.optional(v.string()),
+        autoCategorise: v.optional(v.boolean()),
+      }),
+    ),
     createdAt: v.number(),
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
@@ -294,6 +302,7 @@ export default defineSchema({
     orgId: v.string(),
     uploadedBy: v.string(),
     expenseId: v.optional(v.id("expenses")),
+    sizeBytes: v.optional(v.number()),  // D31: compressed byte size for quota computation
     // Set before storage deletion so a concurrent expense cannot claim the blob.
     deletingAt: v.optional(v.number()),
     createdAt: v.number(),
@@ -526,6 +535,13 @@ export default defineSchema({
     disabledReason: v.optional(v.string()),
     archivedAt: v.optional(v.number()),
     archivedBy: v.optional(v.string()),
+    // D30: user-level preference defaults used only as a seeding hint (never surfaced in org context)
+    preferenceDefaults: v.optional(
+      v.object({
+        dateFormat: v.optional(v.string()),
+        autoCategorise: v.optional(v.boolean()),
+      }),
+    ),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -626,6 +642,16 @@ export default defineSchema({
   })
     .index("by_org_user", ["orgId", "userId"])
     .index("by_user", ["userId"]),
+
+  storageQuotaOverrides: defineTable({
+    orgId: v.string(),
+    additionalBytes: v.number(),         // D31: extra storage granted beyond the tier default
+    grantedBy: v.string(),              // admin userId who approved the increase
+    reason: v.optional(v.string()),
+    createdAt: v.number(),
+    expiresAt: v.optional(v.number()),   // optional expiry (null = permanent)
+  })
+    .index("by_org", ["orgId"]),
 
   inviteManagement: defineTable({
     orgId: v.string(),

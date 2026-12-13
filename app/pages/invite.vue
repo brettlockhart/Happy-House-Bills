@@ -38,6 +38,8 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { useOrgs } from "~/composables/useOrgs";
+import { useTeams } from "~/composables/useTeams";
+import { useSeedPreferences } from "~/composables/useSeedPreferences";
 
 const route = useRoute();
 const token = computed(() => {
@@ -45,6 +47,8 @@ const token = computed(() => {
   return typeof raw === "string" ? raw : "";
 });
 const { acceptInvite } = useOrgs();
+const teams = useTeams();
+const { seedPreferencesForNewMembership } = useSeedPreferences();
 
 const loading = ref(false);
 const errorMessage = ref("");
@@ -60,9 +64,19 @@ async function handleAccept() {
     const result = await acceptInvite({ token: token.value });
     accepted.value = true;
     orgName.value = result.orgName ?? "your household";
-  } catch (e: unknown) {
-    errorMessage.value =
-      (e as Error)?.message ?? "Unable to accept invitation. Please try again.";
+    await seedPreferencesForNewMembership(result.orgId);
+  } catch {
+    try {
+      const teamResult = await teams.acceptTeamInvite({ token: token.value });
+      accepted.value = true;
+      orgName.value = teamResult.orgName ?? "your household";
+      if (teamResult.orgId) {
+        await seedPreferencesForNewMembership(teamResult.orgId);
+      }
+    } catch (e: unknown) {
+      errorMessage.value =
+        (e as Error)?.message ?? "Unable to accept invitation. Please try again.";
+    }
   } finally {
     loading.value = false;
   }

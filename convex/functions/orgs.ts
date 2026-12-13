@@ -1,10 +1,10 @@
 import { action, internalMutation, internalQuery, mutation, query } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { v } from "convex/values";
-import { requireAuthenticatedUser, requireAuthenticatedOrg } from "../auth";
+import { requireAuthenticatedUser, requireAuthenticatedOrg, requireAuthenticatedOrgFor } from "../auth";
 import { renderInviteEmail, checkSensitiveOpRateLimit } from "./email";
 import { clerkRequest, isClerkConfigured } from "./clerk";
-import { ROLES, INVITE_TOKEN_TTL_MS, RETENTION_DAYS, checkPermission } from "./shared_constants";
+import { ROLES, INVITE_TOKEN_TTL_MS, RETENTION_DAYS, STORAGE_QUOTA_PAYING_BYTES, checkPermission } from "./shared_constants";
 import { assertOrgAdminAccess } from "./permissions";
 import { internal } from "../_generated/api";
 import { seedDefaultCategories } from "../categories";
@@ -300,6 +300,182 @@ export const getSplitSettings = query({
       defaultSplit: org.defaultSplit ?? 50,
       categorySplits: org.categorySplits ? JSON.parse(org.categorySplits) : null,
     };
+  },
+});
+
+const VALID_DATE_FORMATS = ["dd/mm/yyyy", "mm/dd/yyyy", "yyyy-mm-dd", "dd-mm-yyyy", "dd.mm.yyyy", "dd mmm yyyy", "mmm dd, yyyy"];
+
+function buildPrefsPatch(
+  current: { dateFormat?: string; autoCategorise?: boolean } | null | undefined,
+  args: { dateFormat?: string | null; autoCategorise?: boolean | null },
+): { dateFormat?: string; autoCategorise?: boolean } {
+  const next: { dateFormat?: string; autoCategorise?: boolean } = {};
+  if (current?.dateFormat !== undefined) next.dateFormat = current.dateFormat;
+  if (current?.autoCategorise !== undefined) next.autoCategorise = current.autoCategorise;
+  if (args.dateFormat !== undefined) {
+    if (args.dateFormat === null) delete next.dateFormat;
+    else {
+      if (!VALID_DATE_FORMATS.includes(args.dateFormat)) throw new Error("Invalid date format");
+      next.dateFormat = args.dateFormat;
+    }
+  }
+  if (args.autoCategorise !== undefined) {
+    if (args.autoCategorise === null) delete next.autoCategorise;
+    else next.autoCategorise = args.autoCategorise;
+  }
+  return next;
+}
+
+export const getMyMembershipPreferences = query({
+  args: {
+    orgId: v.string(),
+    bypass: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    if (!args.orgId) return null;
+    const { userId } = await requireAuthenticatedOrgFor(ctx, args.orgId, args.bypass);
+    const membership = await ctx.db
+      .query("memberships")
+      .withIndex("by_org_user", (q) => q.eq("orgId", args.orgId).eq("userId", userId))
+      .first();
+    if (!membership) return null;
+    return membership.preferences ?? null;
+  },
+});
+
+export const updateMyMembershipPreferences = mutation({
+  args: {
+    orgId: v.string(),
+    dateFormat: v.optional(v.union(v.string(), v.null())),
+    autoCategorise: v.optional(v.union(v.boolean(), v.null())),
+    bypass: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    if (!args.orgId) throw new Error("Organisation ID required");
+    const { userId } = await requireAuthenticatedOrgFor(ctx, args.orgId, args.bypass);
+    const membership = await ctx.db
+      .query("memberships")
+      .withIndex("by_org_user", (q) => q.eq("orgId", args.orgId).eq("userId", userId))
+      .first();
+    if (!membership) throw new Error("Membership not found");
+    const next = buildPrefsPatch(membership.preferences, args);
+    await ctx.db.patch(membership._id, {
+      preferences: next,
+      updatedAt: Date.now(),
+    });
+    return { success: true };
+  },
+});
+
+export const getMyPreferenceDefaults = query({
+  args: {},
+  handler: async (ctx, _args) => {
+    const { userId } = await requireAuthenticatedUser(ctx);
+    const user = await ctx.db.get(userId as Id<"authUsers">);
+    if (!user) return null;
+    return user.preferenceDefaults ?? null;
+  },
+});
+
+export const updateMyPreferenceDefaults = mutation({
+  args: {
+    dateFormat: v.optional(v.union(v.string(), v.null())),
+    autoCategorise: v.optional(v.union(v.boolean(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const { userId } = await requireAuthenticatedUser(ctx);
+    const user = await ctx.db.get(userId as Id<"authUsers">);
+    if (!user) throw new Error("User not found");
+    const next = buildPrefsPatch(user.preferenceDefaults, args);
+    await ctx.db.patch(user._id, {
+      preferenceDefaults: next,
+      updatedAt: Date.now(),
+    });
+    return { success: true };
+  },
+});
+
+export const seedMembershipPreferences = mutation({
+  args: {
+    orgId: v.string(),
+    bypass: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { userId } = await requireAuthenticatedOrgFor(ctx, args.orgId, args.bypass);
+    const user = await ctx.db.get(userId as Id<"authUsers">);
+    if (!user || !user.preferenceDefaults) return { seeded: false };
+    const membership = await ctx.db
+      .query("memberships")
+      .withIndex("by_org_user", (q) => q.eq("orgId", args.orgId).eq("userId", userId))
+      .first();
+    if (!membership) throw new Error("Membership not found");
+    if (membership.preferences) return { seeded: false };
+    await ctx.db.patch(membership._id, {
+      preferences: {
+        dateFormat: user.preferenceDefaults.dateFormat,
+        autoCategorise: user.preferenceDefaults.autoCategorise,
+      },
+      updatedAt: Date.now(),
+    });
+    return { seeded: true };
+  },
+});
+
+export const getStorageUsage = query({
+  args: { orgId: v.string(), bypass: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    if (!args.orgId) return { usedBytes: 0, quotaBytes: 0, percent: 0 };
+    await requireAuthenticatedOrgFor(ctx, args.orgId, args.bypass);
+    const uploads = await ctx.db
+      .query("receiptUploads")
+      .withIndex("by_org", (q) => q.eq("orgId", args.orgId))
+      .filter((q) => q.eq(q.field("deletingAt"), undefined))
+      .collect();
+    const usedBytes = uploads.reduce((sum, u) => sum + (u.sizeBytes ?? 0), 0);
+    const org = await ctx.db
+      .query("orgs")
+      .filter((q) => q.eq(q.field("slug"), args.orgId))
+      .first();
+    const quotaBytes = org?.storageQuotaBytes ?? STORAGE_QUOTA_PAYING_BYTES;
+    const percent = quotaBytes > 0 ? Math.round((usedBytes / quotaBytes) * 100) : 0;
+    return { usedBytes, quotaBytes, percent };
+  },
+});
+
+export const deleteReceiptFromStorage = mutation({
+  args: { orgId: v.string(), expenseId: v.id("expenses"), bypass: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const { userId, orgId } = await requireAuthenticatedOrgFor(ctx, args.orgId, args.bypass);
+    await assertOrgAdminAccess(ctx, orgId, userId);
+    const expense = await ctx.db.get(args.expenseId);
+    if (!expense || expense.orgId !== orgId) {
+      throw new Error("Expense not found in this organisation");
+    }
+    const storageIds = expense.receiptImageIds?.length
+      ? expense.receiptImageIds
+      : expense.receiptImageId
+        ? [expense.receiptImageId]
+        : [];
+    for (const storageId of storageIds) {
+      const upload = await ctx.db
+        .query("receiptUploads")
+        .withIndex("by_storageId", (q) => q.eq("storageId", storageId))
+        .first();
+      if (upload && upload.deletingAt === undefined) {
+        await ctx.db.patch(upload._id, { deletingAt: Date.now() });
+      }
+      try {
+        await ctx.storage.delete(storageId);
+      } catch {
+        // Storage deletion is best-effort; deletingAt marker prevents re-claim.
+      }
+    }
+    await ctx.db.patch(args.expenseId, {
+      receiptImageId: undefined,
+      receiptImageIds: undefined,
+      updatedAt: Date.now(),
+    });
+    return { success: true };
   },
 });
 

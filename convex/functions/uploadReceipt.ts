@@ -5,11 +5,40 @@ import { internal } from "../_generated/api";
 import { v } from "convex/values";
 import { requireAuthenticatedOrg } from "../auth";
 
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/heic"] as const;
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 const MAX_DIMENSION = 5000;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 type AllowedType = (typeof ALLOWED_TYPES)[number];
+
+function hasExifInPng(buffer: Uint8Array): boolean {
+  if (buffer.length < 8) return false;
+  if (buffer[0] !== 0x89 || buffer[1] !== 0x50 || buffer[2] !== 0x4e || buffer[3] !== 0x47) return false;
+  let i = 8;
+  while (i + 8 <= buffer.length) {
+    const dv = new DataView(buffer.buffer, buffer.byteOffset + i, 8);
+    const length = dv.getUint32(0, false);
+    const type = String.fromCharCode(buffer[i + 4]!, buffer[i + 5]!, buffer[i + 6]!, buffer[i + 7]!);
+    if (type === "eXIf") return true;
+    i += 12 + length;
+  }
+  return false;
+}
+
+function hasExifInWebp(buffer: Uint8Array): boolean {
+  if (buffer.length < 12) return false;
+  if (buffer[0] !== 0x52 || buffer[1] !== 0x49 || buffer[2] !== 0x46 || buffer[3] !== 0x46) return false;
+  if (buffer[8] !== 0x57 || buffer[9] !== 0x45 || buffer[10] !== 0x42 || buffer[11] !== 0x50) return false;
+  let i = 12;
+  while (i + 8 <= buffer.length) {
+    const dv = new DataView(buffer.buffer, buffer.byteOffset + i, 8);
+    const chunkSize = dv.getUint32(4, true);
+    const tag = String.fromCharCode(buffer[i]!, buffer[i + 1]!, buffer[i + 2]!, buffer[i + 3]!);
+    if (tag === "EXIF") return true;
+    i += 8 + chunkSize + (chunkSize & 1);
+  }
+  return false;
+}
 
 function getExtension(mimeType: string): string {
   switch (mimeType) {
@@ -19,6 +48,8 @@ function getExtension(mimeType: string): string {
       return "png";
     case "image/heic":
       return "heic";
+    case "image/webp":
+      return "webp";
     default:
       return "jpg";
   }
@@ -58,6 +89,19 @@ function detectMimeType(buffer: Uint8Array): string | null {
     buffer[11] === 0x63
   ) {
     return "image/heic";
+  }
+
+  if (
+    buffer[0] === 0x52 &&
+    buffer[1] === 0x49 &&
+    buffer[2] === 0x46 &&
+    buffer[3] === 0x46 &&
+    buffer[8] === 0x57 &&
+    buffer[9] === 0x45 &&
+    buffer[10] === 0x42 &&
+    buffer[11] === 0x50
+  ) {
+    return "image/webp";
   }
 
   return null;
@@ -174,7 +218,7 @@ export const uploadReceipt = action({
     await ctx.runQuery(internal.functions.receiptUpgrades.assertReceiptWrite, { orgId, userId, bypass: args.bypass });
 
     if (!ALLOWED_TYPES.includes(args.contentType as AllowedType)) {
-      throw new Error("Invalid file type. Allowed: JPEG, PNG, HEIC");
+      throw new Error("Invalid file type. Allowed: JPEG, PNG, WebP");
     }
 
     const buffer = Buffer.from(args.image, "base64");
@@ -206,7 +250,21 @@ export const uploadReceipt = action({
       }
     }
 
-    const cleaned = args.contentType === "image/jpeg" ? stripExifJpeg(uint8) : uint8;
+    let cleaned: Uint8Array;
+    if (args.contentType === "image/jpeg") {
+      cleaned = stripExifJpeg(uint8);
+    } else {
+      if (hasExifInPng(uint8) || hasExifInWebp(uint8)) {
+        throw new Error("EXIF metadata detected. Please re-upload after the image has been processed in the app.");
+      }
+      cleaned = uint8;
+    }
+    const sizeBytes = cleaned.length;
+
+    const usage = await ctx.runQuery(internal.functions.receiptUpgrades.getStorageUsageBytes, { orgId });
+    if (usage.usedBytes + sizeBytes > usage.quotaBytes) {
+      throw new Error("Storage limit reached. Download or delete receipts to free space, or upgrade your plan.");
+    }
 
     const extension = getExtension(args.contentType);
     const filename = `receipt-${orgId}-${crypto.randomUUID()}.${extension}`;
@@ -220,6 +278,7 @@ export const uploadReceipt = action({
         storageId,
         orgId,
         uploadedBy: userId,
+        sizeBytes,
       });
     } catch (error) {
       // Never leave an unowned/orphaned blob if the ownership record cannot be written.

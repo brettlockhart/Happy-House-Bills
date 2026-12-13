@@ -11,11 +11,28 @@ const routeQuery = { token: "" };
 globalThis.navigateTo = vi.fn();
 
 const mockAcceptInvite = vi.fn();
+const mockAcceptTeamInvite = vi.fn();
 
 vi.mock("~/composables/useOrgs", () => ({
   useOrgs: () => ({
     acceptInvite: mockAcceptInvite,
   }),
+}));
+
+vi.mock("~/composables/useTeams", () => ({
+  useTeams: () => ({
+    acceptTeamInvite: mockAcceptTeamInvite,
+  }),
+}));
+
+vi.mock("convex-vue", () => ({
+  useConvexClient: () => ({
+    query: vi.fn().mockResolvedValue(null),
+    mutation: vi.fn().mockResolvedValue(undefined),
+    action: vi.fn().mockResolvedValue(undefined),
+  }),
+  useConvexQuery: () => ({ data: { value: null }, isLoading: { value: false }, error: { value: null } }),
+  useConvexMutation: () => ({ mutate: vi.fn().mockResolvedValue(undefined) }),
 }));
 
 const Invite = (await import("../../app/pages/invite.vue")).default;
@@ -27,6 +44,7 @@ describe("Invite.vue page", () => {
     vi.resetAllMocks();
     globalThis.navigateTo.mockClear();
     mockAcceptInvite.mockReset();
+    mockAcceptTeamInvite.mockReset();
     routeQuery.token = "";
   });
 
@@ -49,6 +67,7 @@ describe("Invite.vue page", () => {
   it("shows success state when invite accepted", async () => {
     routeQuery.token = "valid-token-123";
     mockAcceptInvite.mockResolvedValue({
+      orgId: "org-doc-1",
       orgName: "Test Household",
       role: "member",
     });
@@ -63,6 +82,7 @@ describe("Invite.vue page", () => {
   it("shows error state when accept fails", async () => {
     routeQuery.token = "valid-token-123";
     mockAcceptInvite.mockRejectedValue(new Error("Invalid invite token"));
+    mockAcceptTeamInvite.mockRejectedValue(new Error("Invalid invite token"));
     const wrapper = mount(Invite);
     await tick();
     await wrapper.vm.$nextTick();
@@ -74,6 +94,7 @@ describe("Invite.vue page", () => {
   it("shows error state when invite expired", async () => {
     routeQuery.token = "valid-token-123";
     mockAcceptInvite.mockRejectedValue(new Error("Invite has expired"));
+    mockAcceptTeamInvite.mockRejectedValue(new Error("Invite has expired"));
     const wrapper = mount(Invite);
     await tick();
     await wrapper.vm.$nextTick();

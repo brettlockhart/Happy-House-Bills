@@ -1,10 +1,17 @@
 const MAX_WIDTH = 1200;
 const QUALITY = 0.9;
+const WEBP_QUALITY = 0.8;
 
 export interface ProcessedImage {
   base64: string;
   contentType: string;
   originalName?: string;
+}
+
+export interface CompressedReceipt {
+  base64: string;
+  contentType: string;
+  sizeBytes: number;
 }
 
 export interface ImageUtilsError extends Error {
@@ -94,7 +101,7 @@ export async function preprocessImage(file: File): Promise<string> {
 }
 
 export function isAllowedFileType(type: string): boolean {
-  return ["image/jpeg", "image/png", "image/heic"].includes(type);
+  return ["image/jpeg", "image/png", "image/heic", "image/webp"].includes(type);
 }
 
 export async function computeDHash(file: File): Promise<string> {
@@ -143,4 +150,54 @@ export async function computeDHash(file: File): Promise<string> {
   }
 
   return hex;
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result as string;
+      const base64 = result.replace(/^data:image\/\w+;base64,/, "");
+      resolve(base64);
+    };
+    reader.onerror = () => reject(createError("Failed to read blob"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function preprocessImageWebP(file: File): Promise<CompressedReceipt> {
+  if (!isAllowedFileType(file.type)) {
+    throw createError("File type not allowed. Supported: JPEG, PNG, HEIC, WebP");
+  }
+
+  const dataUrl = await fileToDataUrl(file);
+  const img = await loadImage(dataUrl);
+  const scale = Math.min(1, MAX_WIDTH / Math.max(img.width, img.height));
+
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d")!;
+  canvas.width = img.width * scale;
+  canvas.height = img.height * scale;
+  ctx.filter = "grayscale(100%) contrast(110%)";
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  const webpBlob = await canvasToBlob(canvas, "image/webp", WEBP_QUALITY);
+  if (webpBlob && webpBlob.type === "image/webp") {
+    const base64 = await blobToBase64(webpBlob);
+    return { base64, contentType: "image/webp", sizeBytes: webpBlob.size };
+  }
+
+  const jpegBlob = await canvasToBlob(canvas, "image/jpeg", QUALITY);
+  if (jpegBlob) {
+    const base64 = await blobToBase64(jpegBlob);
+    return { base64, contentType: "image/jpeg", sizeBytes: jpegBlob.size };
+  }
+
+  const fallback = canvas.toDataURL("image/jpeg", QUALITY);
+  const base64 = fallback.replace(/^data:image\/\w+;base64,/, "");
+  return { base64, contentType: "image/jpeg", sizeBytes: Math.round(base64.length * 0.75) };
 }

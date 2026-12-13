@@ -103,3 +103,37 @@ export async function requireAuthenticatedOrg(
 
   return { userId, orgId };
 }
+
+export async function requireAuthenticatedOrgFor(
+  ctx: {
+    auth: { getUserIdentity: () => Promise<{ subject: string } | null> };
+    db?: DatabaseReader;
+  },
+  clientOrgId: string,
+  bypass?: boolean,
+): Promise<{ userId: string; orgId: string }> {
+  const envBypass = getBypassAuth();
+  if (envBypass) return { userId: envBypass.userId, orgId: envBypass.orgId };
+
+  if (bypass && process.env.HHB_DEV_BYPASS === "1") {
+    return { userId: "dev-user", orgId: clientOrgId || "dev-org" };
+  }
+
+  const { userId } = await requireAuthenticatedUser(ctx);
+
+  if (ctx.db) {
+    const membership = await ctx.db
+      .query("memberships")
+      .withIndex("by_org_user", (q) => q.eq("orgId", clientOrgId).eq("userId", userId))
+      .first();
+    if (
+      !membership ||
+      membership.status !== "active" ||
+      membership.deletedAt !== undefined
+    ) {
+      throw new Error("Membership not active for this organisation");
+    }
+  }
+
+  return { userId, orgId: clientOrgId };
+}

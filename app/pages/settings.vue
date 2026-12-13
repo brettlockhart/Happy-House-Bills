@@ -5,13 +5,15 @@ import { api } from "~~/convex/_generated/api";
 import { useCurrency } from "~/composables/useCurrency";
 import { useDateFormat } from "~/composables/useDateFormat";
 import { useAuth } from "~/composables/useAuth";
-import { useMembers } from "~/composables/useTeams";
+import { useMembers, useAuditLogs } from "~/composables/useTeams";
 import ImportModal from "~/components/ImportModal.vue";
+import ConfirmDialog from "~/components/ConfirmDialog.vue";
 import { sanitizeCsvCell } from "~/utils/splitwiseImport";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
 const { signOut, emailVerified, sessionToken, userId } = useAuth();
 const { data: members } = useMembers();
+const { data: auditLogs } = useAuditLogs();
 const convexClient = useConvexClient();
 
 const showImportModal = ref(false);
@@ -302,6 +304,65 @@ async function handleExport(format: "csv" | "json") {
   }
 }
 
+// --- Change password ---
+const showPasswordChange = ref(false);
+const currentPassword = ref("");
+const newPassword = ref("");
+const confirmPassword = ref("");
+const showCurrentPassword = ref(false);
+const showNewPassword = ref(false);
+const changingPassword = ref(false);
+const passwordError = ref<string | null>(null);
+const passwordChanged = ref(false);
+
+async function handleChangePassword() {
+  passwordError.value = null;
+  if (!sessionToken.value) {
+    passwordError.value = "You must be signed in to change your password.";
+    return;
+  }
+  if (!currentPassword.value || !newPassword.value) {
+    passwordError.value = "Please fill in all fields.";
+    return;
+  }
+  if (newPassword.value !== confirmPassword.value) {
+    passwordError.value = "New passwords do not match.";
+    return;
+  }
+  changingPassword.value = true;
+  try {
+    const result = await convexClient.action(api.authAuth.setPassword, {
+      sessionToken: sessionToken.value,
+      currentPassword: currentPassword.value,
+      newPassword: newPassword.value,
+    }) as { sessionToken?: string };
+    if (result.sessionToken) {
+      const session = JSON.parse(localStorage.getItem("tallyduo-session") || "{}");
+      session.sessionToken = result.sessionToken;
+      localStorage.setItem("tallyduo-session", JSON.stringify(session));
+    }
+    passwordChanged.value = true;
+    showPasswordChange.value = false;
+    currentPassword.value = "";
+    newPassword.value = "";
+    confirmPassword.value = "";
+    setTimeout(() => { passwordChanged.value = false; }, 5000);
+  } catch (e) {
+    passwordError.value = (e as Error).message || "Failed to change password.";
+  } finally {
+    changingPassword.value = false;
+  }
+}
+
+function resetPasswordForm() {
+  currentPassword.value = "";
+  newPassword.value = "";
+  confirmPassword.value = "";
+  passwordError.value = null;
+  showCurrentPassword.value = false;
+  showNewPassword.value = false;
+}
+
 // --- Delete account ---
 const showDeleteConfirm = ref(false);
 const deleteConfirmText = ref("");
@@ -323,16 +384,176 @@ async function handleDeleteAccount() {
   }
 }
 
-// --- Preferences ---
-const defaultSplit = ref(50);
-const autoCategorise = ref(typeof localStorage !== "undefined" ? localStorage.getItem("hhb-auto-categorise") !== "false" : true);
-const receiptRetention = ref("forever");
+// --- Transfer household ownership (3.18) ---
+const transferOwnershipMutation = useConvexMutation(api.functions.orgs.transferOwnership);
+const showTransferConfirm = ref(false);
+const transferTargetUserId = ref("");
+const transferType = ref<"full" | "member-only">("full");
+const transferring = ref(false);
+const transferError = ref<string | null>(null);
 
-watch(autoCategorise, (val) => {
+const transferableMembers = computed(() => {
+  const me = userId.value;
+  return (members.value as Array<{ userId: string; role: string; status: string }>)
+    .filter((m) => m.userId !== me && m.status === "active");
+});
+
+function handleTransferOwnership() {
+  if (!transferTargetUserId.value) {
+    transferError.value = "Please select a member to transfer ownership to.";
+    return;
+  }
+  transferError.value = null;
+  showTransferConfirm.value = true;
+}
+
+async function confirmTransferOwnership() {
+  if (!transferTargetUserId.value) return;
+  transferring.value = true;
+  transferError.value = null;
+  try {
+    await transferOwnershipMutation.mutate({
+      orgId: userId.value ?? "",
+      targetUserId: transferTargetUserId.value,
+      transferType: transferType.value,
+    });
+    showTransferConfirm.value = false;
+    transferTargetUserId.value = "";
+  } catch (e: unknown) {
+    transferError.value = (e as Error)?.message || "Failed to transfer ownership";
+    showTransferConfirm.value = false;
+  } finally {
+    transferring.value = false;
+  }
+}
+
+// --- Audit log formatting ---
+function formatAuditTimestamp(ts: unknown): string {
+  if (typeof ts !== "number") return "";
+  return new Date(ts).toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatAuditAction(action: unknown): string {
+  if (typeof action !== "string") return String(action ?? "");
+  const labels: Record<string, string> = {
+    transferOwnership: "Transfer ownership",
+    deleteAccount: "Delete account",
+  };
+  return labels[action] ?? action;
+}
+
+// --- Preferences ---
+const splitSettings = useConvexQuery(api.functions.orgs.getSplitSettings, () => ({ bypass }));
+const updateSplitMutation = useConvexMutation(api.functions.orgs.updateSplit);
+
+const activeOrgId = ref(typeof localStorage !== "undefined" ? localStorage.getItem("tallyduo-active-household") : null);
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e: StorageEvent) => {
+    if (e.key === "tallyduo-active-household") {
+      activeOrgId.value = e.newValue;
+    }
+  });
+}
+const membershipPrefs = useConvexQuery(
+  api.functions.orgs.getMyMembershipPreferences,
+  () => ({ orgId: activeOrgId.value ?? "", bypass }),
+);
+const updateMembershipPrefsMutation = useConvexMutation(api.functions.orgs.updateMyMembershipPreferences);
+
+const defaultSplit = ref(50);
+const savingSplit = ref(false);
+const splitError = ref<string | null>(null);
+const splitSaved = ref(false);
+
+watch(() => splitSettings.data.value, (val) => {
+  if (val && typeof val === "object" && "defaultSplit" in val) {
+    defaultSplit.value = (val as { defaultSplit: number }).defaultSplit;
+  }
+}, { immediate: true });
+
+async function handleSaveSplit() {
+  savingSplit.value = true;
+  splitError.value = null;
+  splitSaved.value = false;
+  try {
+    await updateSplitMutation.mutate({ split: defaultSplit.value, bypass });
+    splitSaved.value = true;
+    setTimeout(() => { splitSaved.value = false; }, 2000);
+  } catch (e: unknown) {
+    splitError.value = (e as Error)?.message || "Failed to save default split";
+  } finally {
+    savingSplit.value = false;
+  }
+}
+
+const autoCategorise = ref(typeof localStorage !== "undefined" ? localStorage.getItem("hhb-auto-categorise") !== "false" : true);
+const savingAutoCategorise = ref(false);
+const autoCategoriseError = ref<string | null>(null);
+
+watch(() => membershipPrefs.data.value, (val) => {
+  if (val && typeof val === "object" && "autoCategorise" in val) {
+    const dbVal = (val as { autoCategorise?: boolean }).autoCategorise;
+    if (dbVal !== undefined && dbVal !== null) {
+      autoCategorise.value = dbVal;
+    }
+  }
+}, { immediate: true });
+
+async function handleAutoCategorise(val: boolean) {
+  autoCategorise.value = val;
   if (typeof localStorage !== "undefined") {
     localStorage.setItem("hhb-auto-categorise", String(val));
   }
+  if (!activeOrgId.value) return;
+  savingAutoCategorise.value = true;
+  autoCategoriseError.value = null;
+  try {
+    await updateMembershipPrefsMutation.mutate({ orgId: activeOrgId.value, autoCategorise: val, bypass });
+  } catch (e: unknown) {
+    autoCategoriseError.value = (e as Error)?.message || "Failed to save auto-categorise preference";
+  } finally {
+    savingAutoCategorise.value = false;
+  }
+}
+
+const { usage: storageUsage, downloadAllReceipts, downloadReceipt } = useStorage();
+const downloadingAll = ref(false);
+const storageError = ref<string | null>(null);
+
+const storagePercent = computed(() => {
+  const data = storageUsage.data.value as { percent?: number } | null;
+  return data?.percent ?? 0;
 });
+
+const storageUsedLabel = computed(() => {
+  const data = storageUsage.data.value as { usedBytes?: number; quotaBytes?: number } | null;
+  if (!data) return "Loading…";
+  const usedMB = Math.round((data.usedBytes ?? 0) / (1024 * 1024));
+  const quotaMB = Math.round((data.quotaBytes ?? 0) / (1024 * 1024));
+  return `${usedMB} MB of ${quotaMB} MB used (${storagePercent.value}%)`;
+});
+
+async function handleDownloadAll() {
+  downloadingAll.value = true;
+  storageError.value = null;
+  try {
+    const urls = await downloadAllReceipts();
+    for (let i = 0; i < urls.length; i++) {
+      const url = urls[i]!;
+      await downloadReceipt(url, `receipt-${i + 1}`);
+    }
+  } catch (e: unknown) {
+    storageError.value = (e as Error)?.message || "Failed to download receipts";
+  } finally {
+    downloadingAll.value = false;
+  }
+}
 
 const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 - defaultSplit.value}%`);
 </script>
@@ -464,30 +685,71 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
             min="0"
             max="100"
             step="1"
+            :aria-label="'Your share of the default split'"
           >
         </div>
+        <template v-if="isHouseholdAdmin">
+          <div class="settings-split-actions">
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--primary settings-save-btn"
+              :disabled="savingSplit"
+              @click="handleSaveSplit"
+            >
+              {{ savingSplit ? "Saving..." : "Save Split" }}
+            </button>
+            <p v-if="splitSaved" class="settings-saved">Saved!</p>
+          </div>
+        </template>
+        <p v-else class="settings-field__desc">Only the household admin can change the default split.</p>
+        <p v-if="splitError" class="settings-error" role="alert">{{ splitError }}</p>
         <div class="settings-field">
           <div class="settings-field__label">
             <span>Auto-categorise from receipt</span>
             <span class="settings-field__desc">AI suggests a category when you upload a receipt</span>
           </div>
           <label class="settings-toggle">
-            <input v-model="autoCategorise" type="checkbox" class="settings-toggle__input">
+            <input
+              :checked="autoCategorise"
+              type="checkbox"
+              class="settings-toggle__input"
+              :disabled="savingAutoCategorise"
+              aria-label="Auto-categorise from receipt"
+              @change="handleAutoCategorise(($event.target as HTMLInputElement).checked)"
+            >
             <span class="settings-toggle__track" />
           </label>
         </div>
+        <p v-if="autoCategoriseError" class="settings-error" role="alert">{{ autoCategoriseError }}</p>
         <div class="settings-field">
           <div class="settings-field__label">
-            <span>Receipt image retention</span>
-            <span class="settings-field__desc">How long to keep uploaded receipt images</span>
+            <span>Receipt storage</span>
+            <span class="settings-field__desc">{{ storageUsedLabel }}</span>
           </div>
-          <select v-model="receiptRetention" class="hhb-input settings-select">
-            <option value="forever">Keep forever</option>
-            <option value="90">Delete after 90 days</option>
-            <option value="30">Delete after 30 days</option>
-            <option value="none">Don't store images</option>
-          </select>
+          <div class="settings-storage-meter">
+            <div class="settings-storage-bar">
+              <div
+                class="settings-storage-bar__fill"
+                :class="{ 'settings-storage-bar__fill--warning': storagePercent >= 80, 'settings-storage-bar__fill--full': storagePercent >= 100 }"
+                :style="{ width: `${Math.min(storagePercent, 100)}%` }"
+              />
+            </div>
+            <div class="settings-storage-actions">
+              <button
+                type="button"
+                class="hhb-btn hhb-btn--secondary settings-storage-btn"
+                :disabled="downloadingAll"
+                @click="handleDownloadAll"
+              >
+                {{ downloadingAll ? "Preparing…" : "Download all" }}
+              </button>
+              <p v-if="storagePercent >= 80" class="settings-storage-warn" role="alert">
+                {{ storagePercent >= 100 ? "Storage full — delete receipts or upgrade your plan." : "Storage almost full — consider downloading or deleting receipts." }}
+              </p>
+            </div>
+          </div>
         </div>
+        <p v-if="storageError" class="settings-error" role="alert">{{ storageError }}</p>
       </section>
 
       <!-- Notifications -->
@@ -608,6 +870,77 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
         <p v-if="approvalError" class="settings-error" role="alert">{{ approvalError }}</p>
       </section>
 
+      <!-- Change Password -->
+      <section class="settings-section">
+        <h2 class="settings-section__title">Password</h2>
+        <p v-if="passwordChanged" class="settings-saved" role="status">Password changed successfully. All other sessions have been signed out.</p>
+        <div v-if="!showPasswordChange" class="settings-field">
+          <div class="settings-field__label">
+            <span>Change password</span>
+            <span class="settings-field__desc">Update your password. All other devices will be signed out.</span>
+          </div>
+          <button class="hhb-btn hhb-btn--secondary" @click="showPasswordChange = true">Change Password</button>
+        </div>
+        <div v-else class="settings-password-form">
+          <div v-if="passwordError" class="settings-error" role="alert">{{ passwordError }}</div>
+          <div class="hhb-field">
+            <label class="hhb-label" for="current-password">Current password</label>
+            <div class="password-input-row">
+              <input
+                id="current-password"
+                v-model="currentPassword"
+                :type="showCurrentPassword ? 'text' : 'password'"
+                class="hhb-input"
+                autocomplete="current-password"
+                required
+              >
+              <button
+                type="button"
+                class="password-toggle"
+                :aria-label="showCurrentPassword ? 'Hide password' : 'Show password'"
+                @click="showCurrentPassword = !showCurrentPassword"
+              >{{ showCurrentPassword ? "Hide" : "Show" }}</button>
+            </div>
+          </div>
+          <div class="hhb-field">
+            <label class="hhb-label" for="new-password">New password</label>
+            <div class="password-input-row">
+              <input
+                id="new-password"
+                v-model="newPassword"
+                :type="showNewPassword ? 'text' : 'password'"
+                class="hhb-input"
+                autocomplete="new-password"
+                required
+              >
+              <button
+                type="button"
+                class="password-toggle"
+                :aria-label="showNewPassword ? 'Hide password' : 'Show password'"
+                @click="showNewPassword = !showNewPassword"
+              >{{ showNewPassword ? "Hide" : "Show" }}</button>
+            </div>
+          </div>
+          <div class="hhb-field">
+            <label class="hhb-label" for="confirm-password">Confirm new password</label>
+            <input
+              id="confirm-password"
+              v-model="confirmPassword"
+              type="password"
+              class="hhb-input"
+              autocomplete="new-password"
+              required
+            >
+          </div>
+          <div class="settings-password-actions">
+            <button class="hhb-btn hhb-btn--secondary" :disabled="changingPassword" @click="showPasswordChange = false; resetPasswordForm()">Cancel</button>
+            <button class="hhb-btn hhb-btn--primary" :disabled="changingPassword || !currentPassword || !newPassword || !confirmPassword" @click="handleChangePassword">
+              {{ changingPassword ? "Changing..." : "Change Password" }}
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- Export Data -->
       <section class="settings-section">
         <h2 class="settings-section__title">Export Data</h2>
@@ -675,6 +1008,38 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
         />
       </section>
 
+      <!-- Audit Log (admin only) -->
+      <section v-if="isHouseholdAdmin" class="settings-section">
+        <h2 class="settings-section__title">Audit Log</h2>
+        <p class="settings-field__desc">
+          Recent administrative actions in your household.
+        </p>
+        <div v-if="(auditLogs as Array<Record<string, unknown>>).length === 0" class="audit-empty">
+          No audit log entries yet.
+        </div>
+        <table v-else class="audit-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Action</th>
+              <th>User</th>
+              <th>Resource</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(log, idx) in (auditLogs as Array<Record<string, unknown>>)"
+              :key="idx"
+            >
+              <td class="audit-table__date">{{ formatAuditTimestamp(log.createdAt) }}</td>
+              <td class="audit-table__action">{{ formatAuditAction(log.action) }}</td>
+              <td class="audit-table__user">{{ log.userId }}</td>
+              <td class="audit-table__resource">{{ log.resource ?? '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
       <!-- Danger Zone -->
       <section class="settings-section settings-section--danger">
         <h2 class="settings-section__title settings-section__title--danger">Danger Zone</h2>
@@ -713,7 +1078,71 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
           </div>
         </div>
       </section>
+
+      <!-- Transfer Ownership (admin only) -->
+      <section v-if="isHouseholdAdmin" class="settings-section settings-section--danger">
+        <h2 class="settings-section__title settings-section__title--danger">Transfer Ownership</h2>
+        <p class="settings-field__desc">
+          Transfer household ownership to another active member. This is rate-limited for security.
+        </p>
+        <div v-if="transferableMembers.length === 0" class="settings-field__desc">
+          No other active members are available to receive ownership.
+        </div>
+        <div v-else class="transfer-ownership">
+          <div class="hhb-field">
+            <label class="hhb-label" for="transfer-target">Transfer to</label>
+            <select
+              id="transfer-target"
+              v-model="transferTargetUserId"
+              class="hhb-input settings-select"
+              :disabled="transferring"
+              aria-label="Select member to transfer ownership to"
+            >
+              <option value="" disabled>Select a member</option>
+              <option
+                v-for="member in transferableMembers"
+                :key="member.userId"
+                :value="member.userId"
+              >
+                {{ member.userId }} ({{ member.role }})
+              </option>
+            </select>
+          </div>
+          <div class="hhb-field">
+            <label class="hhb-label" for="transfer-type">Transfer type</label>
+            <select
+              id="transfer-type"
+              v-model="transferType"
+              class="hhb-input settings-select"
+              :disabled="transferring"
+              aria-label="Transfer type"
+            >
+              <option value="full">Full — target becomes admin, you become member</option>
+              <option value="member-only">Member-only — transfer paying subscription only</option>
+            </select>
+          </div>
+          <button
+            type="button"
+            class="hhb-btn hhb-btn--danger"
+            :disabled="transferring || !transferTargetUserId"
+            @click="handleTransferOwnership"
+          >
+            {{ transferring ? "Transferring..." : "Transfer Ownership" }}
+          </button>
+          <p v-if="transferError" class="settings-error" role="alert">{{ transferError }}</p>
+        </div>
+      </section>
     </div>
+
+    <ConfirmDialog
+      :is-open="showTransferConfirm"
+      title="Transfer household ownership"
+      :message="`Are you sure you want to transfer ownership to ${transferTargetUserId}? This action is rate-limited and may be irreversible.`"
+      confirm-label="Transfer"
+      variant="danger"
+      @close="showTransferConfirm = false"
+      @confirm="confirmTransferOwnership"
+    />
   </div>
 </template>
 
@@ -802,6 +1231,51 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   font-size: var(--hhb-text-sm);
   color: var(--hhb-color-success);
   margin-top: var(--hhb-space-1);
+}
+
+.settings-storage-meter {
+  width: 100%;
+}
+
+.settings-storage-bar {
+  width: 100%;
+  height: 8px;
+  background: var(--hhb-color-border, #e2e8f0);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.settings-storage-bar__fill {
+  height: 100%;
+  background: var(--hhb-accent, #F97316);
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+
+.settings-storage-bar__fill--warning {
+  background: #f59e0b;
+}
+
+.settings-storage-bar__fill--full {
+  background: #ef4444;
+}
+
+.settings-storage-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-3);
+  margin-top: var(--hhb-space-2);
+  flex-wrap: wrap;
+}
+
+.settings-storage-btn {
+  min-width: 7rem;
+}
+
+.settings-storage-warn {
+  font-size: var(--hhb-text-sm);
+  color: #f59e0b;
+  margin: 0;
 }
 
 .verify-badge {
@@ -1124,6 +1598,13 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   min-width: 5.5rem;
 }
 
+.settings-split-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-3);
+  margin-top: var(--hhb-space-2);
+}
+
 .delete-confirm__actions {
   display: flex;
   gap: var(--hhb-space-3);
@@ -1210,8 +1691,121 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
     flex-direction: column;
     align-items: stretch;
   }
-  .settings-export-code-input {
-    width: 100%;
+   .settings-export-code-input {
+     width: 100%;
+   }
+ }
+
+.settings-password-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-3);
+  margin-top: var(--hhb-space-2);
+}
+
+.password-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+}
+
+.password-input-row .hhb-input {
+  flex: 1;
+}
+
+.password-toggle {
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius-md);
+  background: var(--hhb-color-bg-elevated);
+  color: var(--hhb-color-text-muted);
+  font-size: var(--hhb-text-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.password-toggle:hover {
+  background: var(--hhb-color-bg-hover);
+}
+
+.settings-password-actions {
+  display: flex;
+  gap: var(--hhb-space-2);
+  justify-content: flex-end;
+}
+
+@media (max-width: 640px) {
+  .settings-password-actions {
+    flex-direction: column;
+  }
+  .password-input-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* Audit log */
+.audit-empty {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-muted);
+  padding: var(--hhb-space-3);
+  text-align: center;
+}
+
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: var(--hhb-space-3);
+}
+
+.audit-table th {
+  text-align: left;
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  border-bottom: 1px solid var(--hhb-color-border);
+}
+
+.audit-table td {
+  font-size: var(--hhb-text-sm);
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  border-bottom: 1px solid var(--hhb-color-border);
+}
+
+.audit-table__date {
+  white-space: nowrap;
+  color: var(--hhb-color-text-secondary);
+}
+
+.audit-table__action {
+  font-weight: var(--hhb-font-medium);
+}
+
+.audit-table__user {
+  color: var(--hhb-color-text-secondary);
+}
+
+.audit-table__resource {
+  color: var(--hhb-color-text-muted);
+}
+
+/* Transfer ownership */
+.transfer-ownership {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-3);
+}
+
+@media (max-width: 640px) {
+  .audit-table {
+    font-size: var(--hhb-text-xs);
+  }
+  .audit-table th,
+  .audit-table td {
+    padding: var(--hhb-space-1) var(--hhb-space-2);
   }
 }
 </style>

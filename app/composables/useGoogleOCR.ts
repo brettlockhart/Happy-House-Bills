@@ -3,6 +3,7 @@ import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { applyOcrToForm } from "~/utils/ocrParser";
 import { dateFormat } from "~/composables/useDateFormat";
+import { preprocessImageWebP } from "~/utils/imageUtils";
 
 function detectTimezone(): string | undefined {
   try {
@@ -174,7 +175,7 @@ export function useGoogleOCR() {
     return typeof navigator !== "undefined" && navigator.onLine === false;
   }
 
-  async function uploadFrames(frames: Frame[], runId: number): Promise<string[]> {
+  async function uploadFrames(frames: Frame[], runId: number, files: File[]): Promise<string[]> {
     const storageIds: string[] = [];
     for (const frame of frames) {
       if (runId !== latestRunId) return storageIds;
@@ -191,9 +192,27 @@ export function useGoogleOCR() {
       if (runId === latestRunId) {
         state.value = {
           status: "uploading",
-          progress: 30 + Math.round((storageIds.length / frames.length) * 15),
+          progress: 30 + Math.round((storageIds.length / (frames.length + files.length)) * 15),
           result: state.value.result,
         };
+      }
+    }
+    for (const file of files) {
+      if (runId !== latestRunId) return storageIds;
+      try {
+        const compressed = await preprocessImageWebP(file);
+        const uploaded = (await withTimeout(
+          client.action(api.functions.uploadReceipt.uploadReceipt, {
+            image: compressed.base64,
+            contentType: compressed.contentType,
+            bypass,
+          }),
+          UPLOAD_TIMEOUT_MS,
+          "Receipt upload timed out. Check your connection and try again.",
+        )) as UploadResult;
+        storageIds.push(uploaded.storageId);
+      } catch {
+        // Compressed upload is non-critical — OCR frames are already stored
       }
     }
     return storageIds;
@@ -217,7 +236,7 @@ export function useGoogleOCR() {
 
       try {
         state.value = { status: "uploading", progress: 30 };
-        storageIds = await uploadFrames(frames, runId);
+        storageIds = await uploadFrames(frames, runId, files);
       } catch (uploadError) {
         state.value = { status: "error", progress: 0, error: (uploadError as Error)?.message || "Receipt upload failed", result: state.value.result };
         return { form };

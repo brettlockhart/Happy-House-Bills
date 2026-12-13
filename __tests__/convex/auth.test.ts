@@ -79,7 +79,7 @@ describe("auth:requireAuthenticatedOrg (SEC-001)", () => {
     ).rejects.toThrow("Unauthenticated");
   });
 
-  it("returns userId and orgId when identity is present", async () => {
+  it("returns userId and orgId (orgId = userId) when identity is present", async () => {
     const { requireAuthenticatedOrg } = await import("../../convex/auth");
     const result = await requireAuthenticatedOrg({
       auth: { getUserIdentity: async () => makeIdentity("user_test", "org_test") },
@@ -87,7 +87,7 @@ describe("auth:requireAuthenticatedOrg (SEC-001)", () => {
         query: () => ({
           withIndex: () => ({
             first: () => ({
-              orgId: "org_test",
+              orgId: "user_test",
               userId: "user_test",
               status: "active",
               deletedAt: undefined,
@@ -96,7 +96,7 @@ describe("auth:requireAuthenticatedOrg (SEC-001)", () => {
         }),
       },
     });
-    expect(result).toEqual({ userId: "user_test", orgId: "org_test" });
+    expect(result).toEqual({ userId: "user_test", orgId: "user_test" });
   });
 
   it("throws when userId is empty (SEC-004)", async () => {
@@ -106,18 +106,44 @@ describe("auth:requireAuthenticatedOrg (SEC-001)", () => {
     ).rejects.toThrow("Unauthenticated");
   });
 
-  it("throws when orgId is missing (SEC-004)", async () => {
+  it("returns orgId = userId when identity has no org_id (one household per user)", async () => {
     const { requireAuthenticatedOrg } = await import("../../convex/auth");
-    await expect(
-      requireAuthenticatedOrg({ auth: { getUserIdentity: async () => makeIdentity("user_test") } }),
-    ).rejects.toThrow("Unauthenticated or no organisation");
+    const result = await requireAuthenticatedOrg({
+      auth: { getUserIdentity: async () => makeIdentity("user_test") },
+      db: {
+        query: () => ({
+          withIndex: () => ({
+            first: () => ({
+              orgId: "user_test",
+              userId: "user_test",
+              status: "active",
+              deletedAt: undefined,
+            }),
+          }),
+        }),
+      },
+    });
+    expect(result).toEqual({ userId: "user_test", orgId: "user_test" });
   });
 
-  it("throws when orgId is empty string (SEC-004)", async () => {
+  it("returns orgId = userId when org_id is empty string (one household per user)", async () => {
     const { requireAuthenticatedOrg } = await import("../../convex/auth");
-    await expect(
-      requireAuthenticatedOrg({ auth: { getUserIdentity: async () => makeIdentity("user_test", "") } }),
-    ).rejects.toThrow("Unauthenticated or no organisation");
+    const result = await requireAuthenticatedOrg({
+      auth: { getUserIdentity: async () => makeIdentity("user_test", "") },
+      db: {
+        query: () => ({
+          withIndex: () => ({
+            first: () => ({
+              orgId: "user_test",
+              userId: "user_test",
+              status: "active",
+              deletedAt: undefined,
+            }),
+          }),
+        }),
+      },
+    });
+    expect(result).toEqual({ userId: "user_test", orgId: "user_test" });
   });
 
   it("uses explicit dev bypass when HHB_DEV_BYPASS=1", async () => {
@@ -146,6 +172,71 @@ describe("auth:requireAuthenticatedOrg (SEC-001)", () => {
     const { requireAuthenticatedOrg } = await import("../../convex/auth");
     await expect(
       requireAuthenticatedOrg({ auth: { getUserIdentity: async () => null } }, true),
+    ).rejects.toThrow("Unauthenticated");
+  });
+});
+
+describe("auth:requireAuthenticatedOrgFor (SEC-2)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    delete process.env.HHB_DEV_BYPASS;
+  });
+
+  function makeOrgForCtx(subject: string, membership: unknown) {
+    const mockQ = { eq: vi.fn().mockReturnThis() };
+    return {
+      auth: { getUserIdentity: async () => makeIdentity(subject) },
+      db: {
+        query: vi.fn().mockImplementation((table: string) => {
+          if (table === "memberships") {
+            return {
+              withIndex: vi.fn().mockImplementation((_name: string, cb: (q: typeof mockQ) => void) => {
+                cb(mockQ);
+                return { first: vi.fn().mockResolvedValue(membership) };
+              }),
+            };
+          }
+          return { withIndex: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }) };
+        }),
+      },
+    };
+  }
+
+  it("returns { userId, orgId: clientOrgId } when membership is active (SEC-2)", async () => {
+    const { requireAuthenticatedOrgFor } = await import("../../convex/auth");
+    const ctx = makeOrgForCtx("user_test", {
+      orgId: "org_test", userId: "user_test", status: "active", deletedAt: undefined,
+    });
+    const result = await requireAuthenticatedOrgFor(ctx, "org_test");
+    expect(result).toEqual({ userId: "user_test", orgId: "org_test" });
+  });
+
+  it("throws when no membership found for the client org (SEC-2)", async () => {
+    const { requireAuthenticatedOrgFor } = await import("../../convex/auth");
+    const ctx = makeOrgForCtx("user_test", null);
+    await expect(requireAuthenticatedOrgFor(ctx, "org_test")).rejects.toThrow("Membership not active");
+  });
+
+  it("throws when membership status is not active (SEC-2)", async () => {
+    const { requireAuthenticatedOrgFor } = await import("../../convex/auth");
+    const ctx = makeOrgForCtx("user_test", {
+      orgId: "org_test", userId: "user_test", status: "invited", deletedAt: undefined,
+    });
+    await expect(requireAuthenticatedOrgFor(ctx, "org_test")).rejects.toThrow("Membership not active");
+  });
+
+  it("throws when membership is soft-deleted (deletedAt set) (SEC-2)", async () => {
+    const { requireAuthenticatedOrgFor } = await import("../../convex/auth");
+    const ctx = makeOrgForCtx("user_test", {
+      orgId: "org_test", userId: "user_test", status: "active", deletedAt: Date.now(),
+    });
+    await expect(requireAuthenticatedOrgFor(ctx, "org_test")).rejects.toThrow("Membership not active");
+  });
+
+  it("throws when identity is null (SEC-2)", async () => {
+    const { requireAuthenticatedOrgFor } = await import("../../convex/auth");
+    await expect(
+      requireAuthenticatedOrgFor({ auth: { getUserIdentity: async () => null }, db: {} }, "org_test"),
     ).rejects.toThrow("Unauthenticated");
   });
 });
