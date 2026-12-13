@@ -50,6 +50,7 @@ export default defineNuxtConfig({
       authBypass: "false",
       authBypassUserId: "dev-user",
       authBypassOrgId: "dev-org",
+      stripeProPriceId: process.env.NUXT_PUBLIC_STRIPE_PRO_PRICE_ID || "price_pro_monthly",
     },
     clerkSecretKey: process.env.NUXT_CLERK_SECRET_KEY || "",
     resendApiKey: process.env.RESEND_API_KEY || "",

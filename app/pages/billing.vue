@@ -21,7 +21,8 @@ const {
 
 const convexClient = useConvexClient();
 
-const PRO_PRICE_ID = "price_pro_monthly";
+const runtimeConfig = useRuntimeConfig();
+const PRO_PRICE_ID = runtimeConfig.public.stripeProPriceId as string;
 const checkoutLoading = ref(false);
 const checkoutError = ref<string | null>(null);
 const cancelLoading = ref(false);
