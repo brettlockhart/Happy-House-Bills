@@ -156,6 +156,10 @@ if (typeof document !== "undefined") {
             <span class="hhb-sidebar-link__icon" aria-hidden="true">&#128106;</span>
             <span>Partner</span>
           </NuxtLink>
+          <NuxtLink to="/billing" class="hhb-sidebar-link" active-class="is-active" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true">&#128179;</span>
+            <span>Billing</span>
+          </NuxtLink>
         </nav>
 
         <div class="hhb-sidebar-footer">

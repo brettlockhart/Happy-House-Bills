@@ -744,7 +744,8 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
                 {{ downloadingAll ? "Preparing…" : "Download all" }}
               </button>
               <p v-if="storagePercent >= 80" class="settings-storage-warn" role="alert">
-                {{ storagePercent >= 100 ? "Storage full — delete receipts or upgrade your plan." : "Storage almost full — consider downloading or deleting receipts." }}
+                {{ storagePercent >= 100 ? "Storage full — delete receipts or " : "Storage almost full — consider downloading or deleting receipts, or " }}
+                <NuxtLink to="/billing" class="settings-storage-warn__link" @click="closeMobileNav">upgrade your plan</NuxtLink>.
               </p>
             </div>
           </div>
@@ -1276,6 +1277,16 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   font-size: var(--hhb-text-sm);
   color: #f59e0b;
   margin: 0;
+}
+
+.settings-storage-warn__link {
+  color: var(--hhb-color-primary);
+  font-weight: var(--hhb-font-semibold);
+  text-decoration: underline;
+}
+
+.settings-storage-warn__link:hover {
+  color: var(--hhb-color-primary-hover);
 }
 
 .verify-badge {

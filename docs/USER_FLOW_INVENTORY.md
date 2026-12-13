@@ -203,7 +203,7 @@ Gated by `ROLES.ADMIN` on `memberships.role` and `assertOrgAdminAccess()`.
 - [x] **4.49 Download receipt (individual)** — `ReceiptViewer.vue` | "Download" button; fetches signed URL → blob → `a.download`; any member who can view can download.
 - [x] **4.51 Bulk download all receipts** — `settings.vue` | "Download all" fetches all signed URLs via `downloadAllReceiptUrls` (org-scoped); GDPR Art 20 data portability.
 - [x] **4.52 Delete receipt image from storage** — `orgs.ts` `deleteReceiptFromStorage` | Admin-gated (`assertOrgAdminAccess`); deletes R2 object inline (`ctx.storage.delete`); clears `receiptImageId`; expense *data* persists; `receiptUploads.deletingAt` set as audit trail.
-- [!] **4.53 Upgrade storage** — `settings.vue` | At 100% shows "Upgrade your plan" as static text — **no button, no composable, no Stripe API call**. The `subscriptions.ts` `createCheckout` mutation exists but is not wired from the frontend. See §5a.
+- [x] **4.53 Upgrade storage** — `settings.vue` → `/billing` | At 100% shows "Upgrade your plan" linking to the billing page; billing page calls `subscriptions.createCheckout` → redirects to Stripe Checkout; quota set in `handleCheckoutCompleted` after HMAC verification.
 - [x] **4.54 Storage warning email** — `email.ts` `renderStorageWarningEmail` + `retention.ts` `scheduleStorageWarning` daily cron | At 80%/95% quota, email admin; respects D22 prefs; no auto-purge.
 
 ---
@@ -214,14 +214,12 @@ Flows with complete backend implementations but no wired UI, or per-device place
 
 ### 5a. Stripe subscription management
 
-The backend (`convex/functions/subscriptions.ts`) implements the full Stripe integration — checkout session creation, subscription status retrieval, customer portal URL, webhook handling (HMAC-verified), cancellation, and renewal reminders. None of these are called from the app frontend. The "upgrade your plan" text in `settings.vue:747` is static prose with no button, no composable, and no API call.
+The backend (`convex/functions/subscriptions.ts`) implements the full Stripe integration — checkout session creation, subscription status retrieval, customer portal URL, webhook handling (HMAC-verified), cancellation, and renewal reminders. All four flows are now surfaced in the billing page (`app/pages/billing.vue`) via the `useSubscription` composable.
 
-- [!] **5.1 Create checkout session** — `subscriptions.ts` `createCheckout` | Creates a Stripe Checkout Session for subscription upgrade. Zero app/ references.
-- [!] **5.2 Get subscription status** — `subscriptions.ts` `getStatus` | Returns Stripe subscription state (status, plan, current period). Zero app/ references.
-- [!] **5.3 Get customer portal URL** — `subscriptions.ts` `getPortalUrl` | Returns a Stripe Customer Portal URL for self-service management. Zero app/ references.
-- [!] **5.4 Cancel subscription** — `subscriptions.ts` `cancel` | Cancels the Stripe subscription. Zero app/ references.
-
-> **Note:** The webhook handler (`subscriptions.ts` `webhook`, `internalMutation`) is wired via the Convex HTTP router and works — Stripe events are processed. The gap is the **user-facing management UI**: there is no upgrade button, no billing page, no portal link. Flow 4.53 ("Upgrade storage") in section 4m says it "flows through existing Stripe checkout (D26 `subscriptions.ts`)" but this is inaccurate — the text is static and no checkout session is ever created from the frontend. The flow should be marked `[!]` until a billing/upgrade UI is built.
+- [x] **5.1 Create checkout session** — `subscriptions.ts` `createCheckout` | Creates a Stripe Checkout session for subscription upgrade. Surfaced in `billing.vue` "Upgrade to Pro" button via `useSubscription.createCheckout`.
+- [x] **5.2 Get subscription status** — `subscriptions.ts` `getStatus` | Returns Stripe subscription state (plan, status, currentPeriodEnd, trialEnd, portalUrl). Surfaced in `billing.vue` plan card via `useSubscription.refresh`.
+- [x] **5.3 Get customer portal URL** — `subscriptions.ts` `getPortalUrl` | Returns a Stripe Customer Portal URL for self-service management. Surfaced in `billing.vue` "Manage in Stripe portal" button via `useSubscription.getPortalUrl`.
+- [x] **5.4 Cancel subscription** — `subscriptions.ts` `cancel` | Cancels the Stripe subscription. Surfaced in `billing.vue` "Cancel subscription" button (with ConfirmDialog) via `useSubscription.cancelSubscription`.
 
 ### 5b. Operational monitoring
 

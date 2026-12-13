@@ -390,6 +390,7 @@ const balanceRows = computed(() => {
             <p class="group-upsell__text">
               Upgrade to see spending broken down by subscription role, share efficiency and member balances.
             </p>
+            <NuxtLink to="/billing" class="group-upsell__link hhb-btn hhb-btn--primary">Upgrade to Pro</NuxtLink>
           </div>
 
           <div v-else-if="groupRoleData" class="hhb-stack">
@@ -713,7 +714,24 @@ const balanceRows = computed(() => {
 .group-upsell__title {
   font-weight: var(--hhb-font-semibold);
   color: var(--hhb-color-text);
-  margin-bottom: var(--hhb-space-1);
+  margin: 0 0 var(--hhb-space-1);
+}
+
+.group-upsell__link {
+  display: inline-block;
+  margin-top: var(--hhb-space-3);
+  min-height: 44px;
+  padding: var(--hhb-space-2) var(--hhb-space-4);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-primary);
+  color: var(--hhb-color-primary-contrast);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-semibold);
+  text-decoration: none;
+}
+
+.group-upsell__link:hover {
+  background: var(--hhb-color-primary-hover);
 }
 .group-upsell__text {
   font-size: var(--hhb-text-sm);
