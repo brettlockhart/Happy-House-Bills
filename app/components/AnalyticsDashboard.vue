@@ -20,6 +20,11 @@ const {
   forecastConfidence,
   insightsList,
   priceTrends,
+  groupRoleData,
+  shareEfficiencyData,
+  memberBalancesData,
+  isGroupAnalyticsBlocked,
+  groupIsPending,
   isPending,
   error,
   setPeriod,
@@ -116,6 +121,44 @@ function sparklinePoints(prices: number[]): string {
     })
     .join(" ");
 }
+
+const ROLE_LABELS: Record<string, string> = {
+  admin: "Admin",
+  paying: "Paying",
+  free: "Free",
+};
+
+const roleBreakdownRows = computed(() => {
+  const data = groupRoleData.value;
+  if (!data) return [];
+  const total = data.totalAmount || 0;
+  return (["admin", "paying", "free"] as const).map((role) => ({
+    role,
+    label: ROLE_LABELS[role] ?? role,
+    amount: data.byRole[role] ?? 0,
+    count: data.roleCounts[role] ?? 0,
+    pct: total > 0 ? ((data.byRole[role] ?? 0) / total) * 100 : 0,
+  }));
+});
+
+const efficiencyRows = computed(() => {
+  const data = shareEfficiencyData.value;
+  if (!data) return [];
+  return (["admin", "paying", "free"] as const).map((role) => ({
+    role,
+    label: ROLE_LABELS[role] ?? role,
+    ...(data.efficiency[role] ?? { count: 0, total: 0, avg: 0, shareTotal: 0, coverage: 0 }),
+  }));
+});
+
+const balanceRows = computed(() => {
+  const data = memberBalancesData.value;
+  if (!data) return [];
+  return data.balances.map((b, i) => ({
+    label: `Member ${i + 1}`,
+    ...b,
+  }));
+});
 </script>
 
 <template>
@@ -326,6 +369,89 @@ function sparklinePoints(prices: number[]): string {
                 {{ insight.severity === 'warning' ? '⚠' : 'ℹ' }}
               </span>
               <span class="hhb-insight__message">{{ insight.message }}</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Group spending by role (paid feature) -->
+        <section class="analytics-section" aria-label="Group spending by role">
+          <h3 class="analytics-section__title">Group Spending by Role</h3>
+
+          <div v-if="groupIsPending" class="hhb-empty">
+            <p class="hhb-text-secondary">Loading group analytics…</p>
+          </div>
+
+          <div
+            v-else-if="isGroupAnalyticsBlocked"
+            class="group-upsell"
+            role="status"
+          >
+            <p class="group-upsell__title">Group analytics requires a paid subscription.</p>
+            <p class="group-upsell__text">
+              Upgrade to see spending broken down by subscription role, share efficiency and member balances.
+            </p>
+          </div>
+
+          <div v-else-if="groupRoleData" class="hhb-stack">
+            <div class="role-breakdown">
+              <div
+                v-for="row in roleBreakdownRows"
+                :key="row.role"
+                class="role-row"
+              >
+                <div class="role-row__info">
+                  <span class="role-row__label">{{ row.label }}</span>
+                  <span class="role-row__meta">{{ row.count }} member{{ row.count === 1 ? "" : "s" }}</span>
+                  <span class="role-row__amount">${{ row.amount.toFixed(2) }}</span>
+                </div>
+                <div class="hhb-progress">
+                  <div
+                    class="role-row__bar hhb-progress-fill"
+                    :style="{ width: `${Math.min(row.pct, 100)}%` }"
+                  />
+                </div>
+              </div>
+              <p class="role-breakdown__total">
+                {{ groupRoleData.totalExpenses }} approved expense{{ groupRoleData.totalExpenses === 1 ? "" : "s" }} ·
+                ${{ groupRoleData.totalAmount.toFixed(2) }} total
+              </p>
+            </div>
+
+            <div v-if="shareEfficiencyData" class="efficiency-list">
+              <h4 class="efficiency-list__title">Share Efficiency</h4>
+              <div
+                v-for="row in efficiencyRows"
+                :key="row.role"
+                class="efficiency-row"
+              >
+                <span class="efficiency-row__label">{{ row.label }}</span>
+                <span class="efficiency-row__stat">{{ row.count }} expense{{ row.count === 1 ? "" : "s" }}</span>
+                <span class="efficiency-row__stat">avg ${{ row.avg.toFixed(2) }}</span>
+                <span class="efficiency-row__stat">{{ (row.coverage * 100).toFixed(0) }}% covered</span>
+              </div>
+              <p class="efficiency-list__summary">
+                {{ shareEfficiencyData.totalMembers }} member{{ shareEfficiencyData.totalMembers === 1 ? "" : "s" }} ·
+                {{ (shareEfficiencyData.shareCoverage * 100).toFixed(0) }}% overall share coverage
+              </p>
+            </div>
+
+            <div v-if="memberBalancesData && balanceRows.length > 0" class="balance-list">
+              <h4 class="balance-list__title">Member Balances</h4>
+              <div
+                v-for="row in balanceRows"
+                :key="row.userId"
+                class="balance-row"
+              >
+                <span class="balance-row__label">{{ row.label }}</span>
+                <span class="balance-row__stat">{{ row.expenseCount }} expense{{ row.expenseCount === 1 ? "" : "s" }}</span>
+                <span class="balance-row__stat">spent ${{ row.totalSpent.toFixed(2) }}</span>
+                <span
+                  class="balance-row__balance"
+                  :class="row.balance >= 0 ? 'is-positive' : 'is-negative'"
+                >
+                  {{ row.balance >= 0 ? "owed" : "owes" }} ${{ Math.abs(row.balance).toFixed(2) }}
+                </span>
+              </div>
             </div>
           </div>
         </section>
@@ -575,5 +701,95 @@ function sparklinePoints(prices: number[]): string {
   height: 20px;
   color: var(--hhb-color-primary);
   opacity: 0.6;
+}
+
+/* Group spending by role */
+.group-upsell {
+  padding: var(--hhb-space-4);
+  background: var(--hhb-color-warning-subtle);
+  border: 1px solid var(--hhb-color-warning);
+  border-radius: var(--hhb-radius);
+}
+.group-upsell__title {
+  font-weight: var(--hhb-font-semibold);
+  color: var(--hhb-color-text);
+  margin-bottom: var(--hhb-space-1);
+}
+.group-upsell__text {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+}
+
+.role-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-3);
+}
+.role-row__info {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  margin-bottom: var(--hhb-space-1);
+}
+.role-row__label {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+}
+.role-row__meta {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+}
+.role-row__amount {
+  margin-left: auto;
+  font-size: var(--hhb-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.role-row__bar { background: var(--hhb-color-primary-light); }
+.role-breakdown__total {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-secondary);
+  margin-top: var(--hhb-space-2);
+}
+
+.efficiency-list,
+.balance-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
+  padding-top: var(--hhb-space-3);
+}
+.efficiency-list__title,
+.balance-list__title {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-semibold);
+}
+.efficiency-row,
+.balance-row {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-3);
+  flex-wrap: wrap;
+  font-size: var(--hhb-text-sm);
+}
+.efficiency-row__label,
+.balance-row__label {
+  font-weight: var(--hhb-font-medium);
+  min-width: 5rem;
+}
+.efficiency-row__stat,
+.balance-row__stat {
+  font-variant-numeric: tabular-nums;
+  color: var(--hhb-color-text-secondary);
+}
+.balance-row__balance {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--hhb-font-medium);
+}
+.balance-row__balance.is-positive { color: var(--hhb-color-success); }
+.balance-row__balance.is-negative { color: var(--hhb-color-error); }
+.efficiency-list__summary {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
 }
 </style>

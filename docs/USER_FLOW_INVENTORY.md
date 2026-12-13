@@ -191,13 +191,13 @@ Gated by `ROLES.ADMIN` on `memberships.role` and `assertOrgAdminAccess()`.
 - [x] **4.44 Set date format** — `settings.vue` (`useDateFormat`) | Per-membership preference synced via `orgs.getMyMembershipPreferences` / `orgs.updateMyMembershipPreferences`; `useDateFormat` initialises from the active membership's value with localStorage as pre-load fallback; `setFormat` persists to the backend. Resolves `INV-Q2`. Implemented in slice D30.
 - [x] **4.45 Set default split** — `settings.vue` "Preferences" | Slider initialised from `orgs.getSplitSettings`; save button calls `orgs.updateSplit` (requires admin), with error/success states. `partner.vue` SplitPie also uses the same backend mutation.
 - [x] **4.46 Auto-categorise toggle** — `settings.vue` | Per-membership preference wired to `orgs.updateMyMembershipPreferences`; initialised from the active membership's value with localStorage fallback; loading/error states. Resolves `INV-Q3`. Implemented in slice D30.
-- [~] **4.47 Receipt retention preference** — `settings.vue` | **Blocked**: UI dropdown exists but is localStorage-only; the `orgs` schema (`convex/schema.ts`) has no `receiptRetention` field and no existing mutation accepts it, so it cannot be wired without a backend change. Tracked as open question `INV-Q1` in `3-reference/spec-gaps.md` §6; related to security finding HS-002 (R2 receipt retention).
+- [x] **4.47 Storage meter (revised)** — `settings.vue` | Replaced the original time-based retention concept with a storage-quota model in slice D31. See §4m below.
 
 ### 4l. Feature gate / usage limits
 
 - [x] **4.48 View role/limits** — `RoleProtectedButton.vue` | Shows free/paying/admin + expense/OCR caps
 
-### 4m. Receipt storage management (slice D31 — `02-in-progress`)
+### 4m. Receipt storage management (slice D31 — `04-implemented`)
 
 - [x] **4.47 (revised) Storage meter** — `settings.vue` | Shows household storage usage (used/quota/percent); at 80% amber, at 100% "Upgrade or free up space". `getStorageUsage` query (org-scoped via `requireAuthenticatedOrgFor`).
 - [x] **4.49 Download receipt (individual)** — `ReceiptViewer.vue` | "Download" button; fetches signed URL → blob → `a.download`; any member who can view can download.
@@ -216,7 +216,7 @@ Flows with complete backend implementations but no wired UI, or per-device place
 
 > **Note:** Flow 1.8 (change password) was previously listed here but is already fully surfaced in `settings.vue` "Password" section (calls `authAuth.setPassword`, error/success states). Section 1 marks it `[x]`.
 >
-> **Note:** The original 4.47 concept (time-based receipt retention preference) was superseded by the storage-quota model in slice D31. The `settings.vue` `receiptRetention` dropdown (line 690) is a dead localStorage ref awaiting replacement by the storage meter.
+> **Note:** The original 4.47 concept (time-based receipt retention preference) was superseded by the storage-quota model in slice D31. The old `receiptRetention` dropdown was replaced by the storage meter in `settings.vue`.
 
 ---
 

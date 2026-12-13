@@ -51,7 +51,7 @@ type SortKey = "date" | "amount" | "category" | "store";
 const sortKey = ref<SortKey>("date");
 const sortDesc = ref(true);
 type FilterType = "all" | "expenses" | "settlements" | "pending";
-const filterType = ref<FilterType>("all");
+const filterType = defineModel<FilterType>("filterType", { default: "all" });
 const categoryFilter = ref<string>("");
 
 // --- Inline categorise ---

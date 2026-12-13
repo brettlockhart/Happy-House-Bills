@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useAuth } from "~/composables/useAuth";
 import { useMembers } from "~/composables/useTeams";
-import { useBalance } from "~/composables/useExpenses";
+import { useBalance, usePendingExpenses } from "~/composables/useExpenses";
 import { useReceiptAI } from "~/composables/useReceiptAI";
 import { useConvexQuery, useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
@@ -17,6 +17,7 @@ const { userId, orgId, emailVerified, sessionToken } = useAuth();
 const { createExpense, updateExpense, deleteExpense } = useExpenses();
 const { balance, owesWhom } = useBalance();
 const { createSettlement } = useSettlements();
+const { data: pendingExpenses } = usePendingExpenses();
 const { data: members } = useMembers();
 const { pendingUpgrades, isUpgrading, syncWhenOnline, upgradeReceipt, dismissReceipt } = useReceiptAI();
 
@@ -91,6 +92,13 @@ const editingExpense = ref<{
 const isSettleModalOpen = ref(false);
 const isNotificationPreferencesOpen = ref(false);
 const isAIReviewModalOpen = ref(false);
+
+const entryFilter = ref<"all" | "expenses" | "settlements" | "pending">("all");
+const pendingApprovalCount = computed(() => (pendingExpenses.value || []).length);
+
+function focusPendingApprovals() {
+  entryFilter.value = "pending";
+}
 
 const partnerUserId = computed(() => {
   const other = (members.value || []).find((m) => m.userId !== userId.value);
@@ -273,8 +281,26 @@ async function handleAIReviewDismiss(id: string) {
       </div>
     </header>
 
+    <div v-if="pendingApprovalCount > 0" class="hhb-pending-banner" role="status">
+      <span class="hhb-pending-banner__icon" aria-hidden="true">&#9203;</span>
+      <span class="hhb-pending-banner__text">
+        {{ pendingApprovalCount }} expense{{ pendingApprovalCount > 1 ? "s" : "" }} awaiting your approval
+      </span>
+      <button
+        type="button"
+        class="hhb-pending-banner__btn"
+        @click="focusPendingApprovals"
+      >
+        Review pending
+      </button>
+    </div>
+
     <div class="hhb-entry-list-container">
-      <EntryList :current-user-id="userId ?? ''" @edit="handleEditExpense" />
+      <EntryList
+        v-model:filter-type="entryFilter"
+        :current-user-id="userId ?? ''"
+        @edit="handleEditExpense"
+      />
     </div>
 
     <AddExpenseModal
@@ -403,6 +429,41 @@ async function handleAIReviewDismiss(id: string) {
 
 .hhb-entry-list-container {
   margin-top: var(--hhb-space-4);
+}
+
+.hhb-pending-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-3);
+  padding: var(--hhb-space-3) var(--hhb-space-4);
+  margin-top: var(--hhb-space-3);
+  background: var(--hhb-color-warning-subtle);
+  border: 1px solid var(--hhb-color-warning);
+  border-radius: var(--hhb-radius);
+}
+.hhb-pending-banner__icon {
+  font-size: 1rem;
+  color: var(--hhb-color-warning);
+}
+.hhb-pending-banner__text {
+  flex: 1;
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text);
+}
+.hhb-pending-banner__btn {
+  padding: var(--hhb-space-2) var(--hhb-space-4);
+  background: var(--hhb-color-primary);
+  color: white;
+  border: none;
+  border-radius: var(--hhb-radius);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  font-family: var(--hhb-font-sans);
+  cursor: pointer;
+  transition: background var(--hhb-transition);
+}
+.hhb-pending-banner__btn:hover {
+  background: var(--hhb-color-primary-dark);
 }
 
 @media (max-width: 640px) {

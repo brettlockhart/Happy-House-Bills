@@ -3,17 +3,27 @@ import { ref, computed, watch } from "vue";
 import { useConvexQuery, useConvexMutation } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { useAuth } from "~/composables/useAuth";
-import { useMembers } from "~/composables/useTeams";
-import { usePendingInvites, useOrgs } from "~/composables/useOrgs";
+import { useMembers, useTeams } from "~/composables/useTeams";
+import { usePendingInvites } from "~/composables/useOrgs";
 import { useExpenses } from "~/composables/useExpenses";
+import { useCategories } from "~/composables/useAdvancedFeatures";
 import { formatCurrencyAmount } from "~/composables/useCurrency";
 import SplitPie from "~/components/SplitPie.vue";
+import ConfirmDialog from "~/components/ConfirmDialog.vue";
 
 const { userId } = useAuth();
 const { data: members } = useMembers();
 const { data: pendingInvites } = usePendingInvites();
-const { invitePartner } = useOrgs();
 const { data: expenses } = useExpenses();
+const teams = useTeams();
+const { data: categories } = useCategories();
+
+const isHouseholdAdmin = computed(() => {
+  const me = userId.value;
+  const member = (members.value as Array<{ userId: string; role: string }>)
+    .find((m) => m.userId === me);
+  return member?.role === "admin";
+});
 
 // Split settings
 const splitSettings = useConvexQuery(api.functions.orgs.getSplitSettings, () => ({
@@ -26,12 +36,48 @@ const categorySplitsData = ref<Record<string, Record<string, number>> | null>(nu
 const showCategorySplits = ref(false);
 const savingSplit = ref(false);
 
+const updateCategorySplitsMutation = useConvexMutation(api.functions.orgs.updateCategorySplits);
+const categorySplitValues = ref<Record<string, number>>({});
+const savingCategorySplits = ref(false);
+const categorySplitError = ref<string | null>(null);
+const categorySplitSaved = ref(false);
+
 watch(() => splitSettings.data.value, (val) => {
   if (val) {
     defaultSplit.value = (val as { defaultSplit: number }).defaultSplit;
     categorySplitsData.value = (val as { categorySplits: Record<string, Record<string, number>> | null }).categorySplits;
+    const cs = (val as { categorySplits: Record<string, number> | null }).categorySplits;
+    if (cs && typeof cs === "object") {
+      categorySplitValues.value = { ...cs };
+    }
   }
 }, { immediate: true });
+
+watch(() => categories.value, (cats) => {
+  for (const cat of cats) {
+    if (!(cat.name in categorySplitValues.value)) {
+      categorySplitValues.value[cat.name] = defaultSplit.value;
+    }
+  }
+}, { immediate: true });
+
+async function saveCategorySplits() {
+  savingCategorySplits.value = true;
+  categorySplitError.value = null;
+  categorySplitSaved.value = false;
+  try {
+    await updateCategorySplitsMutation.mutate({
+      splits: JSON.stringify(categorySplitValues.value),
+      bypass: import.meta.dev,
+    });
+    categorySplitSaved.value = true;
+    setTimeout(() => { categorySplitSaved.value = false; }, 2000);
+  } catch (e: unknown) {
+    categorySplitError.value = (e as Error)?.message || "Failed to save category splits";
+  } finally {
+    savingCategorySplits.value = false;
+  }
+}
 
 // Split people for the pie chart
 const splitPeople = computed(() => {
@@ -86,6 +132,8 @@ const inviteEmail = ref("");
 const inviteLoading = ref(false);
 const inviteError = ref<string | null>(null);
 const inviteSent = ref(false);
+const inviteRole = ref<"admin" | "member" | "viewer">("member");
+const inviteLink = ref<string | null>(null);
 
 async function handleInvitePartner() {
   if (!inviteEmail.value.includes("@")) {
@@ -94,16 +142,19 @@ async function handleInvitePartner() {
   }
   inviteLoading.value = true;
   inviteError.value = null;
+  inviteLink.value = null;
   try {
-    await invitePartner({
+    const result = await teams.createInvite({
       email: inviteEmail.value.trim(),
-      orgId: "",
+      orgId: userId.value ?? "",
       orgName: "TallyDuo",
-    });
+      role: inviteRole.value,
+    }) as { token: string };
     inviteSent.value = true;
+    inviteLink.value = `${window.location.origin}/invite?token=${result.token}`;
     inviteEmail.value = "";
   } catch (e: unknown) {
-    inviteError.value = (e as Error)?.message || "Failed to send invitation";
+    inviteError.value = (e as Error)?.message || "Failed to create invitation";
   } finally {
     inviteLoading.value = false;
   }
@@ -113,18 +164,69 @@ async function handleResendInvite() {
   if (!activeInvite.value) return;
   inviteLoading.value = true;
   inviteError.value = null;
+  inviteLink.value = null;
   try {
-    await invitePartner({
+    const result = await teams.createInvite({
       email: activeInvite.value.email,
-      orgId: "",
+      orgId: userId.value ?? "",
       orgName: "TallyDuo",
-    });
+      role: inviteRole.value,
+    }) as { token: string };
     inviteSent.value = true;
+    inviteLink.value = `${window.location.origin}/invite?token=${result.token}`;
     setTimeout(() => { inviteSent.value = false; }, 3000);
   } catch (e: unknown) {
     inviteError.value = (e as Error)?.message || "Failed to resend invitation";
   } finally {
     inviteLoading.value = false;
+  }
+}
+
+async function copyInviteLink() {
+  if (!inviteLink.value) return;
+  try {
+    await navigator.clipboard.writeText(inviteLink.value);
+  } catch {
+    // Clipboard not available
+  }
+}
+
+// 3.13 Update member role
+const updatingRoleFor = ref<string | null>(null);
+const roleError = ref<string | null>(null);
+
+async function handleUpdateRole(memberUserId: string, newRole: "admin" | "member" | "viewer") {
+  updatingRoleFor.value = memberUserId;
+  roleError.value = null;
+  try {
+    await teams.updateMemberRole({ userId: memberUserId, role: newRole });
+  } catch (e: unknown) {
+    roleError.value = (e as Error)?.message || "Failed to update role";
+  } finally {
+    updatingRoleFor.value = null;
+  }
+}
+
+// 3.14 Remove member
+const showRemoveConfirm = ref(false);
+const removeTarget = ref<{ userId: string; displayName: string } | null>(null);
+const removeError = ref<string | null>(null);
+
+function confirmRemoveMember(memberUserId: string) {
+  removeTarget.value = { userId: memberUserId, displayName: memberUserId };
+  removeError.value = null;
+  showRemoveConfirm.value = true;
+}
+
+async function handleRemoveMember() {
+  if (!removeTarget.value) return;
+  try {
+    await teams.removeMember({ userId: removeTarget.value.userId });
+    showRemoveConfirm.value = false;
+    removeTarget.value = null;
+  } catch (e: unknown) {
+    removeError.value = (e as Error)?.message || "Failed to remove member";
+    showRemoveConfirm.value = false;
   }
 }
 
@@ -180,19 +282,47 @@ const myTotalAmount = computed(() => {
           placeholder="partner@example.com"
           :disabled="inviteLoading"
         >
+        <select
+          v-model="inviteRole"
+          class="hhb-input partner-invite-form__role"
+          :disabled="inviteLoading"
+          aria-label="Role for invited member"
+        >
+          <option value="member">Member</option>
+          <option value="admin">Admin</option>
+          <option value="viewer">Viewer</option>
+        </select>
         <button
           type="button"
           class="hhb-btn hhb-btn--primary"
           :disabled="inviteLoading || !inviteEmail.includes('@')"
           @click="handleInvitePartner"
         >
-          {{ inviteLoading ? "Sending..." : "Send Invitation" }}
+          {{ inviteLoading ? "Creating..." : "Create Invitation" }}
         </button>
       </div>
       <p v-if="inviteError" class="partner-error" role="alert">{{ inviteError }}</p>
-      <p v-if="inviteSent" class="partner-success" role="status">
-        Invitation sent! Your partner will receive an email shortly.
-      </p>
+      <div v-if="inviteSent && inviteLink" class="partner-invite-link">
+        <p class="partner-success" role="status">
+          Invitation created! Share this link with your partner:
+        </p>
+        <div class="partner-invite-link__row">
+          <input
+            :value="inviteLink"
+            readonly
+            class="hhb-input"
+            aria-label="Invitation link"
+          >
+          <button
+            type="button"
+            class="hhb-btn hhb-btn--secondary"
+            aria-label="Copy invitation link"
+            @click="copyInviteLink"
+          >
+            Copy
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Invite sent, waiting for acceptance -->
@@ -204,16 +334,47 @@ const myTotalAmount = computed(() => {
         We're waiting for your partner to accept.
       </p>
       <div class="partner-pending__actions">
+        <select
+          v-model="inviteRole"
+          class="hhb-input partner-pending__role"
+          :disabled="inviteLoading"
+          aria-label="Role for invited member"
+        >
+          <option value="member">Member</option>
+          <option value="admin">Admin</option>
+          <option value="viewer">Viewer</option>
+        </select>
         <button
           type="button"
           class="hhb-btn hhb-btn--secondary"
           :disabled="inviteLoading"
           @click="handleResendInvite"
         >
-          {{ inviteLoading ? "Sending..." : inviteSent ? "Resent!" : "Resend Invitation" }}
+          {{ inviteLoading ? "Creating..." : inviteSent ? "Created!" : "Create New Invitation" }}
         </button>
       </div>
       <p v-if="inviteError" class="partner-error" role="alert">{{ inviteError }}</p>
+      <div v-if="inviteLink" class="partner-invite-link">
+        <p class="partner-success" role="status">
+          Invitation created! Share this link with your partner:
+        </p>
+        <div class="partner-invite-link__row">
+          <input
+            :value="inviteLink"
+            readonly
+            class="hhb-input"
+            aria-label="Invitation link"
+          >
+          <button
+            type="button"
+            class="hhb-btn hhb-btn--secondary"
+            aria-label="Copy invitation link"
+            @click="copyInviteLink"
+          >
+            Copy
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Partner connected — show split + summary -->
@@ -229,6 +390,45 @@ const myTotalAmount = computed(() => {
             </span>
           </span>
         </div>
+      </section>
+
+      <!-- Team Members management (admin only) -->
+      <section v-if="isHouseholdAdmin" class="members-section">
+        <h2 class="partner-section__title">Team Members</h2>
+        <p class="partner-section__desc">Manage roles and remove members from your household.</p>
+        <div
+          v-for="member in (members as Array<{ userId: string; role: string; status: string }>)"
+          :key="member.userId"
+          class="member-row"
+        >
+          <div class="member-row__info">
+            <span class="member-row__name">{{ member.userId === userId ? 'You' : member.userId }}</span>
+            <span class="member-row__role-badge">{{ member.role }}</span>
+          </div>
+          <div v-if="member.userId !== userId" class="member-row__actions">
+            <select
+              class="hhb-input member-row__select"
+              :value="member.role"
+              :disabled="updatingRoleFor === member.userId"
+              :aria-label="`Change role for ${member.userId}`"
+              @change="handleUpdateRole(member.userId, ($event.target as HTMLSelectElement).value as 'admin' | 'member' | 'viewer')"
+            >
+              <option value="admin">Admin</option>
+              <option value="member">Member</option>
+              <option value="viewer">Viewer</option>
+            </select>
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--danger member-row__remove"
+              :aria-label="`Remove ${member.userId} from household`"
+              @click="confirmRemoveMember(member.userId)"
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+        <p v-if="roleError" class="partner-error" role="alert">{{ roleError }}</p>
+        <p v-if="removeError" class="partner-error" role="alert">{{ removeError }}</p>
       </section>
 
       <!-- Split pie chart -->
@@ -267,10 +467,38 @@ const myTotalAmount = computed(() => {
           <p class="partner-section__desc">
             Override the default split for specific categories. Most couples don't need this.
           </p>
-          <!-- Category split UI will be expanded here -->
-          <p class="category-splits-placeholder">
-            Per-category split configuration coming soon. For now, all expenses use the default split.
-          </p>
+          <div v-if="categories.length === 0" class="category-splits-placeholder">
+            No categories available. Create categories first to set per-category splits.
+          </div>
+          <div v-else class="category-splits-list">
+            <div v-for="cat in categories" :key="cat._id" class="category-split-row">
+              <span class="category-split-row__name">{{ cat.name }}</span>
+              <div class="category-split-row__slider">
+                <input
+                  v-model.number="categorySplitValues[cat.name]"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  class="category-split-row__range"
+                  :aria-label="`Your share for ${cat.name}`"
+                >
+                <span class="category-split-row__value">
+                  You {{ categorySplitValues[cat.name] ?? defaultSplit }}% · Partner {{ 100 - (categorySplitValues[cat.name] ?? defaultSplit) }}%
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--primary"
+              :disabled="savingCategorySplits"
+              @click="saveCategorySplits"
+            >
+              {{ savingCategorySplits ? "Saving..." : "Save Category Splits" }}
+            </button>
+            <p v-if="categorySplitSaved" class="partner-success" role="status">Category splits saved!</p>
+            <p v-if="categorySplitError" class="partner-error" role="alert">{{ categorySplitError }}</p>
+          </div>
         </div>
       </section>
 
@@ -291,6 +519,16 @@ const myTotalAmount = computed(() => {
         </div>
       </section>
     </div>
+
+    <ConfirmDialog
+      :is-open="showRemoveConfirm"
+      title="Remove member"
+      :message="`Are you sure you want to remove ${removeTarget?.displayName ?? 'this member'} from the household? They will lose access to all shared expenses and settings.`"
+      confirm-label="Remove"
+      variant="danger"
+      @close="showRemoveConfirm = false"
+      @confirm="handleRemoveMember"
+    />
   </div>
 </template>
 
@@ -481,6 +719,148 @@ const myTotalAmount = computed(() => {
   text-align: center;
 }
 
+.category-splits-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-3);
+}
+
+.category-split-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hhb-space-3);
+  padding: var(--hhb-space-3);
+  background: var(--hhb-color-bg-elevated);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+}
+
+.category-split-row__name {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  min-width: 8rem;
+}
+
+.category-split-row__slider {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-3);
+  flex: 1;
+}
+
+.category-split-row__range {
+  flex: 1;
+  accent-color: var(--hhb-color-primary);
+  cursor: pointer;
+}
+
+.category-split-row__value {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-secondary);
+  white-space: nowrap;
+  min-width: 12rem;
+  text-align: right;
+}
+
+/* Members management */
+.members-section {
+  margin-bottom: var(--hhb-space-6);
+}
+
+.member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hhb-space-3);
+  padding: var(--hhb-space-3);
+  background: var(--hhb-color-bg-elevated);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  margin-bottom: var(--hhb-space-2);
+}
+
+.member-row__info {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-3);
+}
+
+.member-row__name {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+}
+
+.member-row__role-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: var(--hhb-radius-full);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-medium);
+  background: var(--hhb-color-primary-subtle);
+  color: var(--hhb-color-primary);
+}
+
+.member-row__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+}
+
+.member-row__select {
+  width: auto;
+  min-width: 6rem;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M2 4l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  padding-right: 2rem;
+}
+
+.member-row__remove {
+  font-size: var(--hhb-text-sm);
+}
+
+/* Invite link */
+.partner-invite-link {
+  margin-top: var(--hhb-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
+}
+
+.partner-invite-link__row {
+  display: flex;
+  gap: var(--hhb-space-2);
+}
+
+.partner-invite-link__row .hhb-input {
+  flex: 1;
+}
+
+.partner-invite-form__role {
+  width: auto;
+  min-width: 7rem;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M2 4l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  padding-right: 2rem;
+}
+
+.partner-pending__role {
+  width: auto;
+  min-width: 7rem;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M2 4l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  padding-right: 2rem;
+}
+
 /* Summary */
 .summary-section {
   margin-top: var(--hhb-space-6);
@@ -528,6 +908,32 @@ const myTotalAmount = computed(() => {
   }
   .summary-grid {
     grid-template-columns: 1fr;
+  }
+  .member-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .member-row__actions {
+    flex-direction: column;
+    width: 100%;
+  }
+  .member-row__select,
+  .member-row__remove {
+    width: 100%;
+  }
+  .category-split-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .category-split-row__value {
+    text-align: left;
+    min-width: 0;
+  }
+  .partner-invite-link__row {
+    flex-direction: column;
+  }
+  .partner-pending__actions {
+    flex-direction: column;
   }
 }
 </style>
