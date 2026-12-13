@@ -137,6 +137,13 @@
   color-scheme: dark;
 }
 
+/* OS-level dark mode preference (when user hasn't explicitly chosen light) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+  }
+}
+
 /* ---------- Global accessibility baseline ---------- */
 @media (prefers-reduced-motion: reduce) {
   * {

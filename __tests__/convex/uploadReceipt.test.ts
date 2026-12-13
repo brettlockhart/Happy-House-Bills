@@ -145,7 +145,7 @@ describe("uploadReceipt (SEC-001, SEC-004, SEC-005)", () => {
   });
 
   // SEC-004: Server must verify file magic bytes match declared Content-Type
-  it("ST-003: rejects content-type/MIME spoofing — JPEG bytes with HEIC content-type", async () => {
+  it("ST-003: rejects HEIC content-type — server accepts JPEG, PNG, WebP only (frontend converts HEIC to JPEG)", async () => {
     requireAuthenticatedOrg.mockResolvedValue({ userId: "user_test", orgId: "org_test" });
 
     const jpeg = makeJpegBuffer(800, 600);
@@ -157,7 +157,7 @@ describe("uploadReceipt (SEC-001, SEC-004, SEC-005)", () => {
         makeCtx() as never,
         { image: base64, contentType: "image/heic" },
       ),
-    ).rejects.toThrow("Content-Type mismatch");
+    ).rejects.toThrow("Invalid file type");
   });
 
   // SEC-004: Server rejects files with unrecognized magic bytes (non-image)
@@ -389,23 +389,20 @@ describe("uploadReceipt (SEC-001, SEC-004, SEC-005)", () => {
     expect(ctx.storage.store).toHaveBeenCalled();
   });
 
-  // SEC-004: HEIC files with valid ftyp heic magic bytes are accepted
-  it("ST-012: stores valid HEIC file with correct magic bytes (SEC-004)", async () => {
+  // SEC-004: Server rejects HEIC — frontend must convert to JPEG before upload
+  it("ST-012: rejects HEIC files — frontend converts to JPEG before upload (SEC-004)", async () => {
     requireAuthenticatedOrg.mockResolvedValue({ userId: "user_test", orgId: "org_test" });
 
     const heic = makeHeicBuffer();
     const base64 = heic.toString("base64");
 
-    const ctx = makeCtx();
     const { uploadReceipt } = await import("../../convex/functions/uploadReceipt");
-    const result = await uploadReceipt.handler(ctx as never, {
-      image: base64,
-      contentType: "image/heic",
-    });
-
-    expect(result.storageId).toBe("storage_id");
-    const call = ctx.storage.store.mock.calls[0];
-    expect(call[0].name).toMatch(/\.heic$/);
+    await expect(
+      uploadReceipt.handler(
+        makeCtx() as never,
+        { image: base64, contentType: "image/heic" },
+      ),
+    ).rejects.toThrow("Invalid file type");
   });
 
   it("rejects images with unparseable dimensions (non-image magic bytes)", async () => {

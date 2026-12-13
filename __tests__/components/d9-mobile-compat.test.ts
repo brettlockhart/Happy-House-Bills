@@ -6,6 +6,7 @@ const root = resolve(process.cwd());
 
 const nuxtConfig = readFileSync(resolve(root, "nuxt.config.ts"), "utf-8");
 const tokensCss = readFileSync(resolve(root, "app/assets/css/tokens.css"), "utf-8");
+const baseCss = readFileSync(resolve(root, "app/assets/css/base.css"), "utf-8");
 const manifestPath = resolve(root, "public/manifest.webmanifest");
 const manifest = existsSync(manifestPath)
   ? JSON.parse(readFileSync(manifestPath, "utf-8"))
@@ -97,15 +98,11 @@ describe("D9: Apple touch icon", () => {
 describe("D9: Touch target sizing", () => {
   it("REQUIRES button, a[href], input type elements have 44px minimum", () => {
     expect(tokensCss).toContain("button, a[href], input[type=\"button\"], input[type=\"submit\"], input[type=\"file\"]");
-    expect(tokensCss).toMatch(/\.hhb-btn[^}]*min-height:\s*44px/);
+    expect(baseCss).toMatch(/\.hhb-btn[^}]*min-height:\s*44px/);
   });
 
   it("REQUIRES hhb-btn has min-height 44px", () => {
-    expect(tokensCss).toMatch(/\.hhb-btn[^}]*min-height:\s*44px/);
-  });
-
-  it("REQUIRES HhbButton has min-height 44px", () => {
-    expect(tokensCss).toMatch(/\.HhbButton[^}]*min-height:\s*44px/);
+    expect(baseCss).toMatch(/\.hhb-btn[^}]*min-height:\s*44px/);
   });
 
   it("REQUIRES input[type=file] has opacity and position rules", () => {

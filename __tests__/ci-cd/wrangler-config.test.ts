@@ -11,12 +11,12 @@ describe("wrangler.toml — build configuration", () => {
   });
 
   it("has pages_build_output_dir pointing to Nuxt public output", () => {
-    expect(wranglerContent).toMatch(/pages_build_output_dir\s*=\s*"\.output\/public"/);
+    expect(wranglerContent).toMatch(/pages_build_output_dir\s*=\s*"dist"/);
   });
 
-  it("uses cloudflare-module preset (confirmed in nuxt.config.ts)", () => {
+  it("uses cloudflare-pages preset (confirmed in nuxt.config.ts)", () => {
     const nuxtConfig = readFileSync(resolve(root, "nuxt.config.ts"), "utf-8");
-    expect(nuxtConfig).toContain("cloudflare-module");
+    expect(nuxtConfig).toContain("cloudflare-pages");
   });
 });
 

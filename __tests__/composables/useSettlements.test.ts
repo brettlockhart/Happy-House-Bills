@@ -26,6 +26,11 @@ vi.mock("~~/convex/_generated/api", () => ({
         list: { _name: "list" },
       },
     },
+    settleUpReminders: {
+      getReminder: { _name: "getReminder" },
+      createReminder: { _name: "createReminder" },
+      deleteReminder: { _name: "deleteReminder" },
+    },
   },
   Settlement: {} as never,
 }));
