@@ -144,7 +144,7 @@ function createMockCtx(
       query: (table: string) => {
         if (table === "memberships") {
           return createQueryChain([{
-            orgId: user?.org_id || "org_1",
+            orgId: user?.org_id || "user_1",
             userId: user?.subject || "user_1",
             role: "admin",
             status: "active",
@@ -185,7 +185,7 @@ function createMockCtx(
 }
 
 function validIdentity(): MockIdentity {
-  return { subject: "user_1", org_id: "org_1", tokenIdentifier: "clerk:org_1|user_1" };
+  return { subject: "user_1", org_id: "user_1", tokenIdentifier: "clerk:user_1|user_1" };
 }
 
 describe("categories:create", () => {
@@ -206,7 +206,7 @@ describe("categories:create", () => {
     const result = await create.handler(ctx as never, { name: "Food", color: "#10b981" });
     expect(typeof result).toBe("string");
     expect(ctx._insertCalls![0]).toMatchObject({
-      orgId: "org_1",
+      orgId: "user_1",
       name: "Food",
       color: "#10b981",
       createdBy: "user_1",
@@ -215,7 +215,7 @@ describe("categories:create", () => {
 
   it("rejects duplicate category name", async () => {
     const { create } = await import("../../convex/categories");
-    const existing = [{ _id: "cat1", orgId: "org_1", name: "Food", color: "#10b981" }];
+    const existing = [{ _id: "cat1", orgId: "user_1", name: "Food", color: "#10b981" }];
     const ctx = createMockCtx(validIdentity(), { categories: existing });
     await expect(create.handler(ctx as never, { name: "Food", color: "#ff0000" }))
       .rejects.toThrow("already exists");
@@ -232,8 +232,8 @@ describe("categories:list", () => {
   it("returns categories for orgId from auth", async () => {
     const { list } = await import("../../convex/categories");
     const cats = [
-      { _id: "cat1", orgId: "org_1", name: "Food", color: "#10b981" },
-      { _id: "cat2", orgId: "org_1", name: "Transport", color: "#ff0000" },
+      { _id: "cat1", orgId: "user_1", name: "Food", color: "#10b981" },
+      { _id: "cat2", orgId: "user_1", name: "Transport", color: "#ff0000" },
     ];
     const ctx = createMockCtx(validIdentity(), { categories: cats });
     const result = await list.handler(ctx as never, {});
@@ -245,7 +245,7 @@ describe("categories:list", () => {
     const { list } = await import("../../convex/categories");
     const cats = [
       { _id: "cat1", orgId: "org_other", name: "Other Food", color: "#10b981" },
-      { _id: "cat2", orgId: "org_1", name: "Food", color: "#ff0000" },
+      { _id: "cat2", orgId: "user_1", name: "Food", color: "#ff0000" },
     ];
     const ctx = createMockCtx(validIdentity(), { categories: cats });
     const result = await list.handler(ctx as never, {});
@@ -271,7 +271,7 @@ describe("categories:update", () => {
 
   it("updates category and patches", async () => {
     const { update } = await import("../../convex/categories");
-    const cat = { _id: "cat1", orgId: "org_1", name: "Food", color: "#10b981" };
+    const cat = { _id: "cat1", orgId: "user_1", name: "Food", color: "#10b981" };
     const ctx = createMockCtx(validIdentity(), { categoryToGet: cat });
     await update.handler(ctx as never, { id: "cat1", name: "Groceries" });
     expect(ctx._patchCalls![0].data.name).toBe("Groceries");
@@ -296,10 +296,10 @@ describe("categories:delete", () => {
 
   it("deletes category and patches expenses", async () => {
     const { deleteCategory } = await import("../../convex/categories");
-    const cat = { _id: "cat1", orgId: "org_1", name: "Food" };
+    const cat = { _id: "cat1", orgId: "user_1", name: "Food" };
     const ctx = createMockCtx(validIdentity(), {
       categoryToGet: cat,
-      expenses: [{ _id: "exp1", orgId: "org_1", category: "Food", deletedAt: undefined }],
+      expenses: [{ _id: "exp1", orgId: "user_1", category: "Food", deletedAt: undefined }],
     });
     await deleteCategory.handler(ctx as never, { id: "cat1" });
     expect(ctx._deleteCalls![0]).toBe("cat1");
@@ -321,7 +321,7 @@ describe("budgets:create", () => {
     const result = await createBudget.handler(ctx as never, { category: "Food", amount: 50000, period: "monthly", alertThreshold: 80 });
     expect(typeof result).toBe("string");
     expect(ctx._insertCalls![0]).toMatchObject({
-      orgId: "org_1",
+      orgId: "user_1",
       category: "Food",
       amount: 50000,
       period: "monthly",
@@ -349,8 +349,8 @@ describe("budgets:list", () => {
   it("returns budgets for orgId from auth", async () => {
     const { list } = await import("../../convex/budgets");
     const budgets = [
-      { _id: "bud1", orgId: "org_1", category: "Food", amount: 50000 },
-      { _id: "bud2", orgId: "org_1", category: "Transport", amount: 30000 },
+      { _id: "bud1", orgId: "user_1", category: "Food", amount: 50000 },
+      { _id: "bud2", orgId: "user_1", category: "Transport", amount: 30000 },
     ];
     const ctx = createMockCtx(validIdentity(), { budgets });
     const result = await list.handler(ctx as never, {});
@@ -377,7 +377,7 @@ describe("budgets:update", () => {
 
   it("resets alertSent flag on update", async () => {
     const { updateBudget } = await import("../../convex/budgets");
-    const budget = { _id: "bud1", orgId: "org_1", category: "Food", amount: 50000, alertSent: true };
+    const budget = { _id: "bud1", orgId: "user_1", category: "Food", amount: 50000, alertSent: true };
     const ctx = createMockCtx(validIdentity(), { budgetToGet: budget });
     await updateBudget.handler(ctx as never, { id: "bud1", amount: 60000 });
     expect(ctx._patchCalls![0].data.alertSent).toBe(false);
@@ -418,7 +418,7 @@ describe("budgets:checkBudget (SEC-007)", () => {
     const { checkBudget } = await import("../../convex/budgets");
     const budget = {
       _id: "bud1",
-      orgId: "org_1",
+      orgId: "user_1",
       category: "Food",
       amount: 50000,
       alertThreshold: 80,
@@ -426,7 +426,7 @@ describe("budgets:checkBudget (SEC-007)", () => {
       period: "monthly",
     };
     const expenses = [
-      { _id: "exp1", orgId: "org_1", date: "2026-11-15", category: "Food", amount: 45000, status: "approved", deletedAt: undefined },
+      { _id: "exp1", orgId: "user_1", date: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-15`, category: "Food", amount: 45000, status: "approved", deletedAt: undefined },
     ];
     const ctx = createMockCtx(validIdentity(), { budgetToGet: budget, expenses });
     ctx.db.get = () => Promise.resolve(budget);
@@ -438,7 +438,7 @@ describe("budgets:checkBudget (SEC-007)", () => {
     const { checkBudget } = await import("../../convex/budgets");
     const budget = {
       _id: "bud1",
-      orgId: "org_1",
+      orgId: "user_1",
       category: "Food",
       amount: 50000,
       alertThreshold: 80,
@@ -446,7 +446,7 @@ describe("budgets:checkBudget (SEC-007)", () => {
       period: "monthly",
     };
     const expenses = [
-      { _id: "exp1", orgId: "org_1", category: "Food", amount: 30000, status: "approved", deletedAt: undefined },
+      { _id: "exp1", orgId: "user_1", category: "Food", amount: 30000, status: "approved", deletedAt: undefined },
     ];
     const ctx = createMockCtx(validIdentity(), { budgetToGet: budget, expenses });
     ctx.db.get = () => Promise.resolve(budget);
@@ -458,7 +458,7 @@ describe("budgets:checkBudget (SEC-007)", () => {
     const { checkBudget } = await import("../../convex/budgets");
     const budget = {
       _id: "bud1",
-      orgId: "org_1",
+      orgId: "user_1",
       category: "Food",
       amount: 50000,
       alertThreshold: 80,
@@ -466,7 +466,7 @@ describe("budgets:checkBudget (SEC-007)", () => {
       period: "monthly",
     };
     const expenses = [
-      { _id: "exp1", orgId: "org_1", category: "Food", amount: 45000, status: "approved", deletedAt: Date.now() },
+      { _id: "exp1", orgId: "user_1", category: "Food", amount: 45000, status: "approved", deletedAt: Date.now() },
     ];
     const ctx = createMockCtx(validIdentity(), { budgetToGet: budget, expenses });
     ctx.db.get = () => Promise.resolve(budget);
@@ -486,7 +486,7 @@ describe("reports:generate", () => {
   it("returns expenses scoped by orgId", async () => {
     const { generateReport } = await import("../../convex/reports");
     const expenses = [
-      { _id: "exp1", orgId: "org_1", date: "2024-01-15", category: "Food", amount: 1000, status: "approved", deletedAt: undefined },
+      { _id: "exp1", orgId: "user_1", date: "2024-01-15", category: "Food", amount: 1000, status: "approved", deletedAt: undefined },
       { _id: "exp2", orgId: "org_other", date: "2024-01-15", category: "Food", amount: 9999, status: "approved", deletedAt: undefined },
     ];
     const ctx = createMockCtx(validIdentity(), { expenses });
@@ -506,7 +506,7 @@ describe("reports:exportCsv", () => {
   it("returns CSV with header row", async () => {
     const { exportReportCsv } = await import("../../convex/reports");
     const expenses = [
-      { _id: "exp1", orgId: "org_1", date: "2024-01-15", category: "Food", amount: 1000, paidBy: "Alice", status: "approved", notes: "Lunch", receiptImageId: null, deletedAt: undefined },
+      { _id: "exp1", orgId: "user_1", date: "2024-01-15", category: "Food", amount: 1000, paidBy: "Alice", status: "approved", notes: "Lunch", receiptImageId: null, deletedAt: undefined },
     ];
     const ctx = createMockCtx(validIdentity(), { expenses });
     const result = await exportReportCsv.handler(ctx as never, {});
@@ -525,7 +525,7 @@ describe("reports:getExpenseSummary", () => {
   it("returns summary scoped by orgId", async () => {
     const { getExpenseSummary } = await import("../../convex/reports");
     const expenses = [
-      { _id: "exp1", orgId: "org_1", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", date: "2024-01-15", deletedAt: undefined },
+      { _id: "exp1", orgId: "user_1", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", date: "2024-01-15", deletedAt: undefined },
     ];
     const ctx = createMockCtx(validIdentity(), { expenses });
     const result = await getExpenseSummary.handler(ctx as never, {}) as { total: number; byCategory: Record<string, number> };
@@ -538,7 +538,7 @@ describe("reports:getExpenseSummary excludes deleted", () => {
   it("excludes deleted expenses from summary", async () => {
     const { getExpenseSummary } = await import("../../convex/reports");
     const expenses = [
-      { _id: "exp1", orgId: "org_1", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", date: "2024-01-15", deletedAt: Date.now() },
+      { _id: "exp1", orgId: "user_1", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", date: "2024-01-15", deletedAt: Date.now() },
     ];
     const ctx = createMockCtx(validIdentity(), { expenses });
     const result = await getExpenseSummary.handler(ctx as never, {}) as { total: number };
@@ -547,7 +547,7 @@ describe("reports:getExpenseSummary excludes deleted", () => {
 });
 
 describe("reports:D21-export", () => {
-  const validId = { subject: "user_1", org_id: "org_1", tokenIdentifier: "clerk:org_1|user_1" };
+  const validId = { subject: "user_1", org_id: "user_1", tokenIdentifier: "clerk:user_1|user_1" };
 
   function createStorageCtx(user: typeof validId | null, options?: {
     expenses?: unknown[];
@@ -566,7 +566,7 @@ describe("reports:D21-export", () => {
         query: (table: string) => {
           if (table === "memberships") {
             return createQueryChain([{
-              orgId: user?.org_id || "org_1",
+              orgId: user?.org_id || "user_1",
               userId: user?.subject || "user_1",
               role: "admin",
               status: "active",
@@ -614,7 +614,7 @@ describe("reports:D21-export", () => {
   function reportDoc(overrides: Record<string, unknown> = {}) {
     return {
       _id: "report1",
-      orgId: "org_1",
+      orgId: "user_1",
       userId: "user_1",
       name: "Report",
       type: "monthly_summary",
@@ -635,8 +635,8 @@ describe("reports:D21-export", () => {
   it("generates csv monthly summary with correct content", async () => {
     const { generateReport } = await import("../../convex/functions/reports");
     const expenses = [
-      { _id: "exp1", orgId: "org_1", date: "2024-01-15", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", deletedAt: undefined },
-      { _id: "exp2", orgId: "org_1", date: "2024-01-16", category: "Rent", amount: 2000, status: "approved", paidBy: "Bob", deletedAt: undefined },
+      { _id: "exp1", orgId: "user_1", date: "2024-01-15", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", deletedAt: undefined },
+      { _id: "exp2", orgId: "user_1", date: "2024-01-16", category: "Rent", amount: 2000, status: "approved", paidBy: "Bob", deletedAt: undefined },
     ];
     const ctx = createStorageCtx(validId, { expenses, reportDoc: reportDoc() });
     const result = await generateReport.handler(ctx as never, { reportId: "report1" });
@@ -650,10 +650,10 @@ describe("reports:D21-export", () => {
   it("generates csv budget variance with correct content", async () => {
     const { generateReport } = await import("../../convex/functions/reports");
     const expenses = [
-      { _id: "exp1", orgId: "org_1", date: "2024-01-15", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", deletedAt: undefined },
+      { _id: "exp1", orgId: "user_1", date: "2024-01-15", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", deletedAt: undefined },
     ];
     const budgets = [
-      { _id: "bud1", orgId: "org_1", category: "Food", amount: 5000, period: "monthly", alertThreshold: 80, alertSent: false, createdBy: "admin", createdAt: Date.now(), updatedAt: Date.now(), deletedAt: undefined },
+      { _id: "bud1", orgId: "user_1", category: "Food", amount: 5000, period: "monthly", alertThreshold: 80, alertSent: false, createdBy: "admin", createdAt: Date.now(), updatedAt: Date.now(), deletedAt: undefined },
     ];
     const ctx = createStorageCtx(validId, { expenses, budgets, reportDoc: reportDoc({ type: "budget_variance" }) });
     await generateReport.handler(ctx as never, { reportId: "report1" });
@@ -664,7 +664,7 @@ describe("reports:D21-export", () => {
   it("generates csv settlement history with correct content", async () => {
     const { generateReport } = await import("../../convex/functions/reports");
     const settlements = [
-      { _id: "sett1", orgId: "org_1", amount: 500, fromUser: "Alice", toUser: "Bob", date: "2024-01-15", createdAt: Date.now(), updatedAt: Date.now(), deletedAt: undefined },
+      { _id: "sett1", orgId: "user_1", amount: 500, fromUser: "Alice", toUser: "Bob", date: "2024-01-15", createdAt: Date.now(), updatedAt: Date.now(), deletedAt: undefined },
     ];
     const ctx = createStorageCtx(validId, { settlements, reportDoc: reportDoc({ type: "settlement_history" }) });
     await generateReport.handler(ctx as never, { reportId: "report1" });
@@ -675,7 +675,7 @@ describe("reports:D21-export", () => {
   it("generates json format for category breakdown", async () => {
     const { generateReport } = await import("../../convex/functions/reports");
     const expenses = [
-      { _id: "exp1", orgId: "org_1", date: "2024-01-15", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", deletedAt: undefined },
+      { _id: "exp1", orgId: "user_1", date: "2024-01-15", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", deletedAt: undefined },
     ];
     const ctx = createStorageCtx(validId, { expenses, reportDoc: reportDoc({ type: "category_breakdown", format: "json" }) });
     await generateReport.handler(ctx as never, { reportId: "report1" });
@@ -707,7 +707,7 @@ describe("reports:D21-export", () => {
     const result = await scheduleReport.handler(ctx as never, { name: "Monthly Budget", type: "budget_variance", config: {}, format: "csv", scheduleCron: "0 6 * * *" });
     expect(result.id).toBe("mock_id");
     const inserted = ctx._insertCalls[0];
-    expect(inserted).toMatchObject({ orgId: "org_1", userId: "user_1", scheduled: true, scheduleCron: "0 6 * * *" });
+    expect(inserted).toMatchObject({ orgId: "user_1", userId: "user_1", scheduled: true, scheduleCron: "0 6 * * *" });
   });
 
   it("unschedules a report", async () => {
@@ -753,7 +753,7 @@ describe("reports:D21-export", () => {
 });
 
 describe("reports:createReport", () => {
-  const validId = { subject: "user_1", org_id: "org_1", tokenIdentifier: "clerk:org_1|user_1" };
+  const validId = { subject: "user_1", org_id: "user_1", tokenIdentifier: "clerk:user_1|user_1" };
 
   function createStorageCtx(user: typeof validId | null, options?: {
     expenses?: unknown[];
@@ -771,7 +771,7 @@ describe("reports:createReport", () => {
         query: (table: string) => {
           if (table === "memberships") {
             return createQueryChain([{
-              orgId: user?.org_id || "org_1",
+              orgId: user?.org_id || "user_1",
               userId: user?.subject || "user_1",
               role: "admin",
               status: "active",
@@ -811,7 +811,7 @@ describe("reports:createReport", () => {
   function reportDoc(overrides: Record<string, unknown> = {}) {
     return {
       _id: "report1",
-      orgId: "org_1",
+      orgId: "user_1",
       userId: "user_1",
       name: "Report",
       type: "monthly_summary",
@@ -832,7 +832,7 @@ describe("reports:createReport", () => {
   it("creates report, generates content, stores and patches", async () => {
     const { createReport } = await import("../../convex/functions/reports");
     const expenses = [
-      { _id: "exp1", orgId: "org_1", date: "2024-01-15", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", deletedAt: undefined },
+      { _id: "exp1", orgId: "user_1", date: "2024-01-15", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", deletedAt: undefined },
     ];
     const ctx = createStorageCtx(validId, { expenses, reportDoc: reportDoc() });
     const result = await createReport.handler(ctx as never, { name: "Monthly Summary", type: "monthly_summary", config: {}, format: "csv" });
@@ -840,14 +840,14 @@ describe("reports:createReport", () => {
     expect(result.storageId).toBe("mock_storage_id");
     expect(result.downloadUrl).toContain("signed");
     const inserted = ctx._insertCalls[0];
-    expect(inserted).toMatchObject({ orgId: "org_1", userId: "user_1", type: "monthly_summary", status: "generating" });
+    expect(inserted).toMatchObject({ orgId: "user_1", userId: "user_1", type: "monthly_summary", status: "generating" });
     expect(ctx._storedContents.length).toBeGreaterThan(0);
     expect(ctx._patchCalls.some((p) => p.data.status === "ready")).toBe(true);
   });
 });
 
 describe("reports:listReports", () => {
-  const validId = { subject: "user_1", org_id: "org_1", tokenIdentifier: "clerk:org_1|user_1" };
+  const validId = { subject: "user_1", org_id: "user_1", tokenIdentifier: "clerk:user_1|user_1" };
 
   function createCtx(user: typeof validId | null, reports: unknown[] = []) {
     const patchCalls: Array<{ id: string; data: Record<string, unknown> }> = [];
@@ -857,7 +857,7 @@ describe("reports:listReports", () => {
         query: (_table: string) => {
           if (_table === "memberships") {
             return createQueryChain([{
-              orgId: user?.org_id || "org_1",
+              orgId: user?.org_id || "user_1",
               userId: user?.subject || "user_1",
               role: "admin",
               status: "active",
@@ -888,13 +888,13 @@ describe("reports:listReports", () => {
   it("returns reports matching orgId and userId", async () => {
     const { listReports } = await import("../../convex/functions/reports");
     const reports = [
-      { _id: "r1", orgId: "org_1", userId: "user_1", name: "Report 1" },
-      { _id: "r2", orgId: "org_1", userId: "user_1", name: "Report 2" },
+      { _id: "r1", orgId: "user_1", userId: "user_1", name: "Report 1" },
+      { _id: "r2", orgId: "user_1", userId: "user_1", name: "Report 2" },
       { _id: "r3", orgId: "org_2", userId: "user_1", name: "Other org" },
     ];
     const ctx = createCtx(validId, reports);
     const result = await listReports.handler(ctx as never, {});
-    expect(result).toEqual([{ _id: "r1", orgId: "org_1", userId: "user_1", name: "Report 1" }, { _id: "r2", orgId: "org_1", userId: "user_1", name: "Report 2" }]);
+    expect(result).toEqual([{ _id: "r1", orgId: "user_1", userId: "user_1", name: "Report 1" }, { _id: "r2", orgId: "user_1", userId: "user_1", name: "Report 2" }]);
   });
 });
 
@@ -904,7 +904,7 @@ describe("reports:getScheduledReports", () => {
       db: {
         query: (_table: string) => {
           if (_table === "memberships") {
-            return createQueryChain([{ orgId: "org_1", userId: "user_1", status: "active" }]);
+            return createQueryChain([{ orgId: "user_1", userId: "user_1", status: "active" }]);
           }
           const tableData: Record<string, unknown[]> = { reports };
           return createQueryChain(tableData.reports ?? []);
@@ -930,7 +930,7 @@ describe("reports:getScheduledReports", () => {
 });
 
 describe("reports:internalGenerateReport", () => {
-  const validId = { subject: "user_1", org_id: "org_1", tokenIdentifier: "clerk:org_1|user_1" };
+  const validId = { subject: "user_1", org_id: "user_1", tokenIdentifier: "clerk:user_1|user_1" };
 
   function createStorageCtx(user: typeof validId | null, options?: {
     expenses?: unknown[];
@@ -972,7 +972,7 @@ describe("reports:internalGenerateReport", () => {
   function reportDoc(overrides: Record<string, unknown> = {}) {
     return {
       _id: "report1",
-      orgId: "org_1",
+      orgId: "user_1",
       userId: "user_1",
       name: "Report",
       type: "monthly_summary",
@@ -993,7 +993,7 @@ describe("reports:internalGenerateReport", () => {
   it("generates report content, stores, patches, returns url", async () => {
     const { internalGenerateReport } = await import("../../convex/functions/reports");
     const expenses = [
-      { _id: "exp1", orgId: "org_1", date: "2024-01-15", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", deletedAt: undefined },
+      { _id: "exp1", orgId: "user_1", date: "2024-01-15", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", deletedAt: undefined },
     ];
     const ctx = createStorageCtx(validId, { expenses, reportDoc: reportDoc() });
     const result = await internalGenerateReport.handler(ctx as never, { reportId: "report1" });

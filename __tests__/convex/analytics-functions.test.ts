@@ -172,7 +172,7 @@ function createMockCtx(
   }
 ): MockCtx {
   const expenseResults = options?.expenses || [];
-  const membershipResults = options?.memberships ?? [{ orgId: user?.org_id || "org_1", userId: user?.subject || "user_1", status: "active" }];
+  const membershipResults = options?.memberships ?? [{ orgId: user?.org_id || "user_1", userId: user?.subject || "user_1", status: "active" }];
   const subscriptionResults = options?.subscriptions || [];
 
   const ctx: MockCtx = {
@@ -202,14 +202,14 @@ function createMockCtx(
 }
 
 function validIdentity(): MockIdentity {
-  return { subject: "user_1", tokenIdentifier: "clerk:org_1|user_1", org_id: "org_1" } as MockIdentity;
+  return { subject: "user_1", tokenIdentifier: "clerk:user_1|user_1", org_id: "user_1" } as MockIdentity;
 }
 
 function createExpense(overrides: Partial<Record<string, unknown>> = {}) {
   const now = Date.now();
   return {
     _id: "exp_1",
-    orgId: "org_1",
+    orgId: "user_1",
     userId: "user_1",
     amount: 50,
     category: "groceries",
@@ -557,13 +557,13 @@ describe("analytics: groupSpendingByRole", () => {
       createExpense({ _id: "exp_2", enteredBy: "user_1", amount: 30, category: "utilities", createdAt: now - 3 * 24 * 60 * 60 * 1000, date: new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString().split("T")[0] }),
     ];
     const memberships = [
-      { orgId: "org_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined },
-      { orgId: "org_1", userId: "user_2", subscriptionRole: "free", status: "active", deletedAt: undefined },
+      { orgId: "user_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined },
+      { orgId: "user_1", userId: "user_2", subscriptionRole: "free", status: "active", deletedAt: undefined },
     ];
     const ctx = createMockCtx(validIdentity(), { expenses, memberships });
     const { groupSpendingByRole } = await import("../../convex/functions/analytics");
     const result = await groupSpendingByRole.handler(ctx as never, {});
-    expect(result.orgId).toBe("org_1");
+    expect(result.orgId).toBe("user_1");
     expect(result.byRole.paying).toBe(80);
     expect(result.byRole.free).toBe(0);
     expect(result.totalAmount).toBe(80);
@@ -574,7 +574,7 @@ describe("analytics: groupSpendingByRole", () => {
     const expenses = [
       createExpense({ _id: "exp_1", enteredBy: "user_1", amount: 50, category: "groceries", status: "approved", deletedAt: undefined, createdAt: now - 2 * 24 * 60 * 60 * 1000, date: new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString().split("T")[0] }),
     ];
-    const memberships = [{ orgId: "org_1", userId: "user_1", subscriptionRole: "free", status: "active", deletedAt: undefined }];
+    const memberships = [{ orgId: "user_1", userId: "user_1", subscriptionRole: "free", status: "active", deletedAt: undefined }];
     const ctx = createMockCtx(validIdentity(), { expenses, memberships });
     const { groupSpendingByRole } = await import("../../convex/functions/analytics");
     await expect(groupSpendingByRole.handler(ctx as never, {})).rejects.toThrow(
@@ -599,7 +599,7 @@ describe("analytics: shareEfficiency", () => {
       createExpense({ _id: "exp_1", enteredBy: "user_1", amount: 50, category: "groceries", status: "approved", deletedAt: undefined, createdAt: now - 2 * 24 * 60 * 60 * 1000, date: new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString().split("T")[0], share: 50 }),
       createExpense({ _id: "exp_2", enteredBy: "user_1", amount: 30, category: "utilities", status: "approved", deletedAt: undefined, createdAt: now - 3 * 24 * 60 * 60 * 1000, date: new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString().split("T")[0], share: 30 }),
     ];
-    const memberships = [{ orgId: "org_1", userId: "user_1", subscriptionRole: "admin", status: "active", deletedAt: undefined }];
+    const memberships = [{ orgId: "user_1", userId: "user_1", subscriptionRole: "admin", status: "active", deletedAt: undefined }];
     const ctx = createMockCtx(validIdentity(), { expenses, memberships });
     const { shareEfficiency } = await import("../../convex/functions/analytics");
     const result = await shareEfficiency.handler(ctx as never, {});
@@ -615,7 +615,7 @@ describe("analytics: shareEfficiency", () => {
     const expenses = [
       createExpense({ _id: "exp_1", enteredBy: "user_1", amount: 50, category: "groceries", status: "approved", deletedAt: undefined, createdAt: now - 2 * 24 * 60 * 60 * 1000, date: new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString().split("T")[0] }),
     ];
-    const memberships = [{ orgId: "org_1", userId: "user_1", subscriptionRole: "free", status: "active", deletedAt: undefined }];
+    const memberships = [{ orgId: "user_1", userId: "user_1", subscriptionRole: "free", status: "active", deletedAt: undefined }];
     const ctx = createMockCtx(validIdentity(), { expenses, memberships });
     const { shareEfficiency } = await import("../../convex/functions/analytics");
     await expect(shareEfficiency.handler(ctx as never, {})).rejects.toThrow(
@@ -641,13 +641,13 @@ describe("analytics: memberBalances", () => {
       createExpense({ _id: "exp_2", enteredBy: "user_2", amount: 30, category: "utilities", status: "approved", deletedAt: undefined, createdAt: now - 3 * 24 * 60 * 60 * 1000, date: new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString().split("T")[0], share: 30 }),
     ];
     const memberships = [
-      { orgId: "org_1", userId: "user_1", subscriptionRole: "admin", status: "active", deletedAt: undefined },
-      { orgId: "org_1", userId: "user_2", subscriptionRole: "free", status: "active", deletedAt: undefined },
+      { orgId: "user_1", userId: "user_1", subscriptionRole: "admin", status: "active", deletedAt: undefined },
+      { orgId: "user_1", userId: "user_2", subscriptionRole: "free", status: "active", deletedAt: undefined },
     ];
     const ctx = createMockCtx(validIdentity(), { expenses, memberships });
     const { memberBalances } = await import("../../convex/functions/analytics");
     const result = await memberBalances.handler(ctx as never, {});
-    expect(result.orgId).toBe("org_1");
+    expect(result.orgId).toBe("user_1");
     expect(result.callerRole).toBe("admin");
     expect(result.balances).toHaveLength(2);
     const user1 = result.balances.find((b) => b.userId === "user_1");
@@ -668,8 +668,8 @@ describe("analytics: memberBalances", () => {
       createExpense({ _id: "exp_2", enteredBy: "user_2", amount: 30, category: "utilities", status: "approved", deletedAt: undefined, createdAt: now - 3 * 24 * 60 * 60 * 1000, date: new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString().split("T")[0], share: 30 }),
     ];
     const memberships = [
-      { orgId: "org_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined },
-      { orgId: "org_1", userId: "user_2", subscriptionRole: "paying", status: "active", deletedAt: undefined },
+      { orgId: "user_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined },
+      { orgId: "user_1", userId: "user_2", subscriptionRole: "paying", status: "active", deletedAt: undefined },
     ];
     const ctx = createMockCtx(validIdentity(), { expenses, memberships });
     const { memberBalances } = await import("../../convex/functions/analytics");
@@ -697,13 +697,13 @@ describe("analytics: edge-cases", () => {
 
   it("groupSpendingByRole: empty expenses", async () => {
     const memberships = [
-      { orgId: "org_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined },
-      { orgId: "org_1", userId: "user_2", subscriptionRole: "free", status: "active", deletedAt: undefined },
+      { orgId: "user_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined },
+      { orgId: "user_1", userId: "user_2", subscriptionRole: "free", status: "active", deletedAt: undefined },
     ];
     const ctx = createMockCtx(validIdentity(), { expenses: [], memberships });
     const { groupSpendingByRole } = await import("../../convex/functions/analytics");
     const result = await groupSpendingByRole.handler(ctx as never, {});
-    expect(result.orgId).toBe("org_1");
+    expect(result.orgId).toBe("user_1");
     expect(result.byRole).toEqual({ admin: 0, paying: 0, free: 0 });
     expect(result.roleCounts).toEqual({ paying: 1, free: 1 });
     expect(result.totalExpenses).toBe(0);
@@ -719,7 +719,7 @@ describe("analytics: edge-cases", () => {
   });
 
   it("shareEfficiency: empty expenses", async () => {
-    const memberships = [{ orgId: "org_1", userId: "user_1", subscriptionRole: "admin", status: "active", deletedAt: undefined }];
+    const memberships = [{ orgId: "user_1", userId: "user_1", subscriptionRole: "admin", status: "active", deletedAt: undefined }];
     const ctx = createMockCtx(validIdentity(), { expenses: [], memberships });
     const { shareEfficiency } = await import("../../convex/functions/analytics");
     const result = await shareEfficiency.handler(ctx as never, {});
@@ -745,7 +745,7 @@ describe("analytics: edge-cases", () => {
       createExpense({ _id: "exp_1", enteredBy: "user_1", amount: 50, category: "groceries", status: "approved", deletedAt: undefined, createdAt: now - 2 * 24 * 60 * 60 * 1000, date: new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString().split("T")[0] }),
     ];
     const memberships = [
-      { orgId: "org_1", userId: "user_1", subscriptionRole: "free", status: "active", deletedAt: undefined },
+      { orgId: "user_1", userId: "user_1", subscriptionRole: "free", status: "active", deletedAt: undefined },
     ];
     const ctx = createMockCtx(validIdentity(), { expenses, memberships });
     const { memberBalances } = await import("../../convex/functions/analytics");
@@ -756,7 +756,7 @@ describe("analytics: edge-cases", () => {
 
   it("memberBalances: empty expenses", async () => {
     const memberships = [
-      { orgId: "org_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined },
+      { orgId: "user_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined },
     ];
     const ctx = createMockCtx(validIdentity(), { expenses: [], memberships });
     const { memberBalances } = await import("../../convex/functions/analytics");
@@ -776,7 +776,7 @@ describe("analytics: edge-cases", () => {
       createExpense({ _id: "exp_2", enteredBy: "user_1", amount: 30, category: "utilities", status: "pending", deletedAt: undefined, createdAt: now - 3 * 24 * 60 * 60 * 1000 }),
       createExpense({ _id: "exp_3", enteredBy: "user_1", amount: 100, category: "transport", status: "approved", deletedAt: now - 1000, createdAt: now - 4 * 24 * 60 * 60 * 1000 }),
     ];
-    const memberships = [{ orgId: "org_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined }];
+    const memberships = [{ orgId: "user_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined }];
     const ctx = createMockCtx(validIdentity(), { expenses, memberships });
     const { groupSpendingByRole } = await import("../../convex/functions/analytics");
     const result = await groupSpendingByRole.handler(ctx as never, {});
@@ -792,7 +792,7 @@ describe("analytics: edge-cases", () => {
       createExpense({ _id: "exp_2", enteredBy: "user_1", amount: 30, category: "utilities", status: "pending", deletedAt: undefined, createdAt: now - 3 * 24 * 60 * 60 * 1000, share: 30 }),
       createExpense({ _id: "exp_3", enteredBy: "user_1", amount: 100, category: "transport", status: "approved", deletedAt: now - 1000, createdAt: now - 4 * 24 * 60 * 60 * 1000, share: 100 }),
     ];
-    const memberships = [{ orgId: "org_1", userId: "user_1", subscriptionRole: "admin", status: "active", deletedAt: undefined }];
+    const memberships = [{ orgId: "user_1", userId: "user_1", subscriptionRole: "admin", status: "active", deletedAt: undefined }];
     const ctx = createMockCtx(validIdentity(), { expenses, memberships });
     const { shareEfficiency } = await import("../../convex/functions/analytics");
     const result = await shareEfficiency.handler(ctx as never, {});
@@ -810,7 +810,7 @@ describe("analytics: edge-cases", () => {
       createExpense({ _id: "exp_2", enteredBy: "user_1", amount: 30, category: "utilities", status: "pending", deletedAt: undefined, createdAt: now - 3 * 24 * 60 * 60 * 1000, share: 30 }),
       createExpense({ _id: "exp_3", enteredBy: "user_1", amount: 100, category: "transport", status: "approved", deletedAt: now - 1000, createdAt: now - 4 * 24 * 60 * 60 * 1000, share: 100 }),
     ];
-    const memberships = [{ orgId: "org_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined }];
+    const memberships = [{ orgId: "user_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined }];
     const ctx = createMockCtx(validIdentity(), { expenses, memberships });
     const { memberBalances } = await import("../../convex/functions/analytics");
     const result = await memberBalances.handler(ctx as never, {});
@@ -822,7 +822,7 @@ describe("analytics: edge-cases", () => {
   });
 
   it("groupSpendingByRole: throws when membership is pending (not active)", async () => {
-    const memberships = [{ orgId: "org_1", userId: "user_1", subscriptionRole: "paying", status: "pending", deletedAt: undefined }];
+    const memberships = [{ orgId: "user_1", userId: "user_1", subscriptionRole: "paying", status: "pending", deletedAt: undefined }];
     const ctx = createMockCtx(validIdentity(), { memberships });
     const { groupSpendingByRole } = await import("../../convex/functions/analytics");
     await expect(groupSpendingByRole.handler(ctx as never, {})).rejects.toThrow(
@@ -831,7 +831,7 @@ describe("analytics: edge-cases", () => {
   });
 
   it("shareEfficiency: throws when membership is pending (not active)", async () => {
-    const memberships = [{ orgId: "org_1", userId: "user_1", subscriptionRole: "admin", status: "suspended", deletedAt: undefined }];
+    const memberships = [{ orgId: "user_1", userId: "user_1", subscriptionRole: "admin", status: "suspended", deletedAt: undefined }];
     const ctx = createMockCtx(validIdentity(), { memberships });
     const { shareEfficiency } = await import("../../convex/functions/analytics");
     await expect(shareEfficiency.handler(ctx as never, {})).rejects.toThrow(
@@ -840,8 +840,8 @@ describe("analytics: edge-cases", () => {
   });
 
   it("memberBalances: throws when org subscription is canceled", async () => {
-    const memberships = [{ orgId: "org_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined }];
-    const subscriptions = [{ orgId: "org_1", plan: "pro", status: "canceled" }];
+    const memberships = [{ orgId: "user_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined }];
+    const subscriptions = [{ orgId: "user_1", plan: "pro", status: "canceled" }];
     const ctx = createMockCtx(validIdentity(), { memberships, subscriptions });
     const { memberBalances } = await import("../../convex/functions/analytics");
     await expect(memberBalances.handler(ctx as never, {})).rejects.toThrow(
@@ -850,8 +850,8 @@ describe("analytics: edge-cases", () => {
   });
 
   it("memberBalances: throws when org subscription is past_due", async () => {
-    const memberships = [{ orgId: "org_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined }];
-    const subscriptions = [{ orgId: "org_1", plan: "pro", status: "past_due" }];
+    const memberships = [{ orgId: "user_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined }];
+    const subscriptions = [{ orgId: "user_1", plan: "pro", status: "past_due" }];
     const ctx = createMockCtx(validIdentity(), { memberships, subscriptions });
     const { memberBalances } = await import("../../convex/functions/analytics");
     await expect(memberBalances.handler(ctx as never, {})).rejects.toThrow(
@@ -860,9 +860,9 @@ describe("analytics: edge-cases", () => {
   });
 
   it("memberBalances: allows org subscription trialing/local_test/active", async () => {
-    const memberships = [{ orgId: "org_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined }];
+    const memberships = [{ orgId: "user_1", userId: "user_1", subscriptionRole: "paying", status: "active", deletedAt: undefined }];
     for (const status of ["trialing", "local_test", "active"]) {
-      const subscriptions = [{ orgId: "org_1", plan: "pro", status }];
+      const subscriptions = [{ orgId: "user_1", plan: "pro", status }];
       const ctx = createMockCtx(validIdentity(), { memberships, subscriptions });
       const { memberBalances } = await import("../../convex/functions/analytics");
       const result = await memberBalances.handler(ctx as never, {});
@@ -889,7 +889,7 @@ describe("analytics:priceTrends", () => {
     const expenses = [
       {
         _id: "exp_1",
-        orgId: "org_1",
+        orgId: "user_1",
         deletedAt: undefined,
         date: new Date(now - 30 * 86400000).toISOString().split("T")[0],
         store: "Woolworths",
@@ -900,7 +900,7 @@ describe("analytics:priceTrends", () => {
       },
       {
         _id: "exp_2",
-        orgId: "org_1",
+        orgId: "user_1",
         deletedAt: undefined,
         date: new Date(now - 10 * 86400000).toISOString().split("T")[0],
         store: "Woolworths",
@@ -924,7 +924,7 @@ describe("analytics:priceTrends", () => {
     const expenses = [
       {
         _id: "exp_1",
-        orgId: "org_1",
+        orgId: "user_1",
         deletedAt: undefined,
         date: new Date(now - 5 * 86400000).toISOString().split("T")[0],
         store: "Coles",
@@ -944,7 +944,7 @@ describe("analytics:priceTrends", () => {
     const expenses = [
       {
         _id: "exp_1",
-        orgId: "org_1",
+        orgId: "user_1",
         deletedAt: 12345,
         date: new Date(now - 5 * 86400000).toISOString().split("T")[0],
         store: "Coles",

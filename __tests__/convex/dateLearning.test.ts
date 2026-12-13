@@ -135,7 +135,7 @@ function createMockCtx(
     db: {
       query: (table: string) => {
         if (table === "memberships") {
-          return createQueryChain([{ orgId: user?.org_id || "org_1", userId: user?.subject || "user_1", status: "active" }]);
+          return createQueryChain([{ orgId: user?.org_id || "user_1", userId: user?.subject || "user_1", status: "active" }]);
         }
         if (table === "dateLearning") {
           return createQueryChain(options?._records ?? options?.records ?? []);
@@ -162,7 +162,7 @@ function createMockCtx(
 }
 
 function validIdentity(): MockIdentity {
-  return { subject: "user_1", tokenIdentifier: "clerk:org_1|user_1", org_id: "org_1" } as MockIdentity;
+  return { subject: "user_1", tokenIdentifier: "clerk:user_1|user_1", org_id: "user_1" } as MockIdentity;
 }
 
 describe("dateLearning.recordCorrection", () => {
@@ -188,7 +188,7 @@ describe("dateLearning.recordCorrection", () => {
     const existing = {
       _id: "dl_1",
       userId: "user_1",
-      orgId: "org_1",
+      orgId: "user_1",
       store: "Woolworths",
       convention: "dd/mm",
       corrections: 2,
@@ -265,7 +265,7 @@ describe("dateLearning.getProfile", () => {
     const ctx = createMockCtx(validIdentity());
     const result = await getProfile.handler(ctx as never, {
       userId: "user_1",
-      orgId: "org_1",
+      orgId: "user_1",
     });
     expect(result.confidence).toBe("none");
     expect(result.globalConvention).toBeNull();
@@ -286,7 +286,7 @@ describe("dateLearning.getProfile", () => {
     });
     const result = await getProfile.handler(ctx as never, {
       userId: "user_1",
-      orgId: "org_1",
+      orgId: "user_1",
     });
     expect(result.globalConvention).toBe("dd/mm");
     expect(result.confidence).toBe("slight");
@@ -308,7 +308,7 @@ describe("dateLearning.getProfile", () => {
     });
     const result = await getProfile.handler(ctx as never, {
       userId: "user_1",
-      orgId: "org_1",
+      orgId: "user_1",
     });
     expect(result.confidence).toBe("settled");
     expect(result.summary).toContain("settled");
