@@ -34,7 +34,7 @@ describe("sendEmail", () => {
     vi.resetAllMocks();
     vi.stubEnv("RESEND_API_KEY", "test_key");
     vi.stubEnv("RESEND_FROM_EMAIL", "test@example.com");
-    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.happyhousebills.com");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.tallyduo.com");
   });
 
   it("throws when RESEND_API_KEY not configured", async () => {
@@ -76,7 +76,7 @@ describe("sendEmail", () => {
           subject: "Test Subject",
           html: "<p>Test HTML</p>",
           headers: {
-            "List-Unsubscribe": "<https://app.happyhousebills.com/settings/notifications>",
+            "List-Unsubscribe": "<https://app.tallyduo.com/settings/notifications>",
           },
         }),
       }),
@@ -143,7 +143,7 @@ describe("sendEmail", () => {
     });
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-    expect(body.from).toBe("noreply@happyhousebills.com");
+    expect(body.from).toBe("noreply@tallyduo.com");
   });
 
   it("uses default app URL when NEXT_PUBLIC_APP_URL not set", async () => {
@@ -160,7 +160,7 @@ describe("sendEmail", () => {
     });
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-    expect(body.headers["List-Unsubscribe"]).toBe("<https://app.happyhousebills.com/settings/notifications>");
+    expect(body.headers["List-Unsubscribe"]).toBe("<https://app.tallyduo.com/settings/notifications>");
   });
 
   it("includes List-Unsubscribe header for compliance", async () => {
@@ -182,7 +182,7 @@ describe("sendEmail", () => {
 
 describe("email templates", () => {
   beforeEach(() => {
-    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.happyhousebills.com");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.tallyduo.com");
   });
 
   describe("renderInviteEmail", () => {
@@ -261,7 +261,7 @@ describe("send Convex action", () => {
     vi.resetAllMocks();
     vi.stubEnv("RESEND_API_KEY", "test_key");
     vi.stubEnv("RESEND_FROM_EMAIL", "test@example.com");
-    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.happyhousebills.com");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.tallyduo.com");
     mockFetch.mockResolvedValue({
       ok: true,
       json: async () => ({ id: "email_123" }),
@@ -285,7 +285,7 @@ describe("send Convex action", () => {
           subject: "Test",
           html: "<p>HTML</p>",
           headers: {
-            "List-Unsubscribe": "<https://app.happyhousebills.com/settings/notifications>",
+            "List-Unsubscribe": "<https://app.tallyduo.com/settings/notifications>",
           },
         }),
       }),

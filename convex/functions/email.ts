@@ -131,7 +131,7 @@ export async function sendEmail(
   }
 
   const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@tallyduo.com";
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.happyhousebills.com";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.tallyduo.com";
 
   if (appUrl && !appUrl.startsWith("https://")) {
     throw new Error(
@@ -170,7 +170,7 @@ export async function sendEmail(
 }
 
 function generateUnsubscribeLink(): string {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.happyhousebills.com";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.tallyduo.com";
   if (!appUrl.startsWith("https://")) {
     throw new Error(
       "NEXT_PUBLIC_APP_URL must use HTTPS scheme for security; set it in .env",
@@ -185,7 +185,7 @@ export function renderInviteEmail(
   orgName: string,
   inviteToken: string,
 ): string {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.happyhousebills.com";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.tallyduo.com";
   const deepLink = `${appUrl}/invite?token=${inviteToken}`;
   const unsubscribeLink = generateUnsubscribeLink();
 
@@ -211,7 +211,7 @@ export function renderExpenseNotificationEmail(
   category: string,
   notes: string | undefined,
 ): string {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.happyhousebills.com";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.tallyduo.com";
   const deepLink = `${appUrl}/?expense=${expenseId}`;
   const unsubscribeLink = generateUnsubscribeLink();
 
@@ -235,7 +235,7 @@ export function renderSettlementNotificationEmail(
   toUserName: string,
   amount: number,
 ): string {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.happyhousebills.com";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.tallyduo.com";
   const unsubscribeLink = generateUnsubscribeLink();
 
   const from = escapeHtml(fromUserName);
@@ -257,7 +257,7 @@ export function renderExpenseApprovedEmail(
   amount: number,
   category: string,
 ): string {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.happyhousebills.com";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.tallyduo.com";
   const deepLink = `${appUrl}/?expense=${expenseId}`;
   const unsubscribeLink = generateUnsubscribeLink();
 
@@ -281,7 +281,7 @@ export function renderExpenseRejectedEmail(
   category: string,
   rejectReason: string | undefined,
 ): string {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.happyhousebills.com";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.tallyduo.com";
   const deepLink = `${appUrl}/?expense=${expenseId}`;
   const unsubscribeLink = generateUnsubscribeLink();
 

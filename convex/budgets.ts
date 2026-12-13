@@ -193,7 +193,7 @@ export const checkBudget = internalMutation({
           });
         };
         await sendEmail({
-          to: ["admin@happyhousebills.com"],
+          to: ["admin@tallyduo.com"],
           subject: `Budget alert: ${escapeHtml(budget.category)}`,
           html: `<p>You have spent ${total} on ${escapeHtml(budget.category)}, exceeding ${budget.alertThreshold}% of your budget of ${budget.amount}.</p>`,
           orgId: orgId as string,

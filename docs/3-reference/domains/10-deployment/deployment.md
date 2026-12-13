@@ -76,7 +76,7 @@ Define the deployment domain: how the full application (Nuxt frontend + Convex b
    b. nuxt build — builds frontend for cloudflare_module preset
    c. wrangler deploy — deploys Nuxt app to Cloudflare Workers
 4. Post-deploy verification:
-   a. GET https://app.happyhousebills.com/api/health → 200 OK
+   a. GET https://app.tallyduo.com/api/health → 200 OK
    b. Convex functions list returns updated deployment
 5. Slack notification sent to #deployments channel
 ```
@@ -103,7 +103,7 @@ npx convex deploy
 npm run build && npx wrangler deploy
 
 # 4. Verify
-curl https://app.happyhousebills.com/api/health
+curl https://app.tallyduo.com/api/health
 ```
 
 Convex retains the last 10 deployments, allowing rollback within the Convex dashboard if the git revert fails.

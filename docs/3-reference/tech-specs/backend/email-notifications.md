@@ -26,7 +26,7 @@ Define the transactional email system for Happy House Bills. Emails are sent via
 - Pending-expense notification email — HTML with expense summary and deep link
 - Asynchronous dispatch via Convex scheduler (`runAfter`)
 - Template structure: shared header, dynamic body, shared footer with unsubscribe link
-- Deep link format: `https://app.happyhousebills.com/invite?token=<inviteToken>` for invites, `https://app.happyhousebills.com/?expense=<expenseId>` for expense notifications
+- Deep link format: `https://app.tallyduo.com/invite?token=<inviteToken>` for invites, `https://app.tallyduo.com/?expense=<expenseId>` for expense notifications
 - Environment variables and sender identity configuration
 
 ### Out of scope
@@ -45,7 +45,7 @@ Define the transactional email system for Happy House Bills. Emails are sent via
 | D3 | Deep links use Clerk's invite token flow for onboarding emails | Clerk handles invite acceptance, org joining, and session creation natively | `domains/01-auth/onboarding-auth.md` D3 |
 | D4 | Expense notification deep links use `expenseId` query param | Frontend reads the param and scrolls to the pending expense in the list | `user-flows.md` (## 2. Receipt Upload & OCR) |
 | D5 | HTML templates use inline CSS (no external stylesheets) | Email clients strip `<head>` and `<link>` tags; inline ensures consistent rendering | Adapted from Resend best practices |
-| D6 | From address: `noreply@happyhousebills.com` (verified domain) | Consistent sender; domain verified in Resend dashboard | `project_brief.md` (## 2. Tech Stack) |
+| D6 | From address: `noreply@tallyduo.com` (verified domain) | Consistent sender; domain verified in Resend dashboard | `project_brief.md` (## 2. Tech Stack) |
 
 ## 4. Open Questions
 
@@ -104,13 +104,13 @@ Define the transactional email system for Happy House Bills. Emails are sent via
 
 | Email type | Deep link | Frontend handler |
 |-----------|-----------|-----------------|
-| Invite | `https://app.happyhousebills.com/invite?token=<token>` | `pages/invite.vue` — accepts invite, joins org |
-| Expense notification | `https://app.happyhousebills.com/?expense=<expenseId>` | `pages/index.vue` — scrolls to pending expense |
+| Invite | `https://app.tallyduo.com/invite?token=<token>` | `pages/invite.vue` — accepts invite, joins org |
+| Expense notification | `https://app.tallyduo.com/?expense=<expenseId>` | `pages/index.vue` — scrolls to pending expense |
 
 ## 9. Environment Variables
 
 | Variable | Description |
 |----------|-------------|
 | `RESEND_API_KEY` | Resend API key (server-side Convex env) |
-| `RESEND_FROM_EMAIL` | Verified sender address (e.g. `noreply@happyhousebills.com`) |
-| `NEXT_PUBLIC_APP_URL` | Base URL for deep links (e.g. `https://app.happyhousebills.com`) |
+| `RESEND_FROM_EMAIL` | Verified sender address (e.g. `noreply@tallyduo.com`) |
+| `NEXT_PUBLIC_APP_URL` | Base URL for deep links (e.g. `https://app.tallyduo.com`) |

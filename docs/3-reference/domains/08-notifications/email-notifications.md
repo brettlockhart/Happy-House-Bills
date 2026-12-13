@@ -25,7 +25,7 @@ Define the email notification domain: what triggers an email, what content it co
 - Pending-expense email: sent when an expense is created with `status: "pending"` (the partner needs to review)
 - Email dispatch via Resend API (asynchronous via Convex scheduler)
 - Email templates: HTML with inline CSS, deep links to the app
-- Deep link format: invite uses `https://app.happyhousebills.com/invite?token=<token>`; expense notification uses `https://app.happyhousebills.com/?expense=<expenseId>`
+- Deep link format: invite uses `https://app.tallyduo.com/invite?token=<token>`; expense notification uses `https://app.tallyduo.com/?expense=<expenseId>`
 - No in-app notification UI (deferred to Phase 2)
 
 ### Out of scope
