@@ -203,7 +203,7 @@ Gated by `ROLES.ADMIN` on `memberships.role` and `assertOrgAdminAccess()`.
 - [x] **4.49 Download receipt (individual)** — `ReceiptViewer.vue` | "Download" button; fetches signed URL → blob → `a.download`; any member who can view can download.
 - [x] **4.51 Bulk download all receipts** — `settings.vue` | "Download all" fetches all signed URLs via `downloadAllReceiptUrls` (org-scoped); GDPR Art 20 data portability.
 - [x] **4.52 Delete receipt image from storage** — `orgs.ts` `deleteReceiptFromStorage` | Admin-gated (`assertOrgAdminAccess`); deletes R2 object inline (`ctx.storage.delete`); clears `receiptImageId`; expense *data* persists; `receiptUploads.deletingAt` set as audit trail.
-- [x] **4.53 Upgrade storage** — `settings.vue` | At 100% shows "Upgrade your plan"; flows through existing Stripe checkout (D26 `subscriptions.ts`); quota set in `handleCheckoutCompleted` after HMAC verification.
+- [!] **4.53 Upgrade storage** — `settings.vue` | At 100% shows "Upgrade your plan" as static text — **no button, no composable, no Stripe API call**. The `subscriptions.ts` `createCheckout` mutation exists but is not wired from the frontend. See §5a.
 - [x] **4.54 Storage warning email** — `email.ts` `renderStorageWarningEmail` + `retention.ts` `scheduleStorageWarning` daily cron | At 80%/95% quota, email admin; respects D22 prefs; no auto-purge.
 
 ---
@@ -212,7 +212,30 @@ Gated by `ROLES.ADMIN` on `memberships.role` and `assertOrgAdminAccess()`.
 
 Flows with complete backend implementations but no wired UI, or per-device placeholders pending a product decision:
 
-*(none — all implementable flows are now surfaced. The D14 Advanced Integrations module (`convex/functions/integrations.ts`, `bank_api.ts`, `accounting_api.ts`, `travel_api.ts`, `api_gateway.ts`, and orphaned frontend components) was removed as dead code: bank/accounting/travel/payment integrations were dropped per product decision, and OCR/storage/email/analytics/Stripe are implemented as standalone modules without the integrations layer. The D14 spec has been archived to `docs/4-archive/`.)*
+### 5a. Stripe subscription management
+
+The backend (`convex/functions/subscriptions.ts`) implements the full Stripe integration — checkout session creation, subscription status retrieval, customer portal URL, webhook handling (HMAC-verified), cancellation, and renewal reminders. None of these are called from the app frontend. The "upgrade your plan" text in `settings.vue:747` is static prose with no button, no composable, and no API call.
+
+- [!] **5.1 Create checkout session** — `subscriptions.ts` `createCheckout` | Creates a Stripe Checkout Session for subscription upgrade. Zero app/ references.
+- [!] **5.2 Get subscription status** — `subscriptions.ts` `getStatus` | Returns Stripe subscription state (status, plan, current period). Zero app/ references.
+- [!] **5.3 Get customer portal URL** — `subscriptions.ts` `getPortalUrl` | Returns a Stripe Customer Portal URL for self-service management. Zero app/ references.
+- [!] **5.4 Cancel subscription** — `subscriptions.ts` `cancel` | Cancels the Stripe subscription. Zero app/ references.
+
+> **Note:** The webhook handler (`subscriptions.ts` `webhook`, `internalMutation`) is wired via the Convex HTTP router and works — Stripe events are processed. The gap is the **user-facing management UI**: there is no upgrade button, no billing page, no portal link. Flow 4.53 ("Upgrade storage") in section 4m says it "flows through existing Stripe checkout (D26 `subscriptions.ts`)" but this is inaccurate — the text is static and no checkout session is ever created from the frontend. The flow should be marked `[!]` until a billing/upgrade UI is built.
+
+### 5b. Operational monitoring
+
+- [!] **5.5 Circuit breaker status** — `convex/functions/monitoring.ts` `circuitBreakerStatus` | Returns circuit states (closed/open/half-open). Stub — returns `circuits: []`. Zero app/ references (the `usePerformance` composable returns hardcoded values with a "would call Convex monitoring queries" comment).
+- [!] **5.6 Slow query log** — `monitoring.ts` `slowQueryLog` | Returns queries exceeding a threshold. Stub — returns `queries: []`. Zero app/ references.
+- [!] **5.7 Performance metrics** — `monitoring.ts` `performanceMetrics` | Returns avg query time, cache hit rate, error rate. Stub — returns zeros. Zero app/ references.
+- [!] **5.8 Benchmark** — `convex/functions/performance.ts` `benchmark` | Measures query execution time and index usage against the `expenses` table. Working query, but zero app/ references.
+- [!] **5.9 Health check** — `performance.ts` `healthCheck` | Verifies analytics system is operational (index accessibility + expense count). Working query, wired to `convex/http.ts` `/health` endpoint. Not surfaced in the app UI.
+
+> **Note:** The monitoring queries in `monitoring.ts` are stubs that return empty arrays or zeros — they don't actually measure anything. The `performance.ts` queries are real but are developer/ops tooling, not user-facing features. The `usePerformance` composable in `app/composables/` is also a stub (hardcoded values, no Convex API calls). These would need real implementations and an admin/ops dashboard to be surfaced.
+
+### 5c. Removed dead code
+
+The D14 Advanced Integrations module (`convex/functions/integrations.ts`, `bank_api.ts`, `accounting_api.ts`, `travel_api.ts`, `api_gateway.ts`, and orphaned frontend components) was removed as dead code: bank/accounting/travel/payment integrations were dropped per product decision, and OCR/storage/email/analytics/Stripe are implemented as standalone modules without the integrations layer. The D14 spec has been archived to `docs/4-archive/`.
 
 > **Note:** Flow 4.47 was redesigned as a storage quota model and implemented in slice D31. The original time-based retention concept was superseded.
 
@@ -226,5 +249,5 @@ Flows with complete backend implementations but no wired UI, or per-device place
   - `requireAuthenticatedUser` / `requireAuthenticatedOrg` — every Convex function calls these
   - `requireAdmin` — all `admin.*` functions gated
   - `assertOrgAdminAccess` / `assertOrgWriteAccess` — admin-only mutations
-  - `checkPermission(role, perm)` — fine-grained permission strings
-  - Dev bypass via `HHB_DEV_BYPASS=1` env + `bypass` args (to be removed before launch)
+- `checkPermission(role, perm)` — fine-grained permission strings
+- Dev bypass via `HHB_DEV_BYPASS=1` env + `bypass` args — **still present (3 occurrences across `convex/auth.ts` and `convex/functions/`); must be removed before launch**
