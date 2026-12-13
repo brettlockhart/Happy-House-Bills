@@ -3,7 +3,11 @@
 **Date:** 07-November-2026
 **Reviewer:** implementation-reviewer
 **Slice:** D14 — Advanced Integrations
-**Lifecycle:** 04-implemented
+**Lifecycle:** 04-archive (superseded 13-December-2026)
+
+---
+
+> **SUPERSEDED — 13 December 2026.** The D14 Advanced Integrations module has been removed as dead code. Product decision: Happy House Bills does not integrate with banking systems, accounting apps, travel apps, or third-party payment systems (other than Stripe for subscriptions). The module was scaffolded but never functional — mock-only adapters returning hardcoded test data, unregistered permissions, orphaned frontend components, and a stub composable. See `docs/4-archive/d14-advanced-integrations.md` for the full supersession notice. The review below is retained for historical record.
 
 ---
 

@@ -17,7 +17,7 @@ All reviews are complete for D1–D16. The following slices have been promoted t
 - D11 — Advanced Features
 - D12 — Mobile-First UI/UX Shell
 - D13 — Team Workspaces & Collaboration
-- D14 — Advanced Integrations
+- ~~D14 — Advanced Integrations~~ (superseded 13-December-2026 — removed as dead code)
 - D15 — Advanced Analytics & Insights
 - D16 — Performance & Reliability
 - D22 — Notification Preferences & Rich Actions
@@ -71,9 +71,9 @@ All reviews are complete for D1–D16. The following slices have been promoted t
 | D13 — Team Workspaces & Collaboration | Implementation | implementation-reviewer | Pass | 05-November-2026 |
 | D13 — Team Workspaces & Collaboration | Security | security-engineer | Pass | 05-November-2026 |
 | D13 — Team Workspaces & Collaboration | Test Coverage | test-engineer | Pass (27 tests) | 05-November-2026 |
-| D14 — Advanced Integrations | Implementation | implementation-reviewer | Pass | 07-November-2026 |
-| D14 — Advanced Integrations | Security | security-engineer | Pass | 07-November-2026 |
-| D14 — Advanced Integrations | Test Coverage | test-engineer | Pass (8 tests) | 07-November-2026 |
+| D14 — Advanced Integrations | Implementation | implementation-reviewer | ~~Pass~~ Superseded (removed as dead code) | 07-November-2026 |
+| D14 — Advanced Integrations | Security | security-engineer | ~~Pass~~ Superseded | 07-November-2026 |
+| D14 — Advanced Integrations | Test Coverage | test-engineer | ~~Pass (8 tests)~~ Superseded (module removed) | 07-November-2026 |
 | D15 — Advanced Analytics & Insights | Implementation | implementation-reviewer | Pass | 07-November-2026 |
 | D15 — Advanced Analytics & Insights | Security | security-engineer | Pass | 07-November-2026 |
 | D15 — Advanced Analytics & Insights | Test Coverage | test-engineer | Pass (10 utils tests) | 07-November-2026 |

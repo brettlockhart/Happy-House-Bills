@@ -2,7 +2,7 @@
 
 **Project:** Happy House Bills
 **Status:** Active — Phase 1 complete; Phases 3–5 expansion complete; D28/D29 implemented
-**Last updated:** 24-November-2026
+**Last updated:** 13-December-2026
 
 Phases are sequential and build on one another. Each phase ends with a concrete milestone
 before the next begins. All work follows the doc lifecycle (`01-draft` → `02-in-progress` →
@@ -149,7 +149,7 @@ receipt detection warns on duplicates. Deploy from clean repo to production in u
 | D11 — Advanced Features | 03-November-2026 | Implemented |
 | D12 — Mobile-First UI/UX Shell | 04-November-2026 | Implemented |
 | D13 — Team Workspaces & Collaboration | 05-November-2026 | Implemented |
-| D14 — Advanced Integrations | 07-November-2026 | Implemented |
+| D14 — Advanced Integrations | 07-November-2026 | ~~Implemented~~ Superseded (removed as dead code, 13-December-2026) |
 | D15 — Advanced Analytics & Insights | 07-November-2026 | Implemented |
 | D16 — Performance & Reliability | 07-November-2026 | Implemented |
 | D17 — OpenRouter LLM OCR | 07-November-2026 | Implemented |
