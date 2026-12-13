@@ -325,8 +325,212 @@ ReceiptUploader.vue
 
 ---
 
-## 7. Review history
+## 7. Transitive access chain — does the LLM reach systems with secrets?
+
+### The capability question
+
+The OCR handler imports `internal` from `../_generated/api` (line 6). This is the **generated Convex API namespace** — it gives the handler the *capability* to call any internal function in the entire project, including:
+
+```
+internal.functions.subscriptionss.webhook      ← reads STRIPE_SECRET_KEY (subscriptions.ts:168)
+internal.functions.subscriptions.cancel         ← reads STRIPE_SECRET_KEY (subscriptions.ts:75)
+internal.functions.subscriptions.ensureSubscription ← reads STRIPE_SECRET_KEY
+internal.functions.orgs.setSubscriptionRole     ← modifies subscription state
+internal.functions.cleanup.cleanupOrganization ← deletes all org data
+```
+
+So yes — **the Convex runtime the OCR handler runs in has access to systems with secrets.** The `internal` namespace is a capability that could reach Stripe.
+
+### Why the LLM cannot exercise that capability
+
+The `internal` import is a capability available to the *handler code*, not to the LLM. The LLM is a remote HTTP API that returns text. The distinction:
+
+| Layer | Has access to `internal`? | Has access to `process.env`? | Can choose which function runs? |
+|-------|---------------------------|-------------------------------|--------------------------------|
+| Convex runtime (V8 isolate) | Yes — imported at line 6 | Yes | Yes — it's the handler code |
+| Handler code (`ocrOpenRouter.ts`) | Yes — but hardcodes calls | Yes — but never logs/returns them | Yes — but only calls `receiptUpgrades.*` and `dateLearning.*` |
+| LLM (OpenRouter API) | No — it's a remote text API | No — not in the request | No — returns data, not code |
+| LLM response (JSON) | No — parsed by `JSON.parse` (no code execution) | No | No — type-validated by `sanitiseResult` |
+
+### The LLM's entire output surface
+
+The LLM returns a JSON object. The handler does this with it:
+
+```
+LLM HTTP response (text)
+  → JSON.parse()                    — no code execution, just data
+  → sanitiseResult()               — type-validates, strips unknown fields
+  → returns OcrResult              — { store, date, total, lineItems, rawText, ... }
+  → frontend displays it           — Vue {{ }} auto-escapes
+  → applyOcrUpgrade patches expense — { store, date, amount, rawText, lineItems } on one expense document
+```
+
+The LLM cannot:
+- Choose which `ctx.runMutation`/`ctx.runQuery` call to make
+- Inject a call to `internal.functions.subscriptions.webhook`
+- Access `process.env` (it's in the Convex runtime, not in the HTTP request/response)
+- Access the `ctx` object or the `internal` namespace
+- Execute code in the Convex runtime (JSON.parse doesn't execute)
+
+### Transitive import chain from OCR handler
+
+```
+ocrOpenRouter.ts
+  ├─ imports: stripExifJpeg (from uploadReceipt.ts) — EXIF stripping only
+  ├─ imports: internal (from _generated/api) — full namespace, but only receiptUpgrades.* and dateLearning.* are called
+  ├─ imports: requireAuthenticatedOrg (from auth.ts) — auth check
+  │    └─ auth.ts imports: DatabaseReader (type only) — no Stripe, no env vars
+  ├─ calls: receiptUpgrades.assertReceiptWrite — quota check
+  │    └─ receiptUpgrades.ts imports: requireAuthenticatedOrg, shared_constants — no Stripe
+  ├─ calls: receiptUpgrades.consumeOcrQuota — quota decrement
+  ├─ calls: dateLearning.getProfile — date format preference
+  │    └─ dateLearning.ts imports: requireAuthenticatedOrg — no Stripe
+  ├─ calls: receiptUpgrades.applyOcrUpgrade — patches expense document
+  │    └─ patches: expenses table only — no subscriptions, no Stripe
+  └─ fetch: OpenRouter API — sends image + prompt, receives JSON
+
+subscriptions.ts (completely separate module, never imported by ocrOpenRouter.ts)
+  ├─ reads: process.env.STRIPE_SECRET_KEY — line 75, 168
+  ├─ reads: process.env.STRIPE_WEBHOOK_SECRET — line 171
+  └─ no import path from ocrOpenRouter.ts to subscriptions.ts
+```
+
+**No transitive path exists from the LLM to the Stripe token.** The LLM's output flows through a data-only pipeline with no code execution path. The handler code is the gatekeeper, and it hardcodes a narrow set of function calls that never touch Stripe.
+
+---
+
+## 8. Network-path attack surface — does the LLM's connection route provide a bridge to secrets?
+
+### The outbound connection
+
+The OCR handler makes one outbound HTTP request:
+
+```
+Convex V8 isolate
+  → fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${OPENROUTER_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ model, messages: [{ content: [prompt, ...images] }] }),
+    })
+  → receives: text response (JSON)
+  → JSON.parse(response) → sanitiseResult() → return OcrResult
+```
+
+This is a **one-way outbound HTTPS request** with a text response. The connection is:
+- **Outbound only** — the Convex runtime initiates the request; OpenRouter cannot call back
+- **HTTPS/TLS** — the connection is encrypted; interception requires infrastructure compromise
+- **Single request/response** — not a persistent connection, not a WebSocket, not a tunnel
+- **Text response** — consumed by `JSON.parse()` (no code execution) and closed
+
+### What's on the network path
+
+| Data | Direction | Sensitive? | Scoped to? |
+|------|-----------|-----------|------------|
+| `OPENROUTER_API_KEY` | Outbound (Authorization header) | Yes — but only to OpenRouter | OpenRouter API only |
+| Receipt image (base64) | Outbound (request body) | Privacy — personal financial data | OpenRouter only |
+| Extraction prompt | Outbound (request body) | No — hardcoded instructions | OpenRouter only |
+| JSON response | Inbound (response body) | No — receipt fields only | N/A |
+
+The only secret on the network path is the **OpenRouter API key**, which:
+- Is scoped to OpenRouter only — it cannot access Stripe, Convex, the database, or any other system
+- Is sent in the `Authorization` header — the LLM model does not see HTTP headers
+- Travels over HTTPS — TLS-protected in transit
+
+**The Stripe secret key never appears on the network path.** It's read from `process.env.STRIPE_SECRET_KEY` inside the `subscriptions.ts:webhook` mutation — a completely separate Convex function that the OCR handler never calls.
+
+### SSRF analysis — could the `fetch` be redirected to internal services?
+
+| Vector | Exploitable? | Why |
+|--------|-------------|-----|
+| User input controls the URL | No | `baseUrl` comes from `process.env.OPENROUTER_BASE_URL` (line 92), not from request args. No user-supplied argument reaches the URL. |
+| `OPENROUTER_BASE_URL` env var set to internal service | No (via user) | Env vars are set by the Convex deployment admin, not by user input. Requires deployment-level compromise. |
+| DNS poisoning of `openrouter.ai` | No (for Stripe) | Would redirect the `fetch` to the attacker's server. Attacker receives the OpenRouter API key + receipt images. Does NOT reach Stripe — the Stripe key is in `process.env`, not on the network. |
+| TLS interception | No (for Stripe) | Same as DNS poisoning — attacker gets OpenRouter key, not Stripe key. |
+| `fetch` to Convex deployment URL | No | If `OPENROUTER_BASE_URL` were set to the Convex deployment URL, the `fetch` would send OpenRouter API format to `http.ts`, which only accepts `/webhook/clerk` (Svix-signed) and `/health` (GET). The OpenRouter body format would be rejected. |
+
+### Convex runtime isolation
+
+The OCR handler runs in a **Convex V8 isolate** — a sandboxed JavaScript runtime with:
+
+| Property | Value | Effect |
+|----------|-------|--------|
+| File system | No access | Cannot read `.env` files or config |
+| Local network | No access | Cannot reach `localhost`, internal IPs, or other Convex functions via HTTP |
+| `process.env` | Available to handler code only | The LLM (remote API) cannot read it; it's not in the HTTP request |
+| `fetch` | Outbound to public internet only | Cannot reach internal Convex services via HTTP |
+| `ctx` (Convex context) | Available to handler code only | The LLM cannot access `ctx.db`, `ctx.runMutation`, or `ctx.auth` |
+
+The V8 isolate is the trust boundary. Inside it, the handler code has capabilities (env vars, `internal` namespace, `ctx`). Outside it, the LLM has none — it's a remote text API.
+
+### Could the response reach Stripe through a side channel?
+
+After `callOpenRouter()` returns, the handler does:
+
+| Path | What happens with the response | Reaches Stripe? |
+|------|-------------------------------|-----------------|
+| `processReceipt` | Returns `OcrResult` to frontend | No — frontend display only |
+| `reprocessReceipt` | Calls `applyOcrUpgrade` (patches expense) | No — `applyOcrUpgrade` patches the `expenses` table only |
+
+No side-effect path connects the OpenRouter response to Stripe operations. The response data flows only into expense patches and frontend display.
+
+### Could a compromised OpenRouter reach Stripe?
+
+If OpenRouter itself were compromised (rogue employee, data breach, supply chain attack):
+
+| Attack | Possible? | Impact |
+|--------|-----------|--------|
+| Return crafted JSON to trigger Stripe mutation | No | Handler hardcodes all function calls; response is data-only |
+| Return oversized response to crash the handler | Mitigated | `MAX_PROVIDER_RESPONSE_CHARS = 2,000,000` caps response size (line 13) |
+| Return response that causes unhandled exception | No | Handler catches all errors and returns generic messages; no env var leakage |
+| Log receipt images for later access | Yes | Privacy concern — images transit OpenRouter's infrastructure (see §2) |
+| Use the API key to make more OpenRouter calls | Yes | Financial impact (consume credits) — not a data security breach |
+| Use the API key to access Stripe | No | OpenRouter API key is scoped to OpenRouter; it's not a Stripe key |
+
+**A compromised OpenRouter cannot reach the Stripe secret key or trigger Stripe operations.** The only secrets OpenRouter receives are its own API key and the receipt images.
+
+---
+
+## 9. Summary — complete attack surface assessment
+
+### Can the LLM reach secrets?
+
+| Secret | Direct access? | Transitive access? | Via network route? | Via compromised OpenRouter? |
+|--------|---------------|-------------------|---------------------|------------------------------|
+| `STRIPE_SECRET_KEY` | No | No | No | No |
+| `STRIPE_WEBHOOK_SECRET` | No | No | No | No |
+| `OPENROUTER_API_KEY` | No (in header, not prompt) | N/A (it's the LLM's own key) | Yes (on the network path) | Yes (OpenRouter has its own key) |
+| Convex auth tokens | No | No | No | No |
+| Database tables (subscriptions, memberships) | No | No | No | No |
+
+### Why none of these are exploitable
+
+1. **The LLM is a remote text API** — it returns JSON, not code. `JSON.parse()` doesn't execute code.
+2. **The handler hardcodes all function calls** — the LLM cannot choose which Convex mutation runs.
+3. **`sanitiseResult()` type-validates the response** — only known receipt fields are extracted.
+4. **The Convex V8 isolate is the trust boundary** — `process.env`, `ctx`, and `internal` are inside it; the LLM is outside.
+5. **The network path is one-way outbound HTTPS** — the response is consumed as text and the connection closes.
+6. **The OpenRouter API key is scoped to OpenRouter** — it doesn't grant access to Stripe or any other system.
+7. **No user input controls the fetch URL** — SSRF requires deployment-level env var compromise.
+8. **The Stripe key is never on the network path** — it's read from `process.env` inside a separate Convex function the OCR handler never calls.
+
+### What IS at risk
+
+| Asset | Risk | Severity | Mitigation |
+|-------|------|----------|------------|
+| Receipt images | Privacy — transit OpenRouter infrastructure | Medium | Receipt editor tool (§5); ZDR; privacy disclosure |
+| OpenRouter API key | Financial — unauthorised LLM calls | Low | Key rotation; scoped to OpenRouter only |
+| Expense data integrity | LLM returns wrong amounts/dates | Low | User reviews all data before saving; `ocrNeedsReview` flag |
+| `rawText` XSS (latent) | Not exploitable now; risk if `v-html` added | Low (latent) | ESLint ban on `v-html`; CSP header; integration test |
+
+---
+
+## 10. Review history
 
 | Date | Reviewer | Type | Verdict |
 |------|---------|------|---------|
 | 13-December-2026 | self (inline analysis) | Attack surface analysis | No exploitable path to Stripe/system APIs found; XSS not exploitable (Vue auto-escapes); privacy gaps identified with remediation plan |
+| 13-December-2026 | self (inline analysis) | Transitive access chain | LLM has no transitive path to Stripe — handler hardcodes function calls; LLM output is data-only |
+| 13-December-2026 | self (inline analysis) | Network-path attack surface | No SSRF, no bridge to secrets via network route; OpenRouter API key is scoped to OpenRouter only; Stripe key never on network path; Convex V8 isolate is the trust boundary |
