@@ -1,13 +1,15 @@
 ---
-status: Draft
+status: Superseded
 package: integrations
 priority: P0
 created: 05-November-2026
-updated: 05-November-2026
-tags: [integrations, backend, api-gateway]
+updated: 13-December-2026
+tags: [integrations, backend, api-gateway, archived, superseded]
 ---
 
-# Integration Spec
+# Integration Spec (SUPERSEDED)
+
+> **Superseded — 13 December 2026.** This spec documented the D14 Advanced Integrations module, which has been removed as dead code. See `docs/4-archive/d14-advanced-integrations.md` for the full supersession notice. Product decision: Happy House Bills does not integrate with banking systems, accounting apps, travel apps, or third-party payment systems (other than Stripe for subscriptions). OCR, storage, email, and analytics are implemented as standalone modules without the `integrations.ts` layer.
 
 ## Purpose
 

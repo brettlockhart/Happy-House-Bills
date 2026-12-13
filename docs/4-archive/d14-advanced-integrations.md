@@ -1,20 +1,34 @@
 ---
-description: Advanced integrations with third-party services (bank feeds, accounting, travel APIs)
+description: Advanced integrations with third-party services (bank feeds, accounting, travel APIs) — SUPERSEDED
 mode: primary
-status: Implemented
-lifecycle: 04-implemented
+status: Superseded
+lifecycle: 04-archive
 phase: Phase 3
 slice: D14
 created: 05-November-2026
-updated: 07-November-2026
+updated: 13-December-2026
 depends_on: [D1, D13]
 blocks: []
 owner: backend-engineer
 priority: P0
-tags: [integrations, backend, api-gateway]
+tags: [integrations, backend, api-gateway, archived, superseded]
 ---
 
-# D14 — Advanced Integrations
+# D14 — Advanced Integrations (SUPERSEDED)
+
+> **Superseded — 13 December 2026.** The D14 Advanced Integrations module was removed as dead code. Product decision: Happy House Bills does not integrate with banking systems, accounting apps, travel apps, or third-party payment systems (other than Stripe for subscriptions). The features that D14 attempted to abstract (OCR, storage, email, analytics) are already implemented as standalone modules without the `integrations.ts` layer:
+>
+> - **OCR** — `convex/functions/ocr.ts` + `convex/functions/ocrOpenRouter.ts` (OpenRouter API)
+> - **Storage** — Convex native `ctx.storage` (R2) across 6 modules
+> - **Email** — `convex/functions/email.ts` (Resend API)
+> - **Analytics** — `convex/functions/analytics.ts` (internal Convex queries only, no third-party)
+> - **Subscriptions** — `convex/functions/subscriptions.ts` (Stripe checkout + HMAC webhook verification)
+>
+> The following files were removed: `convex/functions/integrations.ts`, `bank_api.ts`, `accounting_api.ts`, `travel_api.ts`, `api_gateway.ts`, `app/utils/api-gateway.ts`, `app/composables/useIntegrations.ts`, `app/components/IntegrationDashboard.vue`, `__tests__/convex/integrations.test.ts`, and the `integrations`, `integrationSyncLogs`, `webhooks` schema tables.
+>
+> The backend adapters were mock stubs returning hardcoded test data with `setTimeout` delays — no real Plaid/Yodlee/QuickBooks/Xero/Skyscanner API calls existed. The `integration:read/create/update/delete` permissions were never registered in `ROLE_PERMISSIONS`, making the module non-functional even if surfaced.
+
+## Original Specification
 
 ## Purpose
 
@@ -84,21 +98,23 @@ Implement external service integrations to connect Happy House Bills with third-
 - [x] Connection testing — Each provider type has a testable connection endpoint
 - [x] Multi-org support — Each organisation can have independent integrations with independent configurations
 
+> **Note:** All acceptance criteria were marked `[x]` at the time of promotion, but the implementation was a scaffolded skeleton: mock adapters returning hardcoded test data, orphaned frontend components, a stub composable returning empty arrays, and unregistered permissions that made the module non-functional. The criteria did not accurately reflect the state of the code.
+
 ## Files Created/Modified
 
-| Path | Action |
-|------|--------|
-| `convex/functions/api-gateway.ts` | Create — HTTP client with retry, timeout, error handling |
-| `convex/functions/integrations.ts` | Create — integration CRUD, sync, webhooks |
-| `convex/functions/bank-api.ts` | Create — Plaid/Yodlee/mock banking adapter |
-| `convex/functions/accounting-api.ts` | Create — QuickBooks/Xero/Wave/mock accounting adapter |
-| `convex/functions/travel-api.ts` | Create — Skyscanner/Expedia/Travelport/mock travel adapter |
-| `app/components/IntegrationDashboard.vue` | Create — admin dashboard for integration management |
-| `app/composables/useIntegrations.ts` | Create — Vue composable for integration operations |
-| `app/utils/api-gateway.ts` | Create — frontend ApiGateway class |
-| `docs/specs/integrations/integration-spec.md` | Create — integration spec |
-| `__tests__/convex/integrations.test.ts` | Create — integration unit tests |
-| `convex/schema.ts` | Modify — added integrations, integrationSyncLogs, webhooks tables |
+| Path | Action | Disposition |
+|------|--------|-------------|
+| `convex/functions/api-gateway.ts` | Create — HTTP client with retry, timeout, error handling | **Removed** |
+| `convex/functions/integrations.ts` | Create — integration CRUD, sync, webhooks | **Removed** |
+| `convex/functions/bank-api.ts` | Create — Plaid/Yodlee/mock banking adapter | **Removed** |
+| `convex/functions/accounting-api.ts` | Create — QuickBooks/Xero/Wave/mock accounting adapter | **Removed** |
+| `convex/functions/travel-api.ts` | Create — Skyscanner/Expedia/Travelport/mock travel adapter | **Removed** |
+| `app/components/IntegrationDashboard.vue` | Create — admin dashboard for integration management | **Removed** |
+| `app/composables/useIntegrations.ts` | Create — Vue composable for integration operations | **Removed** |
+| `app/utils/api-gateway.ts` | Create — frontend ApiGateway class | **Removed** |
+| `docs/specs/integrations/integration-spec.md` | Create — integration spec | Unchanged |
+| `__tests__/convex/integrations.test.ts` | Create — integration unit tests | **Removed** |
+| `convex/schema.ts` | Modify — added integrations, integrationSyncLogs, webhooks tables | **Tables removed** |
 
 ## Open Questions
 
@@ -154,3 +170,9 @@ Implement external service integrations to connect Happy House Bills with third-
 - INT-Q1 — OAuth 2.0 with encrypted credentials in Convex DB → Resolved
 - INT-Q2 — Adapter pattern with common interface → Resolved
 - INT-Q3 — Per-org rate limits with retry + exponential backoff → Resolved
+
+### Superseded — 13-December-2026
+
+**Reason:** Product decision to not integrate with banking systems, accounting apps, travel apps, or third-party payment systems (other than Stripe for subscriptions). The D14 module was dead code: mock-only adapters with no real API calls, unregistered permissions making it non-functional, orphaned frontend components never mounted, and a stub composable returning empty arrays. OCR, storage, email, analytics, and Stripe subscriptions are implemented as standalone modules without the `integrations.ts` layer.
+
+**Files removed:** `convex/functions/integrations.ts`, `bank_api.ts`, `accounting_api.ts`, `travel_api.ts`, `api_gateway.ts`, `app/utils/api-gateway.ts`, `app/composables/useIntegrations.ts`, `app/components/IntegrationDashboard.vue`, `__tests__/convex/integrations.test.ts`. Schema tables `integrations`, `integrationSyncLogs`, `webhooks` removed from `convex/schema.ts`.

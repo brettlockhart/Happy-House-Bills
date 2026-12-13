@@ -212,25 +212,7 @@ Gated by `ROLES.ADMIN` on `memberships.role` and `assertOrgAdminAccess()`.
 
 Flows with complete backend implementations but no wired UI, or per-device placeholders pending a product decision:
 
-### 5a. Third-party integrations
-
-- [!] **5.1 List integrations** — `convex/functions/integrations.ts` `listIntegrations` | Org-scoped, admin-gated (`integration:read` permission + `assertOrgAdminAccess`). Supports filtering by type (bank, accounting, travel, payment, OCR, storage, email, analytics). Zero UI references.
-- [!] **5.2 Create integration** — `integrations.ts` `createIntegration` | Connect a third-party service; `integration:create` permission. Zero UI references.
-- [!] **5.3 Update integration** — `integrations.ts` `updateIntegration` | `integration:update` permission. Zero UI references.
-- [!] **5.4 Delete integration** — `integrations.ts` `deleteIntegration` | `integration:delete` permission. Zero UI references.
-- [!] **5.5 View sync logs** — `integrations.ts` `getSyncLogs` | Per-integration sync history (`integrationSyncLogs` table). Zero UI references.
-- [!] **5.6 List webhooks** — `integrations.ts` `listWebhooks` | Registered webhooks per integration. Zero UI references.
-- [!] **5.7 Test integration connection** — `integrations.ts` `testConnection` | Probes connectivity before enabling. Zero UI references.
-
-> **Note:** The `integration:read`, `integration:create`, `integration:update`, and `integration:delete` permissions are **not registered** in `shared_constants.ts` `ROLE_PERMISSIONS`. Until they are added to the admin role, every `checkPermission` call in `integrations.ts` returns `false` and the module throws "Insufficient permissions" — even for org admins. The module is structurally complete (schema tables `integrations` + `integrationSyncLogs`, 13 exports, 339 lines) but non-functional.
-
-### 5b. Operational monitoring
-
-- [!] **5.8 Circuit breaker status** — `convex/functions/monitoring.ts` `circuitBreakerStatus` | Returns circuit states (closed/open/half-open). Zero UI references.
-- [!] **5.9 Slow query log** — `monitoring.ts` `slowQueryLog` | Queries exceeding threshold (default 1000 ms). Zero UI references.
-- [!] **5.10 Performance metrics** — `monitoring.ts` `performanceMetrics` | Avg query time, cache hit rate, error rate. Zero UI references.
-- [!] **5.11 Benchmark** — `convex/functions/performance.ts` `benchmark` | Measures query execution time and index usage. Zero UI references.
-- [!] **5.12 Health check** — `performance.ts` `healthCheck` | Verifies analytics system operational status. Zero UI references.
+*(none — all implementable flows are now surfaced. The D14 Advanced Integrations module (`convex/functions/integrations.ts`, `bank_api.ts`, `accounting_api.ts`, `travel_api.ts`, `api_gateway.ts`, and orphaned frontend components) was removed as dead code: bank/accounting/travel/payment integrations were dropped per product decision, and OCR/storage/email/analytics/Stripe are implemented as standalone modules without the integrations layer. The D14 spec has been archived to `docs/4-archive/`.)*
 
 > **Note:** Flow 4.47 was redesigned as a storage quota model and implemented in slice D31. The original time-based retention concept was superseded.
 

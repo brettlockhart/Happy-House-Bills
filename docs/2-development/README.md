@@ -31,7 +31,7 @@ Happy House Bills is a web app for couples to track shared household spending, s
 | P0 | Expense Categories Enhancement | `docs/2-development/04-implemented/d20-expense-categories-enhancement.md` | 04-implemented | ✅ D20 complete |
 | P0 | Mobile-first UI/UX shell | `tech-specs/frontend/mobile-compat.md` | 04-implemented | ✅ D12 complete |
 | P0 | Team Workspaces & Collaboration | `tech-specs/teams/team-workspaces.md` | 04-implemented | ✅ D13 complete |
-| P0 | Advanced Integrations | `docs/2-development/04-implemented/d14-advanced-integrations.md` | 04-implemented | ✅ D14 complete |
+| P0 | Advanced Integrations | `docs/4-archive/d14-advanced-integrations.md` | 04-archive | ⚠️ D14 superseded — removed as dead code (13-Dec-2026) |
 | P0 | Advanced Analytics & Insights | `docs/2-development/04-implemented/d15-advanced-analytics-insights.md` | 04-implemented | ✅ D15 complete |
 | P0 | Analytics Export & Custom Reports | `docs/2-development/04-implemented/d21-analytics-export-reports.md` | 04-implemented | ✅ D21 complete |
 | P0 | Notification Preferences & Rich Actions | `docs/2-development/04-implemented/d22-notification-preferences-rich-actions.md` | 04-implemented | ✅ D22 complete |
@@ -70,7 +70,7 @@ Active reviews are tracked in [`supporting-docs/reviews/README.md`](supporting-d
 | D11 — Advanced Features | 03-November-2026 | implementation-reviewer | Pass |
 | D12 — Mobile-First UI/UX Shell | 04-November-2026 | implementation-reviewer | Pass |
 | D13 — Team Workspaces & Collaboration | 05-November-2026 | implementation-reviewer | Pass |
-| D14 — Advanced Integrations | 07-November-2026 | implementation-reviewer | Pass |
+| D14 — Advanced Integrations | 07-November-2026 | implementation-reviewer | Pass (superseded 13-Dec-2026 — removed as dead code) |
 | D15 — Advanced Analytics & Insights | 07-November-2026 | implementation-reviewer | Pass |
 | D16 — Performance & Reliability | 07-November-2026 | implementation-reviewer | Pass |
 | D17 — OpenRouter LLM OCR | 07-November-2026 | implementation-reviewer | Pass |
