@@ -73,6 +73,22 @@ interface OcrUsageRow {
   nearLimit: boolean;
 }
 
+interface OcrAbuseAlert {
+  userId: string;
+  scans: number;
+}
+
+interface AuthSettings {
+  minLength: number;
+  requireUppercase: boolean;
+  requireLowercase: boolean;
+  requireNumber: boolean;
+  requireSymbol: boolean;
+  minScore: number;
+  maxAttempts: number;
+  lockTimeMinutes: number;
+}
+
 interface InviteRow {
   _id: string;
   orgId: string;
@@ -91,8 +107,39 @@ const stats = ref<Stats | null>(null);
 const securityEvents = ref<SecurityEvent[]>([]);
 const securityStats = ref<SecurityStats | null>(null);
 const ocrUsage = ref<OcrUsageRow[]>([]);
+const ocrAbuseAlerts = ref<OcrAbuseAlert[]>([]);
 const ocrDefaultLimit = ref(500);
 const ocrAbuseThreshold = ref(400);
+const authSettings = ref<AuthSettings | null>(null);
+const authSettingsForm = ref<AuthSettings>({
+  minLength: 8,
+  requireUppercase: true,
+  requireLowercase: true,
+  requireNumber: true,
+  requireSymbol: false,
+  minScore: 3,
+  maxAttempts: 10,
+  lockTimeMinutes: 15,
+});
+const authSettingsSaving = ref(false);
+
+const SUBSCRIPTION_STATUSES = ["none", "active", "trialing", "past_due", "cancelled", "expired", "local_test"] as const;
+type SubscriptionStatus = typeof SUBSCRIPTION_STATUSES[number];
+
+const subscriptionDialog = ref<{
+  isOpen: boolean;
+  userId: string;
+  email: string;
+  status: SubscriptionStatus;
+  endsAt: string;
+}>({
+  isOpen: false,
+  userId: "",
+  email: "",
+  status: "none",
+  endsAt: "",
+});
+const subscriptionSaving = ref(false);
 const invites = ref<InviteRow[]>([]);
 const loading = ref(true);
 const error = ref<string | null>(null);
@@ -170,6 +217,10 @@ async function loadData() {
     ocrUsage.value = ocrData.usage;
     ocrDefaultLimit.value = ocrData.defaultLimit;
     ocrAbuseThreshold.value = ocrData.abuseThreshold;
+    ocrAbuseAlerts.value = await convexClient.query(api.admin.getOcrAbuseAlerts, { sessionToken: token ?? "" }) as OcrAbuseAlert[];
+    const loadedAuthSettings = await convexClient.query(api.admin.getAuthSettings, { sessionToken: token ?? "" }) as AuthSettings;
+    authSettings.value = loadedAuthSettings;
+    authSettingsForm.value = { ...loadedAuthSettings };
     invites.value = await convexClient.query(api.admin.listInvites, { sessionToken: token ?? "" }) as InviteRow[];
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Failed to load data";
@@ -182,7 +233,7 @@ const isLastAdmin = computed(() => stats.value?.adminCount === 1);
 
 async function handleDeleteSession(sessionId: string) {
   try {
-    await convexClient.mutation(api.admin.deleteSession, { sessionId: sessionId as never });
+    await convexClient.mutation(api.admin.deleteSession, { sessionId: sessionId as never, sessionToken: sessionToken.value ?? "" });
     await loadData();
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Failed to delete session";
@@ -227,6 +278,18 @@ async function handleArchiveUser(userId: string) {
     variant: "danger",
     action: async () => {
       await convexClient.mutation(api.admin.archiveUser, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
+    },
+  });
+}
+
+async function handleDeleteUser(userId: string) {
+  showConfirm({
+    title: "Delete User",
+    message: "This will permanently remove the user and their sessions. This cannot be undone.",
+    confirmLabel: "Delete",
+    variant: "danger",
+    action: async () => {
+      await convexClient.mutation(api.admin.deleteUser, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
     },
   });
 }
@@ -297,6 +360,93 @@ async function handleCancelInvite(inviteId: string) {
   });
 }
 
+async function handleSaveAuthSettings() {
+  const form = authSettingsForm.value;
+  if (!Number.isInteger(form.minLength) || form.minLength < 1) {
+    error.value = "Minimum length must be a positive integer.";
+    return;
+  }
+  if (!Number.isInteger(form.minScore) || form.minScore < 0 || form.minScore > 4) {
+    error.value = "Password score must be an integer between 0 and 4.";
+    return;
+  }
+  if (!Number.isInteger(form.maxAttempts) || form.maxAttempts < 1) {
+    error.value = "Max attempts must be a positive integer.";
+    return;
+  }
+  if (!Number.isInteger(form.lockTimeMinutes) || form.lockTimeMinutes < 1) {
+    error.value = "Lock time must be a positive integer (minutes).";
+    return;
+  }
+  authSettingsSaving.value = true;
+  try {
+    await convexClient.mutation(api.admin.updateAuthSettings, {
+      minLength: form.minLength,
+      requireUppercase: form.requireUppercase,
+      requireLowercase: form.requireLowercase,
+      requireNumber: form.requireNumber,
+      requireSymbol: form.requireSymbol,
+      minScore: form.minScore,
+      maxAttempts: form.maxAttempts,
+      lockTimeMinutes: form.lockTimeMinutes,
+      sessionToken: sessionToken.value ?? "",
+    });
+    await loadData();
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to save auth settings";
+  } finally {
+    authSettingsSaving.value = false;
+  }
+}
+
+function handleEditSubscription(user: UserRow) {
+  const current = (user.subscriptionStatus as SubscriptionStatus) || "none";
+  subscriptionDialog.value = {
+    isOpen: true,
+    userId: user._id,
+    email: user.email,
+    status: SUBSCRIPTION_STATUSES.includes(current) ? current : "none",
+    endsAt: user.subscriptionEndsAt ? new Date(user.subscriptionEndsAt).toISOString().slice(0, 10) : "",
+  };
+}
+
+function handleCloseSubscription() {
+  subscriptionDialog.value.isOpen = false;
+}
+
+async function handleSaveSubscription() {
+  const dlg = subscriptionDialog.value;
+  if (!dlg.userId) return;
+  if (!SUBSCRIPTION_STATUSES.includes(dlg.status)) {
+    error.value = "Invalid subscription status.";
+    return;
+  }
+  let endsAt: number | undefined;
+  if (dlg.endsAt) {
+    const parsed = new Date(dlg.endsAt + "T23:59:59Z").getTime();
+    if (isNaN(parsed)) {
+      error.value = "Invalid subscription end date.";
+      return;
+    }
+    endsAt = parsed;
+  }
+  subscriptionSaving.value = true;
+  try {
+    await convexClient.mutation(api.admin.updateSubscriptionStatus, {
+      userId: dlg.userId as never,
+      subscriptionStatus: dlg.status,
+      subscriptionEndsAt: endsAt,
+      sessionToken: sessionToken.value ?? "",
+    });
+    subscriptionDialog.value.isOpen = false;
+    await loadData();
+  } catch (e: unknown) {
+    error.value = (e as Error)?.message || "Failed to update subscription status";
+  } finally {
+    subscriptionSaving.value = false;
+  }
+}
+
 function userStatusText(status: string): string {
   if (status === "disabled") return "Disabled";
   if (status === "archived") return "Archived";
@@ -344,6 +494,17 @@ function viewSessions(userId: string) {
 const filteredSessions = computed(() => {
   if (!selectedUserId.value) return sessions.value;
   return sessions.value.filter((s) => s.userId === selectedUserId.value);
+});
+
+const ocrAbuseAlertsEnriched = computed(() => {
+  return ocrAbuseAlerts.value.map((a) => {
+    const user = users.value.find((u) => u._id === a.userId);
+    return {
+      userId: a.userId,
+      email: user?.email ?? a.userId.slice(0, 12) + "...",
+      scans: a.scans,
+    };
+  });
 });
 
 onMounted(loadData);
@@ -447,6 +608,13 @@ onMounted(loadData);
                 >
                   {{ selectedUserId === user._id ? 'Hide' : 'Sessions' }}
                 </button>
+                <button
+                  class="admin-btn admin-btn--sm"
+                  :aria-label="`Edit subscription for ${user.email}`"
+                  @click="handleEditSubscription(user)"
+                >
+                  Subscription
+                </button>
                 <!-- Lifecycle actions based on user status -->
                 <button
                   v-if="isActive(user.userStatus)"
@@ -454,6 +622,16 @@ onMounted(loadData);
                   @click="handleDisableUser(user._id)"
                 >
                   Disable
+                </button>
+                <button
+                  v-if="isActive(user.userStatus)"
+                  class="admin-btn admin-btn--sm admin-btn--danger"
+                  :disabled="user.isAdmin && isLastAdmin"
+                  :title="user.isAdmin && isLastAdmin ? 'Cannot delete the last admin' : ''"
+                  :aria-label="`Delete user ${user.email}`"
+                  @click="handleDeleteUser(user._id)"
+                >
+                  Delete
                 </button>
                 <button
                   v-if="user.userStatus === 'disabled'"
@@ -468,6 +646,16 @@ onMounted(loadData);
                   @click="handleArchiveUser(user._id)"
                 >
                   Archive
+                </button>
+                <button
+                  v-if="user.userStatus === 'disabled'"
+                  class="admin-btn admin-btn--sm admin-btn--danger"
+                  :disabled="user.isAdmin && isLastAdmin"
+                  :title="user.isAdmin && isLastAdmin ? 'Cannot delete the last admin' : ''"
+                  :aria-label="`Delete user ${user.email}`"
+                  @click="handleDeleteUser(user._id)"
+                >
+                  Delete
                 </button>
                 <button
                   v-if="user.userStatus === 'archived'"
@@ -623,6 +811,151 @@ onMounted(loadData);
         </table>
       </section>
 
+      <!-- OCR Abuse Alerts -->
+      <section v-if="ocrAbuseAlertsEnriched.length > 0" class="admin-section">
+        <h2 class="admin-section__title">OCR Abuse Alerts</h2>
+        <p class="admin-stat__label">
+          Users who have exceeded {{ ocrAbuseThreshold }} scans this month.
+        </p>
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Scans this month</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="alert in ocrAbuseAlertsEnriched" :key="alert.userId">
+              <td class="admin-table__email">{{ alert.email }}</td>
+              <td>
+                <span class="admin-badge admin-badge--warn">{{ alert.scans }}</span>
+              </td>
+              <td class="admin-table__actions">
+                <button
+                  class="admin-btn admin-btn--sm"
+                  :aria-label="`Grant more scans to ${alert.email}`"
+                  @click="handleGrantOcrIncrease(alert.userId)"
+                >
+                  Grant more
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Auth Settings (password policy) -->
+      <section v-if="authSettings" class="admin-section">
+        <h2 class="admin-section__title">Auth Settings</h2>
+        <p class="admin-stat__label">Password policy and account lockout configuration.</p>
+
+        <div class="admin-form">
+          <div class="admin-form__row">
+            <label class="hhb-field">
+              <span class="admin-form__label">Minimum length</span>
+              <input
+                v-model.number="authSettingsForm.minLength"
+                type="number"
+                min="1"
+                class="hhb-input admin-form__input"
+                :aria-label="'Minimum password length'"
+                :disabled="authSettingsSaving"
+              >
+            </label>
+            <label class="hhb-field">
+              <span class="admin-form__label">Min score (0–4)</span>
+              <input
+                v-model.number="authSettingsForm.minScore"
+                type="number"
+                min="0"
+                max="4"
+                class="hhb-input admin-form__input"
+                :aria-label="'Minimum password score'"
+                :disabled="authSettingsSaving"
+              >
+            </label>
+            <label class="hhb-field">
+              <span class="admin-form__label">Max sign-in attempts</span>
+              <input
+                v-model.number="authSettingsForm.maxAttempts"
+                type="number"
+                min="1"
+                class="hhb-input admin-form__input"
+                :aria-label="'Maximum sign-in attempts before lock'"
+                :disabled="authSettingsSaving"
+              >
+            </label>
+            <label class="hhb-field">
+              <span class="admin-form__label">Lock time (minutes)</span>
+              <input
+                v-model.number="authSettingsForm.lockTimeMinutes"
+                type="number"
+                min="1"
+                class="hhb-input admin-form__input"
+                :aria-label="'Account lock time in minutes'"
+                :disabled="authSettingsSaving"
+              >
+            </label>
+          </div>
+
+          <div class="admin-form__checks">
+            <label class="admin-form__check">
+              <input
+                v-model="authSettingsForm.requireUppercase"
+                type="checkbox"
+                :disabled="authSettingsSaving"
+              >
+              Require uppercase
+            </label>
+            <label class="admin-form__check">
+              <input
+                v-model="authSettingsForm.requireLowercase"
+                type="checkbox"
+                :disabled="authSettingsSaving"
+              >
+              Require lowercase
+            </label>
+            <label class="admin-form__check">
+              <input
+                v-model="authSettingsForm.requireNumber"
+                type="checkbox"
+                :disabled="authSettingsSaving"
+              >
+              Require number
+            </label>
+            <label class="admin-form__check">
+              <input
+                v-model="authSettingsForm.requireSymbol"
+                type="checkbox"
+                :disabled="authSettingsSaving"
+              >
+              Require symbol
+            </label>
+          </div>
+
+          <div class="admin-form__actions">
+            <button
+              type="button"
+              class="admin-btn admin-btn--sm"
+              :disabled="authSettingsSaving"
+              @click="authSettingsForm = { ...authSettings! }"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              class="admin-btn admin-btn--sm"
+              :disabled="authSettingsSaving"
+              :aria-label="'Save auth settings'"
+              @click="handleSaveAuthSettings"
+            >
+              {{ authSettingsSaving ? "Saving..." : "Save" }}
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- Invite Management -->
       <section class="admin-section">
         <h2 class="admin-section__title">Invitations</h2>
@@ -681,6 +1014,83 @@ onMounted(loadData);
       @close="handleCloseConfirm"
       @confirm="handleConfirmAction"
     />
+
+    <!-- Subscription edit dialog -->
+    <Teleport to="body">
+      <div
+        v-if="subscriptionDialog.isOpen"
+        class="admin-sub-modal"
+        @click.self="handleCloseSubscription"
+      >
+        <div
+          class="admin-sub-modal__panel"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit subscription status"
+        >
+          <div class="admin-sub-modal__header">
+            <h2 class="admin-sub-modal__title">Edit Subscription</h2>
+            <button
+              class="admin-sub-modal__close"
+              aria-label="Close"
+              :disabled="subscriptionSaving"
+              @click="handleCloseSubscription"
+            >&#10005;</button>
+          </div>
+
+          <form class="admin-sub-modal__body" @submit.prevent="handleSaveSubscription">
+            <p class="admin-sub-modal__message">
+              Update subscription for <strong>{{ subscriptionDialog.email }}</strong>.
+              This gates paid features for the user.
+            </p>
+
+            <div class="admin-form__row">
+              <label class="hhb-field">
+                <span class="admin-form__label">Status</span>
+                <select
+                  v-model="subscriptionDialog.status"
+                  class="hhb-input admin-form__input"
+                  :disabled="subscriptionSaving"
+                  aria-label="Subscription status"
+                >
+                  <option v-for="s in SUBSCRIPTION_STATUSES" :key="s" :value="s">{{ s }}</option>
+                </select>
+              </label>
+              <label class="hhb-field">
+                <span class="admin-form__label">Ends at (optional)</span>
+                <input
+                  v-model="subscriptionDialog.endsAt"
+                  type="date"
+                  class="hhb-input admin-form__input"
+                  :disabled="subscriptionSaving"
+                  aria-label="Subscription end date"
+                >
+              </label>
+            </div>
+          </form>
+
+          <div class="admin-sub-modal__actions">
+            <button
+              type="button"
+              class="admin-btn admin-btn--sm"
+              :disabled="subscriptionSaving"
+              @click="handleCloseSubscription"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="admin-btn admin-btn--sm"
+              :disabled="subscriptionSaving"
+              :aria-label="'Save subscription status'"
+              @click="handleSaveSubscription"
+            >
+              {{ subscriptionSaving ? "Saving..." : "Save" }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -886,6 +1296,61 @@ onMounted(loadData);
   background: var(--hhb-color-warning-subtle);
 }
 
+.admin-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-4);
+  padding: var(--hhb-space-4);
+  background: var(--hhb-color-bg-elevated);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+}
+
+.admin-form__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--hhb-space-3);
+}
+
+.admin-form__label {
+  display: block;
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+  margin-bottom: var(--hhb-space-1);
+}
+
+.admin-form__input {
+  width: 100%;
+  min-height: 2.5rem;
+}
+
+.admin-form__checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hhb-space-4);
+}
+
+.admin-form__check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text);
+  cursor: pointer;
+}
+
+.admin-form__check input[type="checkbox"] {
+  width: 1.125rem;
+  height: 1.125rem;
+  cursor: pointer;
+}
+
+.admin-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--hhb-space-3);
+}
+
 .admin-stat__label {
   font-size: var(--hhb-text-xs);
   color: var(--hhb-color-text-muted);
@@ -917,5 +1382,76 @@ onMounted(loadData);
   .admin-table td {
     padding: var(--hhb-space-1) var(--hhb-space-2);
   }
+}
+
+.admin-sub-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  background: rgba(28, 25, 23, 0.5);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--hhb-space-4);
+}
+
+.admin-sub-modal__panel {
+  width: 100%;
+  max-width: 28rem;
+  background: var(--hhb-color-bg-elevated);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius-lg);
+  box-shadow: var(--hhb-shadow-xl);
+  overflow: hidden;
+}
+
+.admin-sub-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--hhb-space-4) var(--hhb-space-5);
+  border-bottom: 1px solid var(--hhb-color-border);
+}
+
+.admin-sub-modal__title {
+  font-size: var(--hhb-text-lg);
+  font-weight: var(--hhb-font-semibold);
+  margin: 0;
+}
+
+.admin-sub-modal__close {
+  background: none;
+  border: none;
+  color: var(--hhb-color-text-muted);
+  cursor: pointer;
+  font-size: 1.25rem;
+  padding: 0;
+  min-height: 32px;
+  min-width: 32px;
+  line-height: 1;
+}
+
+.admin-sub-modal__close:hover {
+  color: var(--hhb-color-text);
+}
+
+.admin-sub-modal__body {
+  padding: var(--hhb-space-5);
+}
+
+.admin-sub-modal__message {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text);
+  margin: 0 0 var(--hhb-space-4);
+  line-height: var(--hhb-leading-normal);
+}
+
+.admin-sub-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--hhb-space-3);
+  padding: var(--hhb-space-4) var(--hhb-space-5);
+  border-top: 1px solid var(--hhb-color-border);
 }
 </style>

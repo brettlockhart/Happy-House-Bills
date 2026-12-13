@@ -306,6 +306,8 @@ export const purgeUser = mutation({
   },
 });
 
+const VALID_SUBSCRIPTION_STATUSES = ["none", "active", "trialing", "past_due", "cancelled", "expired", "local_test"];
+
 export const updateSubscriptionStatus = mutation({
   args: {
     userId: v.id("authUsers"),
@@ -315,6 +317,12 @@ export const updateSubscriptionStatus = mutation({
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, args.sessionToken);
+    if (!VALID_SUBSCRIPTION_STATUSES.includes(args.subscriptionStatus)) {
+      throw new Error(`Invalid subscription status. Must be one of: ${VALID_SUBSCRIPTION_STATUSES.join(", ")}`);
+    }
+    if (args.subscriptionEndsAt !== undefined && !Number.isFinite(args.subscriptionEndsAt)) {
+      throw new Error("Subscription end date must be a valid timestamp.");
+    }
     await ctx.db.patch(args.userId, {
       subscriptionStatus: args.subscriptionStatus,
       subscriptionEndsAt: args.subscriptionEndsAt,
@@ -352,19 +360,30 @@ export const getAuthSettings = query({
       .query("authSettings")
       .filter((q) => q.eq(q.field("key"), "passwordPolicy"))
       .first();
+    const defaults = {
+      minLength: 8,
+      requireUppercase: true,
+      requireLowercase: true,
+      requireNumber: true,
+      requireSymbol: false,
+      minScore: 3,
+      maxAttempts: 10,
+      lockTimeMinutes: 15,
+    };
     if (!settings) {
-      return {
-        minLength: 8,
-        requireUppercase: true,
-        requireLowercase: true,
-        requireNumber: true,
-        requireSymbol: false,
-        minScore: 3,
-        maxAttempts: 10,
-        lockTimeMinutes: 15,
-      };
+      return defaults;
     }
-    return settings.value;
+    const v = settings.value as Record<string, unknown>;
+    return {
+      minLength: typeof v.minLength === "number" ? v.minLength : defaults.minLength,
+      requireUppercase: typeof v.requireUppercase === "boolean" ? v.requireUppercase : defaults.requireUppercase,
+      requireLowercase: typeof v.requireLowercase === "boolean" ? v.requireLowercase : defaults.requireLowercase,
+      requireNumber: typeof v.requireNumber === "boolean" ? v.requireNumber : defaults.requireNumber,
+      requireSymbol: typeof v.requireSymbol === "boolean" ? v.requireSymbol : defaults.requireSymbol,
+      minScore: typeof v.minScore === "number" ? v.minScore : defaults.minScore,
+      maxAttempts: typeof v.maxAttempts === "number" ? v.maxAttempts : defaults.maxAttempts,
+      lockTimeMinutes: typeof v.lockTimeMinutes === "number" ? v.lockTimeMinutes : defaults.lockTimeMinutes,
+    };
   },
 });
 
@@ -421,15 +440,37 @@ export const updateAuthSettings = mutation({
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx, args.sessionToken);
+    if (!Number.isInteger(args.minLength) || args.minLength < 1) {
+      throw new Error("Minimum length must be a positive integer.");
+    }
+    if (!Number.isInteger(args.minScore) || args.minScore < 0 || args.minScore > 4) {
+      throw new Error("Password score must be an integer between 0 and 4.");
+    }
+    if (!Number.isInteger(args.maxAttempts) || args.maxAttempts < 1) {
+      throw new Error("Max attempts must be a positive integer.");
+    }
+    if (!Number.isInteger(args.lockTimeMinutes) || args.lockTimeMinutes < 1) {
+      throw new Error("Lock time must be a positive integer (minutes).");
+    }
+    const policy = {
+      minLength: args.minLength,
+      requireUppercase: args.requireUppercase,
+      requireLowercase: args.requireLowercase,
+      requireNumber: args.requireNumber,
+      requireSymbol: args.requireSymbol,
+      minScore: args.minScore,
+      maxAttempts: args.maxAttempts,
+      lockTimeMinutes: args.lockTimeMinutes,
+    };
     const existing = await ctx.db
       .query("authSettings")
       .filter((q) => q.eq(q.field("key"), "passwordPolicy"))
       .first();
     const now = Date.now();
     if (existing) {
-      await ctx.db.patch(existing._id, { value: args, updatedAt: now });
+      await ctx.db.patch(existing._id, { value: policy, updatedAt: now });
     } else {
-      await ctx.db.insert("authSettings", { key: "passwordPolicy", value: args, updatedAt: now });
+      await ctx.db.insert("authSettings", { key: "passwordPolicy", value: policy, updatedAt: now });
     }
     return { success: true };
   },
