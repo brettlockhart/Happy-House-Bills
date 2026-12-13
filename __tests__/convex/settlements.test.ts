@@ -173,7 +173,7 @@ function createMockCtx(
       query: (table: string) => {
         if (table === "memberships") {
           return createQueryChain([{
-            orgId: user?.org_id || "org_1",
+            orgId: user?.org_id || "user_1",
             userId: user?.subject || "user_1",
             role: "member",
             status: "active",
@@ -207,7 +207,7 @@ function createMockCtx(
 }
 
 function validIdentity(): MockIdentity {
-  return { subject: "user_1", tokenIdentifier: "clerk:org_1|user_1", org_id: "org_1" } as MockIdentity;
+  return { subject: "user_1", tokenIdentifier: "clerk:user_1|user_1", org_id: "user_1" } as MockIdentity;
 }
 
 describe("requireAuthenticatedOrg", () => {
@@ -217,18 +217,19 @@ describe("requireAuthenticatedOrg", () => {
     await expect(requireAuthenticatedOrg(ctx as never)).rejects.toThrow("Unauthenticated");
   });
 
-  it("returns userId and orgId from JWT org_id claim", async () => {
+  it("returns userId and orgId (orgId = userId) when identity is present", async () => {
     const { requireAuthenticatedOrg } = await import("../../convex/auth");
     const ctx = createMockCtx(validIdentity());
     const result = await requireAuthenticatedOrg(ctx as never);
     expect(result.userId).toBe("user_1");
-    expect(result.orgId).toBe("org_1");
+    expect(result.orgId).toBe("user_1");
   });
 
-  it("throws when subject present but org_id missing", async () => {
+  it("returns orgId = userId when identity has no org_id (one household per user)", async () => {
     const { requireAuthenticatedOrg } = await import("../../convex/auth");
     const ctx = createMockCtx({ subject: "user_1" } as MockIdentity);
-    await expect(requireAuthenticatedOrg(ctx as never)).rejects.toThrow("Unauthenticated or no organisation");
+    const result = await requireAuthenticatedOrg(ctx as never);
+    expect(result).toEqual({ userId: "user_1", orgId: "user_1" });
   });
 });
 
@@ -322,7 +323,7 @@ describe("settlements:create", () => {
     });
     expect(ctx._insertCalls).toHaveLength(1);
     const inserted = ctx._insertCalls![0];
-    expect(inserted.orgId).toBe("org_1");
+    expect(inserted.orgId).toBe("user_1");
     expect(inserted.amount).toBe(100);
     expect(inserted.fromUser).toBe("user_1");
     expect(inserted.toUser).toBe("user_2");
@@ -342,7 +343,7 @@ describe("settlements:list", () => {
 
   it("returns settlements for authenticated user", async () => {
     const { list } = await import("../../convex/functions/settlements");
-    const settlement = { _id: "set1", orgId: "org_1", amount: 50, status: "approved" };
+    const settlement = { _id: "set1", orgId: "user_1", amount: 50, status: "approved" };
     const ctx = createMockCtx(validIdentity(), { settlements: [settlement] });
     const result = await list.handler(ctx as never, {});
     expect(Array.isArray(result)).toBe(true);
@@ -361,11 +362,11 @@ describe("SEC-007: Settlement authz enforcement", () => {
   it("REQUIRES cross-tenant isolation — list returns only org's settlements (SEC-007)", async () => {
     const { list } = await import("../../convex/functions/settlements");
     const otherOrg = { _id: "set2", orgId: "org_other", amount: 999, fromUser: "user_1" };
-    const sameOrg = { _id: "set1", orgId: "org_1", amount: 50, fromUser: "user_1" };
+    const sameOrg = { _id: "set1", orgId: "user_1", amount: 50, fromUser: "user_1" };
     const ctx = createMockCtx(validIdentity(), { settlements: [otherOrg, sameOrg] });
     const result = await list.handler(ctx as never, {}) as unknown[];
     expect(result).toHaveLength(1);
-    expect((result[0] as { orgId: string }).orgId).toBe("org_1");
+    expect((result[0] as { orgId: string }).orgId).toBe("user_1");
   });
 
   it("REQUIRES fromUser validation — rejects settlement from non-authenticated user (SEC-008)", async () => {
@@ -396,8 +397,8 @@ describe("SEC-007: Settlement authz enforcement", () => {
 
   it("REQUIRES soft-delete filtering — excludes deletedAt records from list (SEC-002)", async () => {
     const { list } = await import("../../convex/functions/settlements");
-    const active = { _id: "set1", orgId: "org_1", amount: 50, fromUser: "user_1" };
-    const deleted = { _id: "set2", orgId: "org_1", amount: 30, fromUser: "user_1", deletedAt: Date.now() };
+    const active = { _id: "set1", orgId: "user_1", amount: 50, fromUser: "user_1" };
+    const deleted = { _id: "set2", orgId: "user_1", amount: 30, fromUser: "user_1", deletedAt: Date.now() };
     const ctx = createMockCtx(validIdentity(), { settlements: [active, deleted] });
     const result = await list.handler(ctx as never, {}) as unknown[];
     expect(result).toHaveLength(1);
@@ -415,7 +416,7 @@ describe("notifySettlementCreated", () => {
 
   const mockSettlement = {
     _id: "set1",
-    orgId: "org_1",
+    orgId: "user_1",
     amount: 25.50,
     fromUser: "user_1",
     toUser: "user_2",
@@ -440,7 +441,7 @@ describe("notifySettlementCreated", () => {
     const result = await notifySettlementCreated.handler(ctx as never, { settlementId: "set_123" });
     expect(result.sent).toBe(false);
     expect(result.reason).toBe("Notification delivery not wired to Convex action");
-    expect(clerkRequest).toHaveBeenCalledWith("/organizations/org_1/memberships");
+    expect(clerkRequest).toHaveBeenCalledWith("/organizations/user_1/memberships");
     expect(sendEmail).not.toHaveBeenCalled();
   });
 

@@ -217,7 +217,7 @@ function createMockCtx(
       query: (table: string) => {
         if (table === "memberships") {
           return createQueryChain([{
-            orgId: user?.org_id || "org_1",
+            orgId: user?.org_id || "user_1",
             userId: user?.subject || "user_1",
             role: "member",
             status: "active",
@@ -263,13 +263,13 @@ ctx.db.delete = vi.fn((_id: string) => {
 }
 
 function validIdentity(): MockIdentity {
-  return { subject: "user_1", tokenIdentifier: "clerk:org_1|user_1", org_id: "org_1" } as MockIdentity;
+  return { subject: "user_1", tokenIdentifier: "clerk:user_1|user_1", org_id: "user_1" } as MockIdentity;
 }
 
 function validNotification(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     _id: "notif_1",
-    orgId: "org_1",
+    orgId: "user_1",
     userId: "user_1",
     type: "expense_pending",
     title: "Test notification",
@@ -284,7 +284,7 @@ function validNotification(overrides: Partial<Record<string, unknown>> = {}) {
 function validRateLimit(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     _id: "ratelimit_1",
-    orgId: "org_1",
+    orgId: "user_1",
     userId: "user_1",
     date: new Date().toISOString().split("T")[0],
     count: 1,
@@ -302,7 +302,7 @@ describe("notifications:createInternal", () => {
     const ctx = createMockCtx(null);
     await expect(
       createInternal.handler(ctx as never, {
-        orgId: "org_1",
+        orgId: "user_1",
         userId: "user_1",
         type: "expense_pending",
         title: "Test",
@@ -332,7 +332,7 @@ describe("notifications:createInternal", () => {
     const ctx = createMockCtx(validIdentity(), { rateLimits: [rateLimit], rateLimitToGet: rateLimit });
     await expect(
       createInternal.handler(ctx as never, {
-        orgId: "org_1",
+        orgId: "user_1",
         userId: "user_1",
         type: "expense_pending",
         title: "Test",
@@ -347,7 +347,7 @@ describe("notifications:createInternal", () => {
     const rateLimit = validRateLimit({ count: 50, date: today });
     const ctx = createMockCtx(validIdentity(), { rateLimits: [rateLimit], rateLimitToGet: rateLimit });
     await createInternal.handler(ctx as never, {
-      orgId: "org_1",
+      orgId: "user_1",
       userId: "user_1",
       type: "expense_pending",
       title: "Test",
@@ -361,14 +361,14 @@ describe("notifications:createInternal", () => {
     const { createInternal } = await import("../../convex/functions/notifications");
     const ctx = createMockCtx(validIdentity());
     await createInternal.handler(ctx as never, {
-      orgId: "org_1",
+      orgId: "user_1",
       userId: "user_1",
       type: "expense_pending",
       title: "Test",
       body: "Body",
     });
     expect(ctx._insertCalls).toHaveLength(2);
-    const rateLimitInsert = ctx._insertCalls!.find((call) => call.orgId === "org_1" && call.userId === "user_1" && call.date);
+    const rateLimitInsert = ctx._insertCalls!.find((call) => call.orgId === "user_1" && call.userId === "user_1" && call.date);
     expect(rateLimitInsert).toBeDefined();
     expect(rateLimitInsert!.count).toBe(1);
   });
@@ -377,7 +377,7 @@ describe("notifications:createInternal", () => {
     const { createInternal } = await import("../../convex/functions/notifications");
     const ctx = createMockCtx(validIdentity());
     await createInternal.handler(ctx as never, {
-      orgId: "org_1",
+      orgId: "user_1",
       userId: "user_1",
       type: "expense_approved",
       title: "Expense approved",
@@ -387,7 +387,7 @@ describe("notifications:createInternal", () => {
     expect(ctx._insertCalls).toHaveLength(2);
     const notifInsert = ctx._insertCalls!.find((call) => call.type === "expense_approved");
     expect(notifInsert).toBeDefined();
-    expect(notifInsert!.orgId).toBe("org_1");
+    expect(notifInsert!.orgId).toBe("user_1");
     expect(notifInsert!.userId).toBe("user_1");
     expect(notifInsert!.title).toBe("Expense approved");
     expect(notifInsert!.body).toBe("Your expense was approved");
@@ -409,7 +409,7 @@ describe("notifications:createInternal", () => {
       vi.resetAllMocks();
       const ctx = createMockCtx(validIdentity());
       await createInternal.handler(ctx as never, {
-        orgId: "org_1",
+        orgId: "user_1",
         userId: "user_1",
         type,
         title: "Test",
@@ -425,7 +425,7 @@ describe("notifications:createInternal", () => {
     const { createInternal } = await import("../../convex/functions/notifications");
     const ctx = createMockCtx(validIdentity());
     const result = await createInternal.handler(ctx as never, {
-      orgId: "org_1",
+      orgId: "user_1",
       userId: "user_1",
       type: "expense_pending",
       title: "Test",
@@ -468,7 +468,7 @@ describe("notifications:markRead", () => {
 
   it("patches notification read=true when authorized", async () => {
     const { markRead } = await import("../../convex/functions/notifications");
-    const notification = validNotification({ orgId: "org_1", userId: "user_1" });
+    const notification = validNotification({ orgId: "user_1", userId: "user_1" });
     const ctx = createMockCtx(validIdentity(), { notificationToGet: notification });
     await markRead.handler(ctx as never, { notificationId: "notif_1" });
     expect(ctx._patchCalls).toHaveLength(1);
@@ -754,7 +754,7 @@ describe("SEC-N03: Rate limiting on createInternal", () => {
     const ctx = createMockCtx(validIdentity(), { rateLimits: [rateLimit], rateLimitToGet: rateLimit });
     await expect(
       createInternal.handler(ctx as never, {
-        orgId: "org_1",
+        orgId: "user_1",
         userId: "user_1",
         type: "expense_pending",
         title: "Test",
@@ -770,7 +770,7 @@ describe("SEC-N03: Rate limiting on createInternal", () => {
     const ctx = createMockCtx(validIdentity(), { rateLimits: [rateLimit], rateLimitToGet: rateLimit });
     await expect(
       createInternal.handler(ctx as never, {
-        orgId: "org_1",
+        orgId: "user_1",
         userId: "user_1",
         type: "expense_pending",
         title: "Test",
@@ -785,7 +785,7 @@ describe("SEC-N05: PII removed from invite notification body", () => {
     const { createInternal } = await import("../../convex/functions/notifications");
     const ctx = createMockCtx(validIdentity());
     await createInternal.handler(ctx as never, {
-      orgId: "org_1",
+      orgId: "user_1",
       userId: "user_1",
       type: "invite_sent",
       title: "Invitation sent",
@@ -828,7 +828,7 @@ describe("SEC-N07: data field uses v.any() for flexible payload", () => {
       vi.resetAllMocks();
       const ctx = createMockCtx(validIdentity());
       await createInternal.handler(ctx as never, {
-        orgId: "org_1",
+        orgId: "user_1",
         userId: "user_1",
         type: "expense_pending",
         title: "Test",

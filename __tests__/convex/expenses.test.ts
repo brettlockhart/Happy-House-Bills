@@ -191,7 +191,7 @@ function createMockCtx(
     db: {
       query: (table: string) => {
         if (table === "memberships") {
-          const orgId = user?.org_id || "org_1";
+          const orgId = user?.org_id || "user_1";
           const subject = user?.subject || "user_1";
           // auth.ts uses orgId = userId (subject), so include both org_id and subject-based memberships
           const m1: Record<string, unknown> = { orgId, userId: subject, role: "member", status: "active" };
@@ -232,7 +232,7 @@ function createMockCtx(
 }
 
 function validIdentity(): MockIdentity {
-  return { subject: "user_1", tokenIdentifier: "clerk:org_1|user_1", org_id: "org_1" } as MockIdentity;
+  return { subject: "user_1", tokenIdentifier: "clerk:user_1|user_1", org_id: "user_1" } as MockIdentity;
 }
 
 describe("requireAuthenticatedOrg", () => {
@@ -242,27 +242,28 @@ describe("requireAuthenticatedOrg", () => {
     await expect(requireAuthenticatedOrg(ctx as never)).rejects.toThrow("Unauthenticated");
   });
 
-  it("returns userId and orgId from JWT org_id claim", async () => {
+  it("returns userId and orgId (orgId = userId) when identity is present", async () => {
     const { requireAuthenticatedOrg } = await import("../../convex/auth");
     const ctx = createMockCtx(validIdentity());
     const result = await requireAuthenticatedOrg(ctx as never);
     expect(result.userId).toBe("user_1");
-    expect(result.orgId).toBe("org_1");
+    expect(result.orgId).toBe("user_1");
   });
 
-  it("throws when identity has empty subject and no org_id", async () => {
+  it("throws when subject is empty (SEC-004)", async () => {
     const { requireAuthenticatedOrg } = await import("../../convex/auth");
     const ctx = createMockCtx({
       subject: "",
       tokenIdentifier: "",
     } as MockIdentity);
-    await expect(requireAuthenticatedOrg(ctx as never)).rejects.toThrow("Unauthenticated or no organisation");
+    await expect(requireAuthenticatedOrg(ctx as never)).rejects.toThrow("Unauthenticated");
   });
 
-  it("throws when subject present but org_id missing", async () => {
+  it("returns orgId = userId when identity has no org_id (one household per user)", async () => {
     const { requireAuthenticatedOrg } = await import("../../convex/auth");
     const ctx = createMockCtx({ subject: "user_1" } as MockIdentity);
-    await expect(requireAuthenticatedOrg(ctx as never)).rejects.toThrow("Unauthenticated or no organisation");
+    const result = await requireAuthenticatedOrg(ctx as never);
+    expect(result).toEqual({ userId: "user_1", orgId: "user_1" });
   });
 });
 
@@ -275,7 +276,7 @@ describe("expenses:list", () => {
 
   it("returns expenses for authenticated user", async () => {
     const { list } = await import("../../convex/functions/expenses");
-    const expense = { _id: "exp1", orgId: "org_1", amount: 50, status: "approved" };
+    const expense = { _id: "exp1", orgId: "user_1", amount: 50, status: "approved" };
     const ctx = createMockCtx(validIdentity(), { expenses: [expense] });
     const result = await list.handler(ctx as never, {});
     expect(Array.isArray(result)).toBe(true);
@@ -285,11 +286,11 @@ describe("expenses:list", () => {
   it("SEC-001: REQUIRES cross-tenant isolation — org scoping via JWT org_id claim (SEC-001)", async () => {
     const { list } = await import("../../convex/functions/expenses");
     const otherOrgExpense = { _id: "exp_other", orgId: "org_other", amount: 999, status: "approved" };
-    const sameOrgExpense = { _id: "exp_own", orgId: "org_1", amount: 50, status: "approved" };
+    const sameOrgExpense = { _id: "exp_own", orgId: "user_1", amount: 50, status: "approved" };
     const ctx = createMockCtx(validIdentity(), { expenses: [otherOrgExpense, sameOrgExpense] });
     const result = await list.handler(ctx as never, {}) as unknown[];
     expect(result).toHaveLength(1);
-    expect((result[0] as { orgId: string }).orgId).toBe("org_1");
+    expect((result[0] as { orgId: string }).orgId).toBe("user_1");
   });
 });
 
@@ -331,7 +332,7 @@ describe("expenses:balance", () => {
     const { balance } = await import("../../convex/functions/expenses");
     const expenses = [{
       _id: "exp1",
-      orgId: "org_1",
+      orgId: "user_1",
       amount: 100,
       status: "approved",
       paidBy: "user_1",
@@ -345,7 +346,7 @@ describe("expenses:balance", () => {
     const { balance } = await import("../../convex/functions/expenses");
     const expenses = [{
       _id: "exp1",
-      orgId: "org_1",
+      orgId: "user_1",
       amount: 100,
       status: "approved",
       paidBy: "user_2",
@@ -360,7 +361,7 @@ describe("expenses:balance", () => {
     const { balance } = await import("../../convex/functions/expenses");
     const expenses = [{
       _id: "exp1",
-      orgId: "org_1",
+      orgId: "user_1",
       amount: 100,
       status: "approved",
       paidBy: "user_1",
@@ -376,7 +377,7 @@ describe("expenses:balance", () => {
     const { balance } = await import("../../convex/functions/expenses");
     const expenses = [{
       _id: "exp1",
-      orgId: "org_1",
+      orgId: "user_1",
       amount: 100,
       status: "approved",
       paidBy: "user_2",
@@ -392,7 +393,7 @@ describe("expenses:balance", () => {
     const { balance } = await import("../../convex/functions/expenses");
     const expenses = [{
       _id: "exp1",
-      orgId: "org_1",
+      orgId: "user_1",
       amount: 100,
       status: "approved",
       paidBy: "user_1",
@@ -407,7 +408,7 @@ describe("expenses:balance", () => {
 describe("updateExpenseShare", () => {
   it("updates expense shares when sum is 100", async () => {
     const { updateExpenseShare } = await import("../../convex/functions/expenses");
-    const ctx = createMockCtx(validIdentity(), { expenseToGet: { _id: "exp_1", orgId: "org_1", amount: 100, paidBy: "user_1" } });
+    const ctx = createMockCtx(validIdentity(), { expenseToGet: { _id: "exp_1", orgId: "user_1", amount: 100, paidBy: "user_1" } });
     ctx.runQuery.mockResolvedValueOnce({ allowed: true });
     await updateExpenseShare.handler(ctx as never, {
       expenseId: "exp_1",
@@ -424,7 +425,7 @@ describe("updateExpenseShare", () => {
 
   it("rejects updateExpenseShare when shares don't sum to 100", async () => {
     const { updateExpenseShare } = await import("../../convex/functions/expenses");
-    const ctx = createMockCtx(validIdentity(), { expenseToGet: { _id: "exp_1", orgId: "org_1", amount: 100, paidBy: "user_1" } });
+    const ctx = createMockCtx(validIdentity(), { expenseToGet: { _id: "exp_1", orgId: "user_1", amount: 100, paidBy: "user_1" } });
     ctx.runQuery.mockResolvedValueOnce({ allowed: true });
     await expect(
       updateExpenseShare.handler(ctx as never, {
@@ -455,7 +456,7 @@ describe("expenses:balance (with shares array)", () => {
     const { balance } = await import("../../convex/functions/expenses");
     const expenses = [{
       _id: "exp1",
-      orgId: "org_1",
+      orgId: "user_1",
       amount: 100,
       status: "approved",
       paidBy: "user_1",
@@ -474,7 +475,7 @@ describe("expenses:balance (with shares array)", () => {
     const { balance } = await import("../../convex/functions/expenses");
     const expenses = [{
       _id: "exp1",
-      orgId: "org_1",
+      orgId: "user_1",
       amount: 100,
       status: "approved",
       paidBy: "user_2",
@@ -506,21 +507,21 @@ describe("expenses:approve", () => {
 
   it("throws when expense is not pending", async () => {
     const { approve } = await import("../../convex/functions/expenses");
-    const expense = { _id: "exp1", orgId: "org_1", amount: 50, status: "approved", enteredBy: "user_2" };
+    const expense = { _id: "exp1", orgId: "user_1", amount: 50, status: "approved", enteredBy: "user_2" };
     const ctx = createMockCtx(validIdentity(), { expenseToGet: expense });
     await expect(approve.handler(ctx as never, { expenseId: "exp1" })).rejects.toThrow("not pending");
   });
 
   it("throws when creator tries to approve their own expense", async () => {
     const { approve } = await import("../../convex/functions/expenses");
-    const expense = { _id: "exp1", orgId: "org_1", amount: 50, status: "pending", enteredBy: "user_1" };
+    const expense = { _id: "exp1", orgId: "user_1", amount: 50, status: "pending", enteredBy: "user_1" };
     const ctx = createMockCtx(validIdentity(), { expenseToGet: expense });
     await expect(approve.handler(ctx as never, { expenseId: "exp1" })).rejects.toThrow("creator cannot approve");
   });
 
   it("successfully approves expense and patches with status", async () => {
     const { approve } = await import("../../convex/functions/expenses");
-    const expense = { _id: "exp1", orgId: "org_1", amount: 50, status: "pending", enteredBy: "user_2" };
+    const expense = { _id: "exp1", orgId: "user_1", amount: 50, status: "pending", enteredBy: "user_2" };
     const ctx = createMockCtx(validIdentity(), { expenseToGet: expense });
     await approve.handler(ctx as never, { expenseId: "exp1" });
     expect(ctx._patchCalls).toHaveLength(1);
@@ -545,21 +546,21 @@ describe("expenses:reject", () => {
 
   it("throws when expense is not pending", async () => {
     const { reject } = await import("../../convex/functions/expenses");
-    const expense = { _id: "exp1", orgId: "org_1", amount: 50, status: "rejected", enteredBy: "user_2" };
+    const expense = { _id: "exp1", orgId: "user_1", amount: 50, status: "rejected", enteredBy: "user_2" };
     const ctx = createMockCtx(validIdentity(), { expenseToGet: expense });
     await expect(reject.handler(ctx as never, { expenseId: "exp1" })).rejects.toThrow("not pending");
   });
 
   it("throws when creator tries to reject their own expense", async () => {
     const { reject } = await import("../../convex/functions/expenses");
-    const expense = { _id: "exp1", orgId: "org_1", amount: 50, status: "pending", enteredBy: "user_1" };
+    const expense = { _id: "exp1", orgId: "user_1", amount: 50, status: "pending", enteredBy: "user_1" };
     const ctx = createMockCtx(validIdentity(), { expenseToGet: expense });
     await expect(reject.handler(ctx as never, { expenseId: "exp1" })).rejects.toThrow("creator cannot reject");
   });
 
   it("successfully rejects expense with reason and patches with status", async () => {
     const { reject } = await import("../../convex/functions/expenses");
-    const expense = { _id: "exp1", orgId: "org_1", amount: 50, status: "pending", enteredBy: "user_2" };
+    const expense = { _id: "exp1", orgId: "user_1", amount: 50, status: "pending", enteredBy: "user_2" };
     const ctx = createMockCtx(validIdentity(), { expenseToGet: expense });
     await reject.handler(ctx as never, { expenseId: "exp1", rejectReason: "Too expensive" });
     expect(ctx._patchCalls).toHaveLength(1);
@@ -724,7 +725,7 @@ describe("expenses:create", () => {
     const { create } = await import("../../convex/functions/expenses");
     const existing = [{
       _id: "exp_existing",
-      orgId: "org_1",
+      orgId: "user_1",
       amount: 100,
       status: "approved",
       paidBy: "user_2",
@@ -745,7 +746,7 @@ describe("expenses:create", () => {
     const { create } = await import("../../convex/functions/expenses");
     const existing = [{
       _id: "exp_existing",
-      orgId: "org_1",
+      orgId: "user_1",
       amount: 100,
       status: "approved",
       paidBy: "user_2",
@@ -851,8 +852,8 @@ describe("expenses:create", () => {
 describe("SEC-002: GDPR retention — deletedAt soft-delete", () => {
   it("REQUIRES soft-deleted expenses excluded from list — deletedAt set filters from results (SEC-002)", async () => {
     const { list } = await import("../../convex/functions/expenses");
-    const active = { _id: "exp1", orgId: "org_1", amount: 50, status: "approved" };
-    const deleted = { _id: "exp2", orgId: "org_1", amount: 30, status: "approved", deletedAt: Date.now() };
+    const active = { _id: "exp1", orgId: "user_1", amount: 50, status: "approved" };
+    const deleted = { _id: "exp2", orgId: "user_1", amount: 30, status: "approved", deletedAt: Date.now() };
     const ctx = createMockCtx(validIdentity(), { expenses: [active, deleted] });
     const result = await list.handler(ctx as never, {}) as unknown[];
     expect(result).toHaveLength(1);
@@ -862,8 +863,8 @@ describe("SEC-002: GDPR retention — deletedAt soft-delete", () => {
   it("REQUIRES balance excludes soft-deleted expenses — deletedAt documents ignored in balance calc (SEC-002)", async () => {
     const { balance } = await import("../../convex/functions/expenses");
     const expenses = [
-      { _id: "exp1", orgId: "org_1", amount: 100, status: "approved", paidBy: "user_2", deletedAt: Date.now() },
-      { _id: "exp2", orgId: "org_1", amount: 50, status: "approved", paidBy: "user_2" },
+      { _id: "exp1", orgId: "user_1", amount: 100, status: "approved", paidBy: "user_2", deletedAt: Date.now() },
+      { _id: "exp2", orgId: "user_1", amount: 50, status: "approved", paidBy: "user_2" },
     ];
     const ctx = createMockCtx(validIdentity(), { expenses });
     const result = await balance.handler(ctx as never, {}) as { balance: number; owesWhom: string };
@@ -875,7 +876,7 @@ describe("SEC-003: webhook verification", () => {
   it("REQUIRES Clerk webhook signed via HMAC-SHA256 — forged payload rejected (SEC-003)", async () => {
     const { createHmac } = await import("crypto");
     const secret = "test_webhook_secret";
-    const payload = JSON.stringify({ type: "organization.deleted", data: { id: "org_1" } });
+    const payload = JSON.stringify({ type: "organization.deleted", data: { id: "user_1" } });
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const toSign = `${timestamp}.${payload}`;
     const hmac = createHmac("sha256", secret);
@@ -892,7 +893,7 @@ describe("SEC-004: generated API type correctness", () => {
   it("REQUIRES createdAt/updatedAt typed as number — schema types match runtime (SEC-004)", async () => {
     const expense: Expense = {
       _id: "exp1",
-      orgId: "org_1",
+      orgId: "user_1",
       amount: 50,
       date: "2024-01-01",
       category: "groceries",
@@ -981,7 +982,7 @@ describe("notifyExpensePending", () => {
 
   const mockExpense = {
     _id: "exp1",
-    orgId: "org_1",
+    orgId: "user_1",
     amount: 42.50,
     category: "groceries",
     notes: "Weekly shop",
@@ -1011,7 +1012,7 @@ describe("notifyExpensePending", () => {
     const result = await notifyExpensePending.handler(ctx as never, { expenseId: "exp1" });
     expect(result.sent).toBe(false);
     expect(result.reason).toBe("Notification delivery not wired to Convex action");
-    expect(clerkRequest).toHaveBeenCalledWith("/organizations/org_1/memberships");
+    expect(clerkRequest).toHaveBeenCalledWith("/organizations/user_1/memberships");
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
@@ -1124,7 +1125,7 @@ describe("SEC-D7-008: Return values contain no PII", () => {
   const mockExpenseForPii = {
     _id: "exp1",
     id: "exp1",
-    orgId: "org_1",
+    orgId: "user_1",
     amount: 42.50,
     category: "groceries",
     notes: "Weekly shop",
@@ -1191,7 +1192,7 @@ describe("expenses.update", () => {
   function ownExpense(overrides: Record<string, unknown> = {}) {
     return {
       _id: "exp_1",
-      orgId: "org_1",
+      orgId: "user_1",
       enteredBy: "user_1",
       amount: 50,
       category: "groceries",
@@ -1298,7 +1299,7 @@ describe("expenses.remove", () => {
     const ctx = createMockCtx(validIdentity(), {
       expenseToGet: {
         _id: "exp_1",
-        orgId: "org_1",
+        orgId: "user_1",
         enteredBy: "user_1",
         deletedAt: undefined,
         amount: 50,
@@ -1318,7 +1319,7 @@ describe("expenses.remove", () => {
     const ctx = createMockCtx(validIdentity(), {
       expenseToGet: {
         _id: "exp_1",
-        orgId: "org_1",
+        orgId: "user_1",
         enteredBy: "user_1",
         deletedAt: 12345,
         amount: 50,
@@ -1334,7 +1335,7 @@ describe("expenses.remove", () => {
     const ctx = createMockCtx(validIdentity(), {
       expenseToGet: {
         _id: "exp_1",
-        orgId: "org_1",
+        orgId: "user_1",
         enteredBy: "user_2",
         deletedAt: undefined,
         amount: 50,
@@ -1372,7 +1373,7 @@ describe("expenses.getReceiptUrls", () => {
   it("returns empty array when no receipt images", async () => {
     const { getReceiptUrls } = await import("../../convex/functions/expenses");
     const ctx = createMockCtx(validIdentity(), {
-      expenseToGet: { _id: "exp_1", orgId: "org_1" },
+      expenseToGet: { _id: "exp_1", orgId: "user_1" },
     });
     ctx.storage = { getUrl: () => Promise.resolve(null) } as never;
     const result = await getReceiptUrls.handler(ctx as never, { expenseId: "exp_1" as never });
@@ -1384,7 +1385,7 @@ describe("expenses.getReceiptUrls", () => {
     const ctx = createMockCtx(validIdentity(), {
       expenseToGet: {
         _id: "exp_1",
-        orgId: "org_1",
+        orgId: "user_1",
         receiptImageIds: ["img_1", "img_2"],
       },
     });
@@ -1402,7 +1403,7 @@ describe("expenses.getReceiptUrls", () => {
     const ctx = createMockCtx(validIdentity(), {
       expenseToGet: {
         _id: "exp_1",
-        orgId: "org_1",
+        orgId: "user_1",
         receiptImageIds: ["img_1", "img_expired"],
       },
     });
