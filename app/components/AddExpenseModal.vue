@@ -64,95 +64,21 @@
           <span class="hhb-badge" :class="ocrSourceLabel.cls">{{ ocrSourceLabel.text }}</span>
         </p>
 
-        <div v-if="lineItems.length > 0" class="hhb-field">
-          <label class="hhb-label">Line items</label>
-          <ul class="hhb-line-items-editor">
-            <li
-              v-for="(item, i) in lineItems"
-              :key="i"
-              class="hhb-line-item-edit"
-            >
-              <input
-                v-model="item.description"
-                class="hhb-input hhb-line-item-edit__desc"
-                type="text"
-                placeholder="Description"
-                maxlength="200"
-              >
-              <input
-                v-model.number="item.quantity"
-                class="hhb-input hhb-line-item-edit__qty"
-                type="number"
-                step="1"
-                min="0"
-                inputmode="decimal"
-                placeholder="Qty"
-              >
-              <input
-                v-model.number="item.unitPrice"
-                class="hhb-input hhb-line-item-edit__price"
-                type="number"
-                step="0.01"
-                min="0"
-                inputmode="decimal"
-                placeholder="Unit $"
-              >
-              <input
-                v-model.number="item.totalPrice"
-                class="hhb-input hhb-line-item-edit__total"
-                type="number"
-                step="0.01"
-                min="0"
-                inputmode="decimal"
-                placeholder="Total $"
-              >
-              <label class="hhb-line-item-edit__personal" :title="'Mark item as personal'">
-                <input v-model="item.isPersonal" type="checkbox" class="hhb-line-item-personal-checkbox">
-                <span class="hhb-line-item-personal-icon">&#128100;</span>
-              </label>
-              <button
-                v-if="pendingRemoveIndex !== i"
-                type="button"
-                class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-line-item-edit__remove"
-                aria-label="Remove line item"
-                @click="pendingRemoveIndex = i"
-              >
-                &#10007;
-              </button>
-              <template v-else>
-                <button
-                  type="button"
-                  class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-line-item-edit__confirm-remove"
-                  aria-label="Cancel remove"
-                  @click="pendingRemoveIndex = null"
-                >
-                  &#10007;
-                </button>
-                <button
-                  type="button"
-                  class="hhb-btn hhb-btn--sm hhb-btn--danger hhb-line-item-edit__confirm-yes"
-                  aria-label="Confirm remove"
-                  @click="removeLineItem(i)"
-                >
-                  &#10003;
-                </button>
-              </template>
-            </li>
-          </ul>
-          <button type="button" class="hhb-btn hhb-btn--sm hhb-btn--secondary" @click="addLineItem">
-            + Add item
-          </button>
-        </div>
-
-        <div class="hhb-field">
-          <label class="hhb-label" for="exp-store">Store <span class="hhb-hint">(optional)</span></label>
-          <input id="exp-store" v-model="form.store" class="hhb-input" type="text" placeholder="e.g. Walmart" maxlength="200" @input="markDirty('store')">
-          <p v-if="ocrState.result?.storeNote && !props.expense" class="store-note">{{ ocrState.result.storeNote }}</p>
-        </div>
-
-        <div class="hhb-field">
+        <div class="hhb-field hhb-amount-hero">
           <label class="hhb-label" for="exp-amount">Amount</label>
-          <input id="exp-amount" v-model.number="form.amount" class="hhb-input" type="number" step="0.01" min="0.01" max="1000000" inputmode="decimal" required @input="markDirty('amount')">
+          <input
+            id="exp-amount"
+            v-model.number="form.amount"
+            class="hhb-input hhb-amount-hero__field"
+            type="number"
+            step="0.01"
+            min="0.01"
+            max="1000000"
+            inputmode="decimal"
+            placeholder="0.00"
+            required
+            @input="markDirty('amount')"
+          >
           <div v-if="ocrState.result?.taxTotal !== undefined" class="tax-breakdown">
             <div v-if="ocrState.result.subtotal !== undefined" class="tax-row">
               <span class="tax-row__label">Subtotal</span>
@@ -173,68 +99,178 @@
           </div>
         </div>
 
-        <div class="hhb-field">
-          <label class="hhb-label" for="exp-date">Date</label>
-          <input id="exp-date" v-model="form.date" class="hhb-input" type="date" required @input="markDirty('date')">
-          <p v-if="datePreview && !isDateAmbiguous" class="date-preview">{{ datePreview }}</p>
-          <p v-if="dateWarning" class="date-warning">{{ dateWarning }}</p>
-          <div v-if="isDateAmbiguous" class="date-ambiguous" role="alert">
-            <p class="date-ambiguous__title">⚠️ Ambiguous date. Please confirm</p>
-            <p class="date-ambiguous__text">
-              Read as: <strong>{{ datePreview }}</strong>
-            </p>
-            <p v-if="dateSwapPreview" class="date-ambiguous__alt">
-              Could also be: <button type="button" class="date-swap-btn" @click="swapDayMonth">{{ dateSwapPreview }}</button>
-            </p>
-            <p class="date-ambiguous__hint">Tap the alternative if this date looks wrong.</p>
+        <div class="hhb-quick-row">
+          <div class="hhb-field hhb-quick-row__date">
+            <label class="hhb-label" for="exp-date">Date</label>
+            <input id="exp-date" v-model="form.date" class="hhb-input" type="date" required @input="markDirty('date')">
+            <p v-if="datePreview && !isDateAmbiguous" class="date-preview">{{ datePreview }}</p>
+            <p v-if="dateWarning" class="date-warning">{{ dateWarning }}</p>
+            <div v-if="isDateAmbiguous" class="date-ambiguous" role="alert">
+              <p class="date-ambiguous__title">⚠️ Ambiguous date. Please confirm</p>
+              <p class="date-ambiguous__text">
+                Read as: <strong>{{ datePreview }}</strong>
+              </p>
+              <p v-if="dateSwapPreview" class="date-ambiguous__alt">
+                Could also be: <button type="button" class="date-swap-btn" @click="swapDayMonth">{{ dateSwapPreview }}</button>
+              </p>
+              <p class="date-ambiguous__hint">Tap the alternative if this date looks wrong.</p>
+            </div>
           </div>
-        </div>
 
-        <div class="hhb-field">
-          <label class="hhb-label" for="exp-category">Category</label>
-          <div class="hhb-row">
-            <input id="exp-category" v-model="form.category" type="text" placeholder="Type category name" class="hhb-input" @input="markDirty('category')">
-            <button type="button" class="hhb-btn hhb-btn--secondary" @click="categoryPickerOpen = true">Browse</button>
+          <div class="hhb-field hhb-quick-row__category">
+            <label class="hhb-label" for="exp-category">Category</label>
+            <div class="hhb-row">
+              <input id="exp-category" v-model="form.category" type="text" placeholder="Type category name" class="hhb-input" @input="markDirty('category')">
+              <button type="button" class="hhb-btn hhb-btn--secondary" @click="categoryPickerOpen = true">Browse</button>
+            </div>
+            <div v-if="selectedCategory" class="hhb-mt-1">
+              <CategoryBadge :category="selectedCategory.name" :color="selectedCategory.color" :icon="selectedCategory.icon" />
+            </div>
+            <label v-if="!props.expense" class="hhb-autocat-toggle">
+              <input v-model="autoCategorise" type="checkbox" class="hhb-autocat-checkbox">
+              <span class="hhb-autocat-label">Auto-categorise from receipt</span>
+            </label>
           </div>
-          <div v-if="selectedCategory" class="hhb-mt-1">
-            <CategoryBadge :category="selectedCategory.name" :color="selectedCategory.color" :icon="selectedCategory.icon" />
-          </div>
-          <label v-if="!props.expense" class="hhb-autocat-toggle">
-            <input v-model="autoCategorise" type="checkbox" class="hhb-autocat-checkbox">
-            <span class="hhb-autocat-label">Auto-categorise from receipt</span>
-          </label>
         </div>
 
         <CategoryPicker v-model="categoryPickerOpen" @select="handleCategorySelect" />
 
-        <div class="hhb-field">
-          <label class="hhb-label" for="exp-notes">Notes</label>
-          <textarea id="exp-notes" v-model="form.notes" class="hhb-textarea" maxlength="2000" />
-        </div>
+        <div class="hhb-details" :class="{ 'hhb-details--open': detailsOpen }">
+          <button
+            type="button"
+            class="hhb-details__toggle"
+            :aria-expanded="detailsOpen"
+            aria-controls="hhb-details-panel"
+            @click="toggleDetails"
+          >
+            <span class="hhb-details__chevron" aria-hidden="true">{{ detailsOpen ? "▾" : "▸" }}</span>
+            <span class="hhb-details__label">Details</span>
+            <span v-if="autoFilledCount > 0" class="hhb-details__badge">{{ autoFilledCount }} auto-filled</span>
+            <span v-else class="hhb-details__hint">Store, notes, split & items</span>
+          </button>
+          <div
+            id="hhb-details-panel"
+            class="hhb-details__panel"
+            :aria-hidden="!detailsOpen"
+          >
+            <div class="hhb-details__panel-inner">
+              <div v-if="lineItems.length > 0" class="hhb-field">
+                <label class="hhb-label">Line items</label>
+                <ul class="hhb-line-items-editor">
+                  <li
+                    v-for="(item, i) in lineItems"
+                    :key="i"
+                    class="hhb-line-item-edit"
+                  >
+                    <input
+                      v-model="item.description"
+                      class="hhb-input hhb-line-item-edit__desc"
+                      type="text"
+                      placeholder="Description"
+                      maxlength="200"
+                    >
+                    <input
+                      v-model.number="item.quantity"
+                      class="hhb-input hhb-line-item-edit__qty"
+                      type="number"
+                      step="1"
+                      min="0"
+                      inputmode="decimal"
+                      placeholder="Qty"
+                    >
+                    <input
+                      v-model.number="item.unitPrice"
+                      class="hhb-input hhb-line-item-edit__price"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      inputmode="decimal"
+                      placeholder="Unit $"
+                    >
+                    <input
+                      v-model.number="item.totalPrice"
+                      class="hhb-input hhb-line-item-edit__total"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      inputmode="decimal"
+                      placeholder="Total $"
+                    >
+                    <label class="hhb-line-item-edit__personal" :title="'Mark item as personal'">
+                      <input v-model="item.isPersonal" type="checkbox" class="hhb-line-item-personal-checkbox">
+                      <span class="hhb-line-item-personal-icon">&#128100;</span>
+                    </label>
+                    <button
+                      v-if="pendingRemoveIndex !== i"
+                      type="button"
+                      class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-line-item-edit__remove"
+                      aria-label="Remove line item"
+                      @click="pendingRemoveIndex = i"
+                    >
+                      &#10007;
+                    </button>
+                    <template v-else>
+                      <button
+                        type="button"
+                        class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-line-item-edit__confirm-remove"
+                        aria-label="Cancel remove"
+                        @click="pendingRemoveIndex = null"
+                      >
+                        &#10007;
+                      </button>
+                      <button
+                        type="button"
+                        class="hhb-btn hhb-btn--sm hhb-btn--danger hhb-line-item-edit__confirm-yes"
+                        aria-label="Confirm remove"
+                        @click="removeLineItem(i)"
+                      >
+                        &#10003;
+                      </button>
+                    </template>
+                  </li>
+                </ul>
+                <button type="button" class="hhb-btn hhb-btn--sm hhb-btn--secondary" @click="addLineItem">
+                  + Add item
+                </button>
+              </div>
 
-        <div class="hhb-field">
-          <label class="hhb-label" for="exp-share">Your responsibility</label>
-          <div class="hhb-share-row">
-            <span class="hhb-share-label">{{ form.isPersonal ? "Personal (100%)" : `${form.share}%` }}</span>
-            <input
-              id="exp-share"
-              v-model.number="form.share"
-              class="hhb-slider"
-              type="range"
-              min="0"
-              max="100"
-              step="1"
-              :disabled="isSaving || form.isPersonal"
-            >
+              <div class="hhb-field">
+                <label class="hhb-label" for="exp-store">Store <span class="hhb-hint">(optional)</span></label>
+                <input id="exp-store" v-model="form.store" class="hhb-input" type="text" placeholder="e.g. Walmart" maxlength="200" @input="markDirty('store')">
+                <p v-if="ocrState.result?.storeNote && !props.expense" class="store-note">{{ ocrState.result.storeNote }}</p>
+              </div>
+
+              <div class="hhb-field">
+                <label class="hhb-label" for="exp-notes">Notes</label>
+                <textarea id="exp-notes" v-model="form.notes" class="hhb-textarea" maxlength="2000" />
+              </div>
+
+              <div class="hhb-field">
+                <label class="hhb-label" for="exp-share">Your responsibility</label>
+                <div class="hhb-share-row">
+                  <span class="hhb-share-label">{{ form.isPersonal ? "Personal (100%)" : `${form.share}%` }}</span>
+                  <input
+                    id="exp-share"
+                    v-model.number="form.share"
+                    class="hhb-slider"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    :disabled="isSaving || form.isPersonal"
+                  >
+                </div>
+                <p class="hhb-hint">
+                  <template v-if="form.isPersonal">Marked as personal. Not shared with your partner</template>
+                  <template v-else>{{ form.share }}% you · {{ 100 - form.share }}% your partner</template>
+                </p>
+                <label class="hhb-personal-toggle">
+                  <input v-model="form.isPersonal" type="checkbox" class="hhb-personal-checkbox">
+                  <span class="hhb-personal-label">Mark as personal (exempt from shared split)</span>
+                </label>
+              </div>
+            </div>
           </div>
-          <p class="hhb-hint">
-            <template v-if="form.isPersonal">Marked as personal. Not shared with your partner</template>
-            <template v-else>{{ form.share }}% you · {{ 100 - form.share }}% your partner</template>
-          </p>
-          <label class="hhb-personal-toggle">
-            <input v-model="form.isPersonal" type="checkbox" class="hhb-personal-checkbox">
-            <span class="hhb-personal-label">Mark as personal (exempt from shared split)</span>
-          </label>
         </div>
 
         <p v-if="submitLocalError || submitError" class="form-error" role="alert">
@@ -420,7 +456,24 @@ const lineItems = ref<LineItem[]>([]);
 const pendingRemoveIndex = ref<number | null>(null);
 const confirmDelete = ref(false);
 const isDeleting = ref(false);
+const detailsOpen = ref(false);
+const userToggledDetails = ref(false);
+const storeAutoFilled = ref(false);
 let currentOcrResult: OcrResult | undefined;
+
+/** Count of Details fields the receipt scan has auto-filled, to reassure users
+ *  they can skip the collapsed panel. Only meaningful for new (non-edit) entries.
+ *  `storeAutoFilled` is a reactive flag set when the scan fills the store and
+ *  cleared in `markDirty("store")`, so the badge stays correct without relying
+ *  on the non-reactive `dirtyFields` Set. */
+const autoFilledCount = computed(() => {
+  if (props.expense) return 0;
+  let n = 0;
+  if (form.store && storeAutoFilled.value) n += 1;
+  if (lineItems.value.length > 0) n += 1;
+  if (form.taxTotal !== undefined) n += 1;
+  return n;
+});
 
 const liveItemsTotal = computed(() =>
   lineItems.value.reduce((sum, li) => sum + (li.totalPrice || 0), 0),
@@ -510,8 +563,15 @@ watch(() => props.expense, (exp) => {
       lineItems.value = [];
     }
     dirtyFields.clear();
+    // Editing existing data: surface everything so nothing is hidden.
+    detailsOpen.value = true;
+    userToggledDetails.value = false;
+    storeAutoFilled.value = false;
   } else {
     lineItems.value = [];
+    detailsOpen.value = false;
+    userToggledDetails.value = false;
+    storeAutoFilled.value = false;
   }
 }, { immediate: true });
 
@@ -522,6 +582,12 @@ onUnmounted(() => {
 
 function markDirty(field: "amount" | "date" | "store" | "category") {
   dirtyFields.add(field);
+  if (field === "store") storeAutoFilled.value = false;
+}
+
+function toggleDetails() {
+  detailsOpen.value = !detailsOpen.value;
+  userToggledDetails.value = true;
 }
 
 function swapDayMonth() {
@@ -585,7 +651,19 @@ function resetForm() {
   dirtyFields.clear();
   submitLocalError.value = null;
   lineItems.value = [];
+  if (!props.expense) detailsOpen.value = false;
+  userToggledDetails.value = false;
+  storeAutoFilled.value = false;
 }
+
+// When a scan detects line items, surface them automatically so the user can
+// review (and catch total mismatches) without hunting for the collapsed panel.
+// Don't override an explicit collapse the user made mid-scan.
+watch([() => ocrState.value?.status, () => lineItems.value.length], ([status, count]) => {
+  if (!props.expense && !userToggledDetails.value && status === "done" && count > 0) {
+    detailsOpen.value = true;
+  }
+});
 
 const ocrStatusText = computed(() => {
   const status = ocrState.value.status;
@@ -656,8 +734,8 @@ async function handleReceiptChange(files: File[]) {
       if (result.date && !dirtyFields.has("date") && !Number.isNaN(Date.parse(result.date))) {
         form.date = result.date;
       }
-      if (result.store && !dirtyFields.has("store")) form.store = result.store;
-      if (!result.store && !dirtyFields.has("store") && result.storeNote) form.store = "Unknown store";
+      if (result.store && !dirtyFields.has("store")) { form.store = result.store; storeAutoFilled.value = true; }
+      if (!result.store && !dirtyFields.has("store") && result.storeNote) { form.store = "Unknown store"; storeAutoFilled.value = true; }
       if (result.taxTotal !== undefined) form.taxTotal = result.taxTotal;
       if (result.taxInclusive !== undefined) form.taxInclusive = result.taxInclusive;
       if (result.taxRate !== undefined) form.taxRate = result.taxRate;
@@ -1016,5 +1094,105 @@ async function handleSubmit() {
 .hhb-btn--danger:hover {
   background: var(--hhb-color-error);
   color: white;
+}
+
+/* --- Hero amount field --- */
+.hhb-amount-hero__field {
+  font-size: var(--hhb-text-2xl, 1.5rem);
+  font-weight: var(--hhb-font-semibold, 600);
+  padding: var(--hhb-space-3) var(--hhb-space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Compact Date + Category row --- */
+.hhb-quick-row {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+  gap: var(--hhb-space-4);
+  align-items: start;
+}
+.hhb-quick-row__date,
+.hhb-quick-row__category {
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .hhb-quick-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --- Collapsible Details disclosure --- */
+.hhb-details {
+  border-top: 1px solid var(--hhb-color-border);
+  padding-top: var(--hhb-space-2);
+}
+.hhb-details__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  width: 100%;
+  background: none;
+  border: none;
+  padding: var(--hhb-space-2) 0;
+  cursor: pointer;
+  color: var(--hhb-color-text);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  text-align: left;
+  min-height: 0;
+}
+.hhb-details__toggle:hover {
+  color: var(--hhb-color-primary);
+}
+.hhb-details__chevron {
+  display: inline-block;
+  width: 1em;
+  text-align: center;
+  color: var(--hhb-color-text-secondary);
+}
+.hhb-details__label {
+  font-weight: var(--hhb-font-medium);
+}
+.hhb-details__badge {
+  margin-left: auto;
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-success);
+  background: var(--hhb-color-success-subtle);
+  border-radius: var(--hhb-radius-sm);
+  padding: 2px var(--hhb-space-2);
+  white-space: nowrap;
+}
+.hhb-details__hint {
+  margin-left: auto;
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+  font-weight: normal;
+}
+/* Animated height via grid rows (no measured heights needed). */
+.hhb-details__panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows var(--hhb-transition),
+              visibility 0s linear var(--hhb-transition);
+}
+.hhb-details--open .hhb-details__panel {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows var(--hhb-transition),
+              visibility 0s linear 0s;
+}
+.hhb-details__panel-inner {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-4);
+  padding-top: var(--hhb-space-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hhb-details__panel {
+    transition: none;
+  }
 }
 </style>
