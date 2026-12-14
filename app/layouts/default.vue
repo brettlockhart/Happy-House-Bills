@@ -14,6 +14,19 @@ const theme = ref<"light" | "dark">(
     : "light",
 );
 
+const isSidebarCollapsed = ref(
+  typeof localStorage !== "undefined"
+    ? localStorage.getItem("hhb-sidebar-collapsed") === "true"
+    : false,
+);
+
+function toggleSidebar() {
+  isSidebarCollapsed.value = !isSidebarCollapsed.value;
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem("hhb-sidebar-collapsed", String(isSidebarCollapsed.value));
+  }
+}
+
 function applyTheme(t: "light" | "dark") {
   if (typeof document !== "undefined") {
     document.documentElement.setAttribute("data-theme", t);
@@ -139,33 +152,80 @@ if (typeof document !== "undefined") {
     <!-- Body: sidebar + content -->
     <div class="hhb-body">
       <!-- Left sidebar (subnav) -->
-      <aside class="hhb-sidebar" :class="{ 'is-open': isMobileNavOpen }">
+      <aside
+        class="hhb-sidebar"
+        :class="{ 'is-open': isMobileNavOpen, 'is-collapsed': isSidebarCollapsed }"
+      >
+        <!-- Collapse toggle -->
+        <button
+          class="hhb-sidebar-toggle"
+          :aria-label="isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+          :aria-expanded="!isSidebarCollapsed"
+          @click="toggleSidebar"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path v-if="isSidebarCollapsed" d="M9 18l6-6-6-6" />
+            <path v-else d="M15 18l-6-6 6-6" />
+          </svg>
+        </button>
+
         <!-- Household switcher at the top -->
-        <HouseholdSwitcher />
+        <div class="hhb-sidebar-section">
+          <HouseholdSwitcher />
+        </div>
 
         <nav class="hhb-sidebar-nav" aria-label="Primary">
-          <NuxtLink to="/" class="hhb-sidebar-link" active-class="is-active" @click="closeMobileNav">
-            <span class="hhb-sidebar-link__icon" aria-hidden="true">&#8962;</span>
-            <span>Dashboard</span>
+          <NuxtLink to="/" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Dashboard' : ''" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="14" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+              </svg>
+            </span>
+            <span class="hhb-sidebar-link__text">Dashboard</span>
           </NuxtLink>
-          <NuxtLink to="/analytics" class="hhb-sidebar-link" active-class="is-active" @click="closeMobileNav">
-            <span class="hhb-sidebar-link__icon" aria-hidden="true">&#128202;</span>
-            <span>Analytics</span>
+          <NuxtLink to="/analytics" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Analytics' : ''" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 3v18h18" />
+                <path d="M7 14l4-4 3 3 5-5" />
+              </svg>
+            </span>
+            <span class="hhb-sidebar-link__text">Analytics</span>
           </NuxtLink>
-          <NuxtLink to="/partner" class="hhb-sidebar-link" active-class="is-active" @click="closeMobileNav">
-            <span class="hhb-sidebar-link__icon" aria-hidden="true">&#128106;</span>
-            <span>Partner</span>
+          <NuxtLink to="/partner" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Partner' : ''" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+            </span>
+            <span class="hhb-sidebar-link__text">Partner</span>
           </NuxtLink>
-          <NuxtLink to="/billing" class="hhb-sidebar-link" active-class="is-active" @click="closeMobileNav">
-            <span class="hhb-sidebar-link__icon" aria-hidden="true">&#128179;</span>
-            <span>Billing</span>
+          <NuxtLink to="/billing" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Billing' : ''" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="1" y="4" width="22" height="16" rx="2" />
+                <path d="M1 10h22" />
+              </svg>
+            </span>
+            <span class="hhb-sidebar-link__text">Billing</span>
           </NuxtLink>
         </nav>
 
         <div class="hhb-sidebar-footer">
-          <NuxtLink to="/settings" class="hhb-sidebar-link" active-class="is-active" @click="closeMobileNav">
-            <span class="hhb-sidebar-link__icon" aria-hidden="true">&#9881;</span>
-            <span>Settings</span>
+          <NuxtLink to="/settings" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Settings' : ''" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </span>
+            <span class="hhb-sidebar-link__text">Settings</span>
           </NuxtLink>
         </div>
       </aside>
@@ -269,12 +329,46 @@ if (typeof document !== "undefined") {
 
 /* Left sidebar */
 .hhb-sidebar {
-  width: 220px;
+  width: 275px;
   flex-shrink: 0;
-  padding: var(--hhb-space-4) var(--hhb-space-3);
+  padding: var(--hhb-space-3) var(--hhb-space-2);
   background: var(--hhb-color-bg-elevated);
   border-right: 1px solid var(--hhb-color-border);
   overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: width var(--hhb-transition-slow);
+}
+
+.hhb-sidebar.is-collapsed {
+  width: 60px;
+}
+
+.hhb-sidebar-section {
+  padding: 0 var(--hhb-space-1);
+  margin-bottom: var(--hhb-space-2);
+}
+
+.hhb-sidebar-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: var(--hhb-space-1);
+  border: none;
+  border-radius: var(--hhb-radius-sm);
+  background: transparent;
+  color: var(--hhb-color-text-muted);
+  cursor: pointer;
+  min-height: 36px;
+  margin-bottom: var(--hhb-space-2);
+  transition: background var(--hhb-transition), color var(--hhb-transition);
+}
+
+.hhb-sidebar-toggle:hover {
+  background: var(--hhb-color-bg-sunken);
+  color: var(--hhb-color-text);
 }
 
 .hhb-sidebar-nav {
@@ -286,7 +380,7 @@ if (typeof document !== "undefined") {
 .hhb-sidebar-link {
   display: flex;
   align-items: center;
-  gap: var(--hhb-space-2);
+  gap: var(--hhb-space-3);
   padding: var(--hhb-space-2) var(--hhb-space-3);
   border-radius: var(--hhb-radius);
   text-decoration: none;
@@ -294,6 +388,7 @@ if (typeof document !== "undefined") {
   font-size: var(--hhb-text-sm);
   font-weight: var(--hhb-font-medium);
   transition: all var(--hhb-transition);
+  white-space: nowrap;
 }
 
 .hhb-sidebar-link:hover {
@@ -308,14 +403,31 @@ if (typeof document !== "undefined") {
 }
 
 .hhb-sidebar-link__icon {
-  font-size: 1rem;
-  width: 1.25rem;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  flex-shrink: 0;
+}
+
+.hhb-sidebar-link__text {
+  transition: opacity var(--hhb-transition);
+}
+
+.is-collapsed .hhb-sidebar-link__text {
+  opacity: 0;
+  width: 0;
+  overflow: hidden;
+}
+
+.is-collapsed .hhb-sidebar-link {
+  justify-content: center;
+  padding: var(--hhb-space-2);
 }
 
 .hhb-sidebar-footer {
   margin-top: auto;
-  padding-top: var(--hhb-space-4);
+  padding-top: var(--hhb-space-3);
   border-top: 1px solid var(--hhb-color-border);
 }
 
@@ -456,6 +568,21 @@ if (typeof document !== "undefined") {
   }
   .hhb-sidebar.is-open {
     transform: translateX(0);
+  }
+  .hhb-sidebar.is-collapsed {
+    width: 240px;
+  }
+  .is-collapsed .hhb-sidebar-link__text {
+    opacity: 1;
+    width: auto;
+    overflow: visible;
+  }
+  .is-collapsed .hhb-sidebar-link {
+    justify-content: flex-start;
+    padding: var(--hhb-space-2) var(--hhb-space-3);
+  }
+  .hhb-sidebar-toggle {
+    display: none;
   }
 
   .hhb-user__name {

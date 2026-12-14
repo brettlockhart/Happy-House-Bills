@@ -1,13 +1,28 @@
 <script setup lang="ts">
 import { useCategories } from "~/composables/useAdvancedFeatures";
+import { useToast } from "~/composables/useToast";
+import ConfirmDialog from "~/components/ConfirmDialog.vue";
 
 const { data: categories, createCategory, updateCategory, deleteCategory, isLoading } = useCategories();
+const { notify } = useToast();
 
 const showModal = ref(false);
 const isEditing = ref(false);
 const editingCategory = ref<{ _id: string; name: string; color: string } | null>(null);
 const newName = ref("");
 const newColor = ref("#10b981");
+
+const confirmDialog = ref<{
+  isOpen: boolean;
+  title: string;
+  message: string;
+  action: (() => Promise<void>) | null;
+}>({
+  isOpen: false,
+  title: "",
+  message: "",
+  action: null,
+});
 
 async function handleCreate() {
   if (!newName.value.trim()) return;
@@ -16,8 +31,9 @@ async function handleCreate() {
     newName.value = "";
     newColor.value = "#10b981";
     showModal.value = false;
+    notify("Category created");
   } catch (e) {
-    alert(e instanceof Error ? e.message : "Failed to create category");
+    notify(e instanceof Error ? e.message : "Failed to create category", "error");
   }
 }
 
@@ -31,17 +47,40 @@ async function handleUpdate() {
     });
     editingCategory.value = null;
     showModal.value = false;
+    notify("Category updated");
   } catch (e) {
-    alert(e instanceof Error ? e.message : "Failed to update category");
+    notify(e instanceof Error ? e.message : "Failed to update category", "error");
   }
 }
 
 async function handleDelete(cat: { _id: string; name: string }) {
-  if (!confirm(`Delete "${cat.name}"? Expenses will be moved to 'other'.`)) return;
-  try {
-    await deleteCategory({ id: cat._id });
-  } catch (e) {
-    alert(e instanceof Error ? e.message : "Failed to delete category");
+  confirmDialog.value = {
+    isOpen: true,
+    title: "Delete Category",
+    message: `Delete "${cat.name}"? Expenses will be moved to 'other'.`,
+    action: async () => {
+      await deleteCategory({ id: cat._id });
+      notify("Category deleted");
+    },
+  };
+}
+
+async function handleConfirmAction() {
+  if (confirmDialog.value.action) {
+    try {
+      await confirmDialog.value.action();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "Failed to delete category", "error");
+    }
+  }
+  confirmDialog.value.isOpen = false;
+}
+
+function handleSubmit() {
+  if (isEditing.value) {
+    handleUpdate();
+  } else {
+    handleCreate();
   }
 }
 
@@ -143,12 +182,22 @@ function newCategoryClick() {
           <button
             :disabled="isLoading"
             class="hhb-btn hhb-btn-primary"
-            @click="isEditing ? handleUpdate : handleCreate"
+            @click="handleSubmit"
           >
             {{ isLoading ? "Saving..." : (isEditing ? "Update" : "Create") }}
           </button>
         </div>
       </div>
     </div>
+
+    <ConfirmDialog
+      :is-open="confirmDialog.isOpen"
+      :title="confirmDialog.title"
+      :message="confirmDialog.message"
+      confirm-label="Delete"
+      variant="danger"
+      @close="confirmDialog.isOpen = false"
+      @confirm="handleConfirmAction"
+    />
   </div>
 </template>

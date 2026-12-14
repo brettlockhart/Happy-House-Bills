@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
-import { useConvexClient } from "convex-vue";
+import { ref, computed, watch } from "vue";
+import { useConvexClient, useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { useAuth } from "~/composables/useAuth";
+import { useToast } from "~/composables/useToast";
 import ConfirmDialog from "~/components/ConfirmDialog.vue";
+import Modal from "~/components/Modal.vue";
+import ActionMenu from "~/components/ActionMenu.vue";
+import OcrGrantModal from "~/components/OcrGrantModal.vue";
+import Badge from "~/components/Badge.vue";
+import ToastContainer from "~/components/ToastContainer.vue";
 
 interface SystemHealth {
   status: "healthy" | "degraded";
@@ -25,7 +31,9 @@ interface SystemHealth {
 
 const convexClient = useConvexClient();
 const { sessionToken } = useAuth();
-const accessDenied = ref(false);
+const { notify } = useToast();
+const bypass = import.meta.dev;
+const accessDenied = computed(() => !sessionToken.value && !bypass);
 
 interface UserRow {
   _id: string;
@@ -119,16 +127,41 @@ interface InviteRow {
   createdAt: number;
 }
 
-const users = ref<UserRow[]>([]);
-const sessions = ref<SessionRow[]>([]);
-const stats = ref<Stats | null>(null);
-const securityEvents = ref<SecurityEvent[]>([]);
-const securityStats = ref<SecurityStats | null>(null);
-const ocrUsage = ref<OcrUsageRow[]>([]);
-const ocrAbuseAlerts = ref<OcrAbuseAlert[]>([]);
-const ocrDefaultLimit = ref(500);
-const ocrAbuseThreshold = ref(400);
-const authSettings = ref<AuthSettings | null>(null);
+const tokenArgs = () => ({ sessionToken: sessionToken.value ?? "" });
+
+const usersQuery = useConvexQuery(api.admin.listUsers, tokenArgs);
+const sessionsQuery = useConvexQuery(api.admin.listSessions, tokenArgs);
+const statsQuery = useConvexQuery(api.admin.getStats, tokenArgs);
+const securityEventsQuery = useConvexQuery(api.admin.listSecurityEvents, tokenArgs);
+const securityStatsQuery = useConvexQuery(api.admin.getSecurityStats, tokenArgs);
+const ocrUsageQuery = useConvexQuery(api.admin.getOcrUsage, tokenArgs);
+const ocrAbuseAlertsQuery = useConvexQuery(api.admin.getOcrAbuseAlerts, tokenArgs);
+const authSettingsQuery = useConvexQuery(api.admin.getAuthSettings, tokenArgs);
+const invitesQuery = useConvexQuery(api.admin.listInvites, tokenArgs);
+const systemHealthQuery = useConvexQuery(api.admin.getSystemHealth, tokenArgs);
+
+const users = computed(() => (usersQuery.data.value as UserRow[] | undefined) ?? []);
+const sessions = computed(() => (sessionsQuery.data.value as SessionRow[] | undefined) ?? []);
+const stats = computed(() => (statsQuery.data.value as Stats | undefined) ?? null);
+const securityEvents = computed(() => (securityEventsQuery.data.value as SecurityEvent[] | undefined) ?? []);
+const securityStats = computed(() => (securityStatsQuery.data.value as SecurityStats | undefined) ?? null);
+const ocrUsage = computed(() => {
+  const data = ocrUsageQuery.data.value as { usage?: OcrUsageRow[]; defaultLimit?: number; abuseThreshold?: number } | undefined;
+  return data?.usage ?? [];
+});
+const ocrDefaultLimit = computed(() => {
+  const data = ocrUsageQuery.data.value as { defaultLimit?: number } | undefined;
+  return data?.defaultLimit ?? 500;
+});
+const ocrAbuseThreshold = computed(() => {
+  const data = ocrUsageQuery.data.value as { abuseThreshold?: number } | undefined;
+  return data?.abuseThreshold ?? 400;
+});
+const ocrAbuseAlerts = computed(() => (ocrAbuseAlertsQuery.data.value as OcrAbuseAlert[] | undefined) ?? []);
+const authSettings = computed(() => (authSettingsQuery.data.value as AuthSettings | undefined) ?? null);
+const invites = computed(() => (invitesQuery.data.value as InviteRow[] | undefined) ?? []);
+const systemHealth = computed(() => (systemHealthQuery.data.value as SystemHealth | undefined) ?? null);
+
 const authSettingsForm = ref<AuthSettings>({
   minLength: 8,
   requireUppercase: true,
@@ -139,6 +172,11 @@ const authSettingsForm = ref<AuthSettings>({
   maxAttempts: 10,
   lockTimeMinutes: 15,
 });
+watch(() => authSettingsQuery.data.value, (val) => {
+  if (val) {
+    authSettingsForm.value = { ...(val as AuthSettings) };
+  }
+}, { immediate: true });
 const authSettingsSaving = ref(false);
 
 const SUBSCRIPTION_STATUSES = ["none", "active", "trialing", "past_due", "cancelled", "expired", "local_test"] as const;
@@ -158,12 +196,54 @@ const subscriptionDialog = ref<{
   endsAt: "",
 });
 const subscriptionSaving = ref(false);
-const invites = ref<InviteRow[]>([]);
-const loading = ref(true);
-const systemHealth = ref<SystemHealth | null>(null);
-const systemHealthLoading = ref(false);
-const systemHealthError = ref<string | null>(null);
+
+const ocrGrantDialog = ref<{
+  isOpen: boolean;
+  userId: string;
+  email: string;
+}>({
+  isOpen: false,
+  userId: "",
+  email: "",
+});
+
+const systemHealthLoading = computed(() => systemHealthQuery.isPending.value);
+const systemHealthError = computed(() => systemHealthQuery.error.value?.message ?? null);
 const activeTab = ref<"overview" | "users" | "security" | "ocr" | "settings" | "health">("overview");
+
+const usersSearch = ref("");
+const sessionsSearch = ref("");
+const securitySearch = ref("");
+
+const filteredUsers = computed(() => {
+  const q = usersSearch.value.trim().toLowerCase();
+  if (!q) return users.value;
+  return users.value.filter((u) =>
+    u.email.toLowerCase().includes(q) ||
+    (u.fullName || "").toLowerCase().includes(q) ||
+    (u.firstName || "").toLowerCase().includes(q) ||
+    (u.lastName || "").toLowerCase().includes(q),
+  );
+});
+
+const filteredSessionsBySearch = computed(() => {
+  const q = sessionsSearch.value.trim().toLowerCase();
+  if (!q) return filteredSessions.value;
+  return filteredSessions.value.filter((s) =>
+    s.userId.toLowerCase().includes(q) ||
+    s.token.toLowerCase().includes(q),
+  );
+});
+
+const filteredSecurityEvents = computed(() => {
+  const q = securitySearch.value.trim().toLowerCase();
+  if (!q) return securityEvents.value;
+  return securityEvents.value.filter((e) =>
+    e.type.toLowerCase().includes(q) ||
+    eventLabel(e.type).toLowerCase().includes(q) ||
+    e.email.toLowerCase().includes(q),
+  );
+});
 
 const tabs = [
   { id: "overview", label: "Overview" },
@@ -180,7 +260,26 @@ function formatBytes(bytes: number): string {
   const i = Math.floor(Math.log(bytes) / Math.log(1024));
   return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`;
 }
-const error = ref<string | null>(null);
+const mutationError = ref<string | null>(null);
+const queryError = computed(() => {
+  const queries = [usersQuery, sessionsQuery, statsQuery, securityEventsQuery, securityStatsQuery, ocrUsageQuery, ocrAbuseAlertsQuery, authSettingsQuery, invitesQuery, systemHealthQuery];
+  for (const q of queries) {
+    if (q.error.value) return q.error.value.message;
+  }
+  return null;
+});
+const error = computed(() => mutationError.value || queryError.value);
+const loading = computed(() =>
+  usersQuery.isPending.value ||
+  sessionsQuery.isPending.value ||
+  statsQuery.isPending.value ||
+  securityEventsQuery.isPending.value ||
+  securityStatsQuery.isPending.value ||
+  ocrUsageQuery.isPending.value ||
+  ocrAbuseAlertsQuery.isPending.value ||
+  authSettingsQuery.isPending.value ||
+  invitesQuery.isPending.value,
+);
 const selectedUserId = ref<string | null>(null);
 const confirmDialog = ref<{
   isOpen: boolean;
@@ -220,11 +319,12 @@ function showConfirm(opts: {
 
 async function handleConfirmAction() {
   if (confirmDialog.value.action) {
+    mutationError.value = null;
     try {
       await confirmDialog.value.action();
-      await loadData();
     } catch (e: unknown) {
-      error.value = (e as Error)?.message || "Action failed";
+      mutationError.value = (e as Error)?.message || "Action failed";
+      notify("Action failed", "error");
     }
   }
   confirmDialog.value.isOpen = false;
@@ -234,64 +334,24 @@ function handleCloseConfirm() {
   confirmDialog.value.isOpen = false;
 }
 
-const bypass = import.meta.dev;
-
-async function loadData() {
-  loading.value = true;
-  error.value = null;
-  const token = sessionToken.value;
-  if (!token && !bypass) {
-    accessDenied.value = true;
-    loading.value = false;
-    return;
-  }
-  try {
-    users.value = await convexClient.query(api.admin.listUsers, { sessionToken: token ?? "" }) as UserRow[];
-    sessions.value = await convexClient.query(api.admin.listSessions, { sessionToken: token ?? "" }) as SessionRow[];
-    stats.value = await convexClient.query(api.admin.getStats, { sessionToken: token ?? "" }) as Stats;
-    securityEvents.value = await convexClient.query(api.admin.listSecurityEvents, { sessionToken: token ?? "" }) as SecurityEvent[];
-    securityStats.value = await convexClient.query(api.admin.getSecurityStats, { sessionToken: token ?? "" }) as SecurityStats;
-    const ocrData = await convexClient.query(api.admin.getOcrUsage, { sessionToken: token ?? "" }) as { usage: OcrUsageRow[]; defaultLimit: number; abuseThreshold: number };
-    ocrUsage.value = ocrData.usage;
-    ocrDefaultLimit.value = ocrData.defaultLimit;
-    ocrAbuseThreshold.value = ocrData.abuseThreshold;
-    ocrAbuseAlerts.value = await convexClient.query(api.admin.getOcrAbuseAlerts, { sessionToken: token ?? "" }) as OcrAbuseAlert[];
-    const loadedAuthSettings = await convexClient.query(api.admin.getAuthSettings, { sessionToken: token ?? "" }) as AuthSettings;
-    authSettings.value = loadedAuthSettings;
-    authSettingsForm.value = { ...loadedAuthSettings };
-    invites.value = await convexClient.query(api.admin.listInvites, { sessionToken: token ?? "" }) as InviteRow[];
-    systemHealthLoading.value = true;
-    try {
-      systemHealth.value = await convexClient.query(api.admin.getSystemHealth, { sessionToken: token ?? "" }) as SystemHealth;
-    } catch {
-      // Non-critical — admin can still use other sections
-    } finally {
-      systemHealthLoading.value = false;
-    }
-  } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Failed to load data";
-  } finally {
-    loading.value = false;
-  }
-}
-
 const isLastAdmin = computed(() => stats.value?.adminCount === 1);
 
 async function handleDeleteSession(sessionId: string) {
+  mutationError.value = null;
   try {
     await convexClient.mutation(api.admin.deleteSession, { sessionId: sessionId as never, sessionToken: sessionToken.value ?? "" });
-    await loadData();
   } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Failed to delete session";
+    mutationError.value = (e as Error)?.message || "Failed to delete session";
   }
 }
 
 async function handleVerifyEmail(userId: string) {
+  mutationError.value = null;
   try {
     await convexClient.mutation(api.admin.setUserEmailVerified, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
-    await loadData();
   } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Failed to verify email";
+    mutationError.value = (e as Error)?.message || "Failed to verify email";
+    notify("Failed to verify email", "error");
   }
 }
 
@@ -308,11 +368,12 @@ async function handleDisableUser(userId: string) {
 }
 
 async function handleReenableUser(userId: string) {
+  mutationError.value = null;
   try {
     await convexClient.mutation(api.admin.reenableUser, { userId: userId as never, sessionToken: sessionToken.value ?? "" });
-    await loadData();
   } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Failed to re-enable user";
+    mutationError.value = (e as Error)?.message || "Failed to re-enable user";
+    notify("Failed to re-enable user", "error");
   }
 }
 
@@ -354,15 +415,17 @@ async function handlePurgeUser(userId: string) {
 }
 
 async function handleToggleAdmin(userId: string, isAdmin: boolean) {
+  mutationError.value = null;
   if (!isAdmin && isLastAdmin.value) {
-    error.value = "Cannot remove admin from the last admin. Promote another user first.";
+    mutationError.value = "Cannot remove admin from the last admin. Promote another user first.";
+    notify("Cannot remove the last admin", "error");
     return;
   }
   try {
     await convexClient.mutation(api.admin.setUserAdmin, { userId: userId as never, isAdmin, sessionToken: sessionToken.value ?? "" });
-    await loadData();
   } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Failed to update admin status";
+    mutationError.value = (e as Error)?.message || "Failed to update admin status";
+    notify("Failed to update admin status", "error");
   }
 }
 
@@ -372,20 +435,27 @@ function formatDate(ts: number): string {
 
 // --- OCR Quota ---
 
-async function handleGrantOcrIncrease(userId: string) {
-  const amount = prompt("How many additional scans to grant?");
-  if (!amount || isNaN(Number(amount))) return;
-  const reason = prompt("Reason for granting additional scans? (optional)") || "";
+function openOcrGrantModal(userId: string, email: string) {
+  ocrGrantDialog.value = { isOpen: true, userId, email };
+}
+
+function handleCloseOcrGrant() {
+  ocrGrantDialog.value.isOpen = false;
+}
+
+async function handleOcrGrant(amount: number, reason: string) {
+  mutationError.value = null;
   try {
     await convexClient.mutation(api.admin.grantOcrIncrease, {
-      userId: userId as never,
-      additionalScans: Number(amount),
+      userId: ocrGrantDialog.value.userId as never,
+      additionalScans: amount,
       reason: reason || undefined,
       sessionToken: sessionToken.value ?? "",
     });
-    await loadData();
+    ocrGrantDialog.value.isOpen = false;
   } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Failed to grant OCR increase";
+    mutationError.value = (e as Error)?.message || "Failed to grant OCR increase";
+    notify("Failed to grant OCR increase", "error");
   }
 }
 
@@ -409,22 +479,23 @@ async function handleCancelInvite(inviteId: string) {
 async function handleSaveAuthSettings() {
   const form = authSettingsForm.value;
   if (!Number.isInteger(form.minLength) || form.minLength < 1) {
-    error.value = "Minimum length must be a positive integer.";
+    mutationError.value = "Minimum length must be a positive integer.";
     return;
   }
   if (!Number.isInteger(form.minScore) || form.minScore < 0 || form.minScore > 4) {
-    error.value = "Password score must be an integer between 0 and 4.";
+    mutationError.value = "Password score must be an integer between 0 and 4.";
     return;
   }
   if (!Number.isInteger(form.maxAttempts) || form.maxAttempts < 1) {
-    error.value = "Max attempts must be a positive integer.";
+    mutationError.value = "Max attempts must be a positive integer.";
     return;
   }
   if (!Number.isInteger(form.lockTimeMinutes) || form.lockTimeMinutes < 1) {
-    error.value = "Lock time must be a positive integer (minutes).";
+    mutationError.value = "Lock time must be a positive integer (minutes).";
     return;
   }
   authSettingsSaving.value = true;
+  mutationError.value = null;
   try {
     await convexClient.mutation(api.admin.updateAuthSettings, {
       minLength: form.minLength,
@@ -437,9 +508,9 @@ async function handleSaveAuthSettings() {
       lockTimeMinutes: form.lockTimeMinutes,
       sessionToken: sessionToken.value ?? "",
     });
-    await loadData();
   } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Failed to save auth settings";
+    mutationError.value = (e as Error)?.message || "Failed to save auth settings";
+    notify("Failed to save auth settings", "error");
   } finally {
     authSettingsSaving.value = false;
   }
@@ -464,19 +535,20 @@ async function handleSaveSubscription() {
   const dlg = subscriptionDialog.value;
   if (!dlg.userId) return;
   if (!SUBSCRIPTION_STATUSES.includes(dlg.status)) {
-    error.value = "Invalid subscription status.";
+    mutationError.value = "Invalid subscription status.";
     return;
   }
   let endsAt: number | undefined;
   if (dlg.endsAt) {
     const parsed = new Date(dlg.endsAt + "T23:59:59Z").getTime();
     if (isNaN(parsed)) {
-      error.value = "Invalid subscription end date.";
+      mutationError.value = "Invalid subscription end date.";
       return;
     }
     endsAt = parsed;
   }
   subscriptionSaving.value = true;
+  mutationError.value = null;
   try {
     await convexClient.mutation(api.admin.updateSubscriptionStatus, {
       userId: dlg.userId as never,
@@ -485,9 +557,9 @@ async function handleSaveSubscription() {
       sessionToken: sessionToken.value ?? "",
     });
     subscriptionDialog.value.isOpen = false;
-    await loadData();
   } catch (e: unknown) {
-    error.value = (e as Error)?.message || "Failed to update subscription status";
+    mutationError.value = (e as Error)?.message || "Failed to update subscription status";
+    notify("Failed to update subscription status", "error");
   } finally {
     subscriptionSaving.value = false;
   }
@@ -499,14 +571,90 @@ function userStatusText(status: string): string {
   return "Active"; // includes undefined/null (legacy users)
 }
 
-function userStatusBadge(status: string): string {
-  if (status === "disabled") return "admin-badge--warn";
-  if (status === "archived") return "admin-badge--muted";
-  return "admin-badge--ok"; // includes undefined/null
+function userStatusBadgeVariant(status: string): "ok" | "warn" | "muted" {
+  if (status === "disabled") return "warn";
+  if (status === "archived") return "muted";
+  return "ok";
+}
+
+function inviteBadgeVariant(status: string): "ok" | "warn" | "muted" {
+  if (status === "accepted") return "ok";
+  if (status === "cancelled") return "warn";
+  return "muted";
 }
 
 function isActive(status: string): boolean {
   return !status || status === "active";
+}
+
+function userActionItems(user: UserRow) {
+  const items: Array<{
+    label: string;
+    action: () => void;
+    variant?: "default" | "danger";
+    disabled?: boolean;
+    ariaLabel?: string;
+  }> = [];
+
+  if (!user.emailVerified) {
+    items.push({ label: "Verify Email", action: () => handleVerifyEmail(user._id) });
+  }
+
+  const adminLabel = user.isAdmin ? "Remove Admin" : "Make Admin";
+  const adminDisabled = user.isAdmin && isLastAdmin.value;
+  items.push({
+    label: adminLabel,
+    action: () => handleToggleAdmin(user._id, !user.isAdmin),
+    disabled: adminDisabled,
+  });
+
+  items.push({
+    label: selectedUserId.value === user._id ? "Hide Sessions" : "Sessions",
+    action: () => viewSessions(user._id),
+  });
+
+  if (isActive(user.userStatus)) {
+    items.push({
+      label: "Disable",
+      action: () => handleDisableUser(user._id),
+      variant: "danger",
+    });
+    items.push({
+      label: "Delete",
+      action: () => handleDeleteUser(user._id),
+      variant: "danger",
+      disabled: user.isAdmin && isLastAdmin.value,
+      ariaLabel: `Delete user ${user.email}`,
+    });
+  }
+
+  if (user.userStatus === "disabled") {
+    items.push({ label: "Re-enable", action: () => handleReenableUser(user._id) });
+    items.push({
+      label: "Archive",
+      action: () => handleArchiveUser(user._id),
+      variant: "danger",
+    });
+    items.push({
+      label: "Delete",
+      action: () => handleDeleteUser(user._id),
+      variant: "danger",
+      disabled: user.isAdmin && isLastAdmin.value,
+      ariaLabel: `Delete user ${user.email}`,
+    });
+  }
+
+  if (user.userStatus === "archived") {
+    items.push({ label: "Restore", action: () => handleReenableUser(user._id) });
+    items.push({
+      label: "Purge",
+      action: () => handlePurgeUser(user._id),
+      variant: "danger",
+      ariaLabel: `Purge user ${user.email}`,
+    });
+  }
+
+  return items;
 }
 
 function eventLabel(type: string): string {
@@ -520,17 +668,14 @@ function eventLabel(type: string): string {
   return labels[type] || type;
 }
 
-function eventBadgeClass(type: string): string {
-  if (type === "password_changed") return "admin-badge--ok";
-  if (type.startsWith("reset_blocked") || type === "reset_rate_limited") return "admin-badge--warn";
-  return "admin-badge--muted";
+function eventBadgeVariant(type: string): "ok" | "warn" | "muted" {
+  if (type === "password_changed") return "ok";
+  if (type.startsWith("reset_blocked") || type === "reset_rate_limited") return "warn";
+  return "muted";
 }
 
-function inviteStatusBadge(status: string): string {
-  if (status === "accepted") return "admin-badge admin-badge--ok";
-  if (status === "cancelled") return "admin-badge admin-badge--warn";
-  if (status === "expired") return "admin-badge admin-badge--muted";
-  return "admin-badge admin-badge--muted";
+function sessionBadgeVariant(expired: boolean): "ok" | "muted" {
+  return expired ? "muted" : "ok";
 }
 
 function viewSessions(userId: string) {
@@ -552,8 +697,6 @@ const ocrAbuseAlertsEnriched = computed(() => {
     };
   });
 });
-
-onMounted(loadData);
 </script>
 
 <template>
@@ -568,7 +711,17 @@ onMounted(loadData);
       <p>You don't have access to this page.</p>
     </div>
 
-    <div v-else-if="loading" class="admin-loading">Loading...</div>
+    <div v-else-if="loading" class="admin-content">
+      <div class="hhb-skeleton hhb-skeleton--lg" style="max-width: 12rem" />
+      <div class="admin-skeleton-rows">
+        <div v-for="n in 4" :key="n" class="admin-skeleton-row">
+          <span class="hhb-skeleton" style="max-width: 14rem" />
+          <span class="hhb-skeleton" style="max-width: 8rem" />
+          <span class="hhb-skeleton hhb-skeleton--sm" style="max-width: 4rem" />
+          <span class="hhb-skeleton hhb-skeleton--sm" style="max-width: 6rem" />
+        </div>
+      </div>
+    </div>
 
     <div v-else-if="error" class="admin-error">{{ error }}</div>
 
@@ -619,7 +772,7 @@ onMounted(loadData);
             >
               {{ systemHealth.status === "healthy" ? "\u2713 Healthy" : "\u26A0 Degraded" }}
             </span>
-            <button class="admin-btn admin-btn--sm" @click="activeTab = 'health'">View details &rarr;</button>
+            <button class="hhb-btn hhb-btn--secondary hhb-btn--sm" @click="activeTab = 'health'">View details &rarr;</button>
           </div>
         </section>
 
@@ -627,7 +780,7 @@ onMounted(loadData);
         <section v-if="ocrAbuseAlertsEnriched.length > 0" class="admin-section">
           <h2 class="admin-section__title">OCR Abuse Alerts</h2>
           <p class="admin-stat__label">{{ ocrAbuseAlertsEnriched.length }} user(s) exceeded {{ ocrAbuseThreshold }} scans this month.</p>
-          <button class="admin-btn admin-btn--sm" @click="activeTab = 'ocr'">View OCR details &rarr;</button>
+          <button class="hhb-btn hhb-btn--secondary hhb-btn--sm" @click="activeTab = 'ocr'">View OCR details &rarr;</button>
         </section>
 
         <!-- Quick stats: Security summary -->
@@ -647,13 +800,16 @@ onMounted(loadData);
               <span class="admin-stat__value">{{ securityStats.rateLimited }}</span>
             </div>
           </div>
-          <button class="admin-btn admin-btn--sm" @click="activeTab = 'security'">View security details &rarr;</button>
+          <button class="hhb-btn hhb-btn--secondary hhb-btn--sm admin-refresh-btn" @click="activeTab = 'security'">View security details &rarr;</button>
         </section>
 
         <!-- Invitations on overview -->
         <section class="admin-section">
           <h2 class="admin-section__title">Invitations</h2>
-          <div v-if="invites.length === 0" class="admin-empty">No invitations sent.</div>
+          <div v-if="invites.length === 0" class="admin-empty">
+            No invitations sent.
+            <span class="admin-empty__hint">Invitations will appear here when users invite partners.</span>
+          </div>
           <table v-else class="admin-table">
             <thead>
               <tr>
@@ -668,14 +824,12 @@ onMounted(loadData);
               <tr v-for="invite in invites" :key="invite._id">
                 <td class="admin-table__email">{{ invite.invitedEmail }}</td>
                 <td>
-                  <span :class="inviteStatusBadge(invite.status)">
-                    {{ invite.status }}
-                  </span>
+                  <Badge :variant="inviteBadgeVariant(invite.status)" :label="invite.status" />
                 </td>
                 <td class="admin-table__email">
                   <template v-if="invite.attemptedEmail">
                     {{ invite.attemptedEmail }}
-                    <span class="admin-badge admin-badge--warn">Mismatch</span>
+                    <Badge variant="warn" label="Mismatch" />
                   </template>
                   <template v-else>&mdash;</template>
                 </td>
@@ -683,7 +837,7 @@ onMounted(loadData);
                 <td class="admin-table__actions">
                   <button
                     v-if="invite.status === 'sent'"
-                    class="admin-btn admin-btn--sm admin-btn--danger"
+                    class="hhb-btn hhb-btn--danger hhb-btn--sm"
                     @click="handleCancelInvite(invite._id)"
                   >
                     Cancel
@@ -694,14 +848,31 @@ onMounted(loadData);
           </table>
         </section>
 
-      <button class="admin-btn" @click="loadData">Refresh</button>
-    </div>
+      </div>
 
       <!-- Users tab -->
       <div v-if="activeTab === 'users'" role="tabpanel" class="admin-tab-panel">
         <section class="admin-section">
-          <h2 class="admin-section__title">Users</h2>
-          <div v-if="users.length === 0" class="admin-empty">No users yet.</div>
+          <div class="hhb-row" style="justify-content: space-between; flex-wrap: wrap; gap: var(--hhb-space-3)">
+            <h2 class="admin-section__title">Users</h2>
+            <div class="admin-search">
+              <input
+                v-model="usersSearch"
+                type="search"
+                class="admin-search__input"
+                placeholder="Search by email or name..."
+                aria-label="Search users"
+              >
+            </div>
+          </div>
+          <div v-if="users.length === 0" class="admin-empty">
+            No users yet.
+            <span class="admin-empty__hint">Users will appear here when they sign up.</span>
+          </div>
+          <div v-else-if="filteredUsers.length === 0" class="admin-empty">
+            No users match "{{ usersSearch }}".
+            <span class="admin-empty__hint">Try a different search term.</span>
+          </div>
           <table v-else class="admin-table">
             <thead>
               <tr>
@@ -715,110 +886,31 @@ onMounted(loadData);
               </tr>
             </thead>
             <tbody>
-              <tr v-for="user in users" :key="user._id">
+              <tr v-for="user in filteredUsers" :key="user._id">
                 <td class="admin-table__email">{{ user.email }}</td>
                 <td>{{ user.fullName || user.firstName || '-' }}</td>
                 <td>
-                  <span :class="user.emailVerified ? 'admin-badge--ok' : 'admin-badge--warn'">
-                    {{ user.emailVerified ? 'Yes' : 'No' }}
-                  </span>
+                  <Badge :variant="user.emailVerified ? 'ok' : 'warn'" :label="user.emailVerified ? 'Yes' : 'No'" />
                 </td>
                 <td>
-                  <span :class="user.has2FA ? 'admin-badge--ok' : 'admin-badge--muted'">
-                    {{ user.has2FA ? 'On' : 'Off' }}
-                  </span>
+                  <Badge :variant="user.has2FA ? 'ok' : 'muted'" :label="user.has2FA ? 'On' : 'Off'" />
                 </td>
                 <td>
-                  <span :class="userStatusBadge(user.userStatus)">
-                    {{ userStatusText(user.userStatus) }}
-                  </span>
+                  <Badge :variant="userStatusBadgeVariant(user.userStatus)" :label="userStatusText(user.userStatus)" />
                 </td>
                 <td class="admin-table__date">{{ formatDate(user.createdAt) }}</td>
                 <td class="admin-table__actions">
                   <button
-                    v-if="!user.emailVerified"
-                    class="admin-btn admin-btn--sm"
-                    @click="handleVerifyEmail(user._id)"
-                  >
-                    Verify
-                  </button>
-                  <button
-                    class="admin-btn admin-btn--sm"
-                    :class="{ 'admin-btn--danger': user.isAdmin }"
-                    :disabled="user.isAdmin && isLastAdmin"
-                    :title="user.isAdmin && isLastAdmin ? 'Cannot remove the last admin' : ''"
-                    @click="handleToggleAdmin(user._id, !user.isAdmin)"
-                  >
-                    {{ user.isAdmin ? 'Remove Admin' : 'Make Admin' }}
-                  </button>
-                  <button
-                    class="admin-btn admin-btn--sm"
-                    @click="viewSessions(user._id)"
-                  >
-                    {{ selectedUserId === user._id ? 'Hide' : 'Sessions' }}
-                  </button>
-                  <button
-                    class="admin-btn admin-btn--sm"
+                    class="hhb-btn hhb-btn--secondary hhb-btn--sm"
                     :aria-label="`Edit subscription for ${user.email}`"
                     @click="handleEditSubscription(user)"
                   >
                     Subscription
                   </button>
-                  <button
-                    v-if="isActive(user.userStatus)"
-                    class="admin-btn admin-btn--sm admin-btn--danger"
-                    @click="handleDisableUser(user._id)"
-                  >
-                    Disable
-                  </button>
-                  <button
-                    v-if="isActive(user.userStatus)"
-                    class="admin-btn admin-btn--sm admin-btn--danger"
-                    :disabled="user.isAdmin && isLastAdmin"
-                    :title="user.isAdmin && isLastAdmin ? 'Cannot delete the last admin' : ''"
-                    :aria-label="`Delete user ${user.email}`"
-                    @click="handleDeleteUser(user._id)"
-                  >
-                    Delete
-                  </button>
-                  <button
-                    v-if="user.userStatus === 'disabled'"
-                    class="admin-btn admin-btn--sm"
-                    @click="handleReenableUser(user._id)"
-                  >
-                    Re-enable
-                  </button>
-                  <button
-                    v-if="user.userStatus === 'disabled'"
-                    class="admin-btn admin-btn--sm admin-btn--danger"
-                    @click="handleArchiveUser(user._id)"
-                  >
-                    Archive
-                  </button>
-                  <button
-                    v-if="user.userStatus === 'disabled'"
-                    class="admin-btn admin-btn--sm admin-btn--danger"
-                    :disabled="user.isAdmin && isLastAdmin"
-                    :title="user.isAdmin && isLastAdmin ? 'Cannot delete the last admin' : ''"
-                    :aria-label="`Delete user ${user.email}`"
-                    @click="handleDeleteUser(user._id)"
-                  >
-                    Delete
-                  </button>
-                  <button
-                    v-if="user.userStatus === 'archived'"
-                    class="admin-btn admin-btn--sm"
-                    @click="handleReenableUser(user._id)"
-                  >
-                    Restore
-                  </button>
-                  <button
-                    v-if="user.userStatus === 'archived'"
-                    class="admin-btn admin-btn--sm admin-btn--danger"
-                    @click="handlePurgeUser(user._id)"
-                  >
-                    Purge
-                  </button>
+                  <ActionMenu
+                    :items="userActionItems(user)"
+                    :label="`More actions for ${user.email}`"
+                  />
                 </td>
               </tr>
             </tbody>
@@ -827,10 +919,21 @@ onMounted(loadData);
 
         <!-- Sessions -->
         <section v-if="filteredSessions.length > 0" class="admin-section">
-          <h2 class="admin-section__title">
-            Sessions {{ selectedUserId ? '(filtered)' : '' }}
-          </h2>
-          <table class="admin-table">
+          <div class="hhb-row" style="justify-content: space-between; flex-wrap: wrap; gap: var(--hhb-space-3)">
+            <h2 class="admin-section__title">
+              Sessions {{ selectedUserId ? '(filtered)' : '' }}
+            </h2>
+            <div class="admin-search">
+              <input
+                v-model="sessionsSearch"
+                type="search"
+                class="admin-search__input"
+                placeholder="Search by user ID or token..."
+                aria-label="Search sessions"
+              >
+            </div>
+          </div>
+          <table v-if="filteredSessionsBySearch.length > 0" class="admin-table">
             <thead>
               <tr>
                 <th>Token</th>
@@ -841,29 +944,29 @@ onMounted(loadData);
               </tr>
             </thead>
             <tbody>
-              <tr v-for="session in filteredSessions" :key="session._id">
+              <tr v-for="session in filteredSessionsBySearch" :key="session._id">
                 <td class="admin-table__token">{{ session.token }}</td>
                 <td class="admin-table__email">{{ session.userId.slice(0, 12) }}...</td>
                 <td>
-                  <span :class="session.expired ? 'admin-badge--muted' : 'admin-badge--ok'">
-                    {{ session.expired ? 'Expired' : 'Active' }}
-                  </span>
+                  <Badge :variant="sessionBadgeVariant(session.expired)" :label="session.expired ? 'Expired' : 'Active'" />
                 </td>
                 <td class="admin-table__date">{{ formatDate(session.expiresAt) }}</td>
                 <td>
                   <button
-                    class="admin-btn admin-btn--sm admin-btn--danger"
+                    class="hhb-btn hhb-btn--danger hhb-btn--sm"
                     @click="handleDeleteSession(session._id)"
                   >
                     Revoke
                   </button>
                 </td>
               </tr>
-            </tbody>
+             </tbody>
           </table>
+          <div v-else class="admin-empty">
+            No sessions match "{{ sessionsSearch }}".
+            <span class="admin-empty__hint">Try a different search term.</span>
+          </div>
         </section>
-
-        <button class="admin-btn" @click="loadData">Refresh</button>
       </div>
 
       <!-- Security tab -->
@@ -898,7 +1001,16 @@ onMounted(loadData);
           </div>
 
           <div v-if="securityEvents.length > 0" class="admin-events">
-            <table class="admin-table">
+            <div class="admin-search" style="margin-bottom: var(--hhb-space-3)">
+              <input
+                v-model="securitySearch"
+                type="search"
+                class="admin-search__input"
+                placeholder="Search by type or email..."
+                aria-label="Search security events"
+              >
+            </div>
+            <table v-if="filteredSecurityEvents.length > 0" class="admin-table">
               <thead>
                 <tr>
                   <th>Type</th>
@@ -907,21 +1019,25 @@ onMounted(loadData);
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="event in securityEvents" :key="event._id">
+                <tr v-for="event in filteredSecurityEvents" :key="event._id">
                   <td>
-                    <span class="admin-badge" :class="eventBadgeClass(event.type)">
-                      {{ eventLabel(event.type) }}
-                    </span>
+                    <Badge :variant="eventBadgeVariant(event.type)" :label="eventLabel(event.type)" />
                   </td>
                   <td class="admin-table__email">{{ event.email }}</td>
                   <td class="admin-table__date">{{ formatDate(event.createdAt) }}</td>
                 </tr>
               </tbody>
             </table>
+            <div v-else class="admin-empty">
+              No events match "{{ securitySearch }}".
+              <span class="admin-empty__hint">Try a different search term.</span>
+            </div>
           </div>
-          <div v-else class="admin-empty">No security events yet.</div>
+          <div v-else class="admin-empty">
+            No security events yet.
+            <span class="admin-empty__hint">Password resets and changes will appear here.</span>
+          </div>
         </section>
-        <button class="admin-btn" @click="loadData">Refresh</button>
       </div>
 
       <!-- OCR tab -->
@@ -932,7 +1048,10 @@ onMounted(loadData);
           <p class="admin-stat__label">
             Default limit: {{ ocrDefaultLimit }}/month &middot; Abuse alert: {{ ocrAbuseThreshold }}+ scans/month
           </p>
-          <div v-if="ocrUsage.length === 0" class="admin-empty">No OCR usage this month.</div>
+          <div v-if="ocrUsage.length === 0" class="admin-empty">
+            No OCR usage this month.
+            <span class="admin-empty__hint">Usage will appear as users scan receipts.</span>
+          </div>
           <table v-else class="admin-table">
             <thead>
               <tr>
@@ -947,17 +1066,15 @@ onMounted(loadData);
               <tr v-for="row in ocrUsage" :key="row.userId" :class="{ 'ocr-near-limit': row.nearLimit }">
                 <td class="admin-table__email">{{ row.email }}</td>
                 <td>
-                  <span :class="row.nearLimit ? 'admin-badge--warn' : 'admin-badge--muted'">
-                    {{ row.scansThisMonth }}
-                  </span>
-                  <span v-if="row.nearLimit" class="admin-badge admin-badge--warn">Near limit</span>
+                  <Badge :variant="row.nearLimit ? 'warn' : 'muted'" :label="String(row.scansThisMonth)" />
+                  <Badge v-if="row.nearLimit" variant="warn" label="Near limit" />
                 </td>
                 <td>{{ row.overrideScans }}</td>
                 <td>{{ row.totalAllowed }}</td>
                 <td class="admin-table__actions">
                   <button
-                    class="admin-btn admin-btn--sm"
-                    @click="handleGrantOcrIncrease(row.userId)"
+                    class="hhb-btn hhb-btn--secondary hhb-btn--sm"
+                    @click="openOcrGrantModal(row.userId, row.email)"
                   >
                     Grant more
                   </button>
@@ -985,13 +1102,13 @@ onMounted(loadData);
               <tr v-for="alert in ocrAbuseAlertsEnriched" :key="alert.userId">
                 <td class="admin-table__email">{{ alert.email }}</td>
                 <td>
-                  <span class="admin-badge admin-badge--warn">{{ alert.scans }}</span>
+                  <Badge variant="warn" :label="String(alert.scans)" />
                 </td>
                 <td class="admin-table__actions">
                   <button
-                    class="admin-btn admin-btn--sm"
+                    class="hhb-btn hhb-btn--secondary hhb-btn--sm"
                     :aria-label="`Grant more scans to ${alert.email}`"
-                    @click="handleGrantOcrIncrease(alert.userId)"
+                    @click="openOcrGrantModal(alert.userId, alert.email)"
                   >
                     Grant more
                   </button>
@@ -1000,7 +1117,6 @@ onMounted(loadData);
             </tbody>
           </table>
         </section>
-        <button class="admin-btn" @click="loadData">Refresh</button>
       </div>
 
       <!-- Settings tab -->
@@ -1097,7 +1213,7 @@ onMounted(loadData);
             <div class="admin-form__actions">
               <button
                 type="button"
-                class="admin-btn admin-btn--sm"
+                class="hhb-btn hhb-btn--secondary hhb-btn--sm"
                 :disabled="authSettingsSaving"
                 @click="authSettingsForm = { ...authSettings! }"
               >
@@ -1105,7 +1221,7 @@ onMounted(loadData);
               </button>
               <button
                 type="button"
-                class="admin-btn admin-btn--sm"
+                class="hhb-btn hhb-btn--secondary hhb-btn--sm"
                 :disabled="authSettingsSaving"
                 :aria-label="'Save auth settings'"
                 @click="handleSaveAuthSettings"
@@ -1183,10 +1299,6 @@ onMounted(loadData);
                 <span>{{ systemHealth.benchmark.avgTimePerRecord.toFixed(2) }} ms</span>
               </div>
             </div>
-
-            <button class="admin-btn admin-btn--sm" :disabled="systemHealthLoading" @click="loadData">
-              {{ systemHealthLoading ? "Refreshing..." : "Refresh" }}
-            </button>
           </template>
         </section>
       </div>
@@ -1205,81 +1317,74 @@ onMounted(loadData);
     />
 
     <!-- Subscription edit dialog -->
-    <Teleport to="body">
-      <div
-        v-if="subscriptionDialog.isOpen"
-        class="admin-sub-modal"
-        @click.self="handleCloseSubscription"
-      >
-        <div
-          class="admin-sub-modal__panel"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Edit subscription status"
-        >
-          <div class="admin-sub-modal__header">
-            <h2 class="admin-sub-modal__title">Edit Subscription</h2>
-            <button
-              class="admin-sub-modal__close"
-              aria-label="Close"
+    <Modal
+      :is-open="subscriptionDialog.isOpen"
+      title="Edit Subscription"
+      aria-label="Edit subscription status"
+      @close="handleCloseSubscription"
+    >
+      <p class="admin-sub-modal__message">
+        Update subscription for <strong>{{ subscriptionDialog.email }}</strong>.
+        This gates paid features for the user.
+      </p>
+
+      <form @submit.prevent="handleSaveSubscription">
+        <div class="admin-form__row">
+          <label class="hhb-field">
+            <span class="admin-form__label">Status</span>
+            <select
+              v-model="subscriptionDialog.status"
+              class="hhb-input admin-form__input"
               :disabled="subscriptionSaving"
-              @click="handleCloseSubscription"
-            >&#10005;</button>
-          </div>
-
-          <form class="admin-sub-modal__body" @submit.prevent="handleSaveSubscription">
-            <p class="admin-sub-modal__message">
-              Update subscription for <strong>{{ subscriptionDialog.email }}</strong>.
-              This gates paid features for the user.
-            </p>
-
-            <div class="admin-form__row">
-              <label class="hhb-field">
-                <span class="admin-form__label">Status</span>
-                <select
-                  v-model="subscriptionDialog.status"
-                  class="hhb-input admin-form__input"
-                  :disabled="subscriptionSaving"
-                  aria-label="Subscription status"
-                >
-                  <option v-for="s in SUBSCRIPTION_STATUSES" :key="s" :value="s">{{ s }}</option>
-                </select>
-              </label>
-              <label class="hhb-field">
-                <span class="admin-form__label">Ends at (optional)</span>
-                <input
-                  v-model="subscriptionDialog.endsAt"
-                  type="date"
-                  class="hhb-input admin-form__input"
-                  :disabled="subscriptionSaving"
-                  aria-label="Subscription end date"
-                >
-              </label>
-            </div>
-          </form>
-
-          <div class="admin-sub-modal__actions">
-            <button
-              type="button"
-              class="admin-btn admin-btn--sm"
-              :disabled="subscriptionSaving"
-              @click="handleCloseSubscription"
+              aria-label="Subscription status"
             >
-              Cancel
-            </button>
-            <button
-              type="button"
-              class="admin-btn admin-btn--sm"
+              <option v-for="s in SUBSCRIPTION_STATUSES" :key="s" :value="s">{{ s }}</option>
+            </select>
+          </label>
+          <label class="hhb-field">
+            <span class="admin-form__label">Ends at (optional)</span>
+            <input
+              v-model="subscriptionDialog.endsAt"
+              type="date"
+              class="hhb-input admin-form__input"
               :disabled="subscriptionSaving"
-              :aria-label="'Save subscription status'"
-              @click="handleSaveSubscription"
+              aria-label="Subscription end date"
             >
-              {{ subscriptionSaving ? "Saving..." : "Save" }}
-            </button>
-          </div>
+          </label>
         </div>
-      </div>
-    </Teleport>
+      </form>
+
+      <template #footer>
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--secondary hhb-btn--sm"
+          :disabled="subscriptionSaving"
+          @click="handleCloseSubscription"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--primary hhb-btn--sm"
+          :disabled="subscriptionSaving"
+          :aria-label="'Save subscription status'"
+          @click="handleSaveSubscription"
+        >
+          {{ subscriptionSaving ? "Saving..." : "Save" }}
+        </button>
+      </template>
+    </Modal>
+
+    <!-- OCR grant modal -->
+    <OcrGrantModal
+      :is-open="ocrGrantDialog.isOpen"
+      :email="ocrGrantDialog.email"
+      @close="handleCloseOcrGrant"
+      @grant="handleOcrGrant"
+    />
+
+    <!-- Toast notifications -->
+    <ToastContainer />
   </div>
 </template>
 
@@ -1293,32 +1398,36 @@ onMounted(loadData);
 .admin-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--hhb-space-1);
+  gap: var(--hhb-space-2);
   border-bottom: 1px solid var(--hhb-color-border);
-  padding-bottom: 0;
+  padding-bottom: var(--hhb-space-3);
 }
 
 .admin-tabs__btn {
   padding: var(--hhb-space-2) var(--hhb-space-4);
-  border: none;
-  border-bottom: 2px solid transparent;
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius-full);
   background: transparent;
   color: var(--hhb-color-text-secondary);
   font-size: var(--hhb-text-sm);
   font-weight: var(--hhb-font-medium);
   font-family: var(--hhb-font-sans);
   cursor: pointer;
-  transition: color var(--hhb-transition), border-color var(--hhb-transition);
+  transition: color var(--hhb-transition), background var(--hhb-transition),
+    border-color var(--hhb-transition);
   min-height: 44px;
 }
 
 .admin-tabs__btn:hover {
-  color: var(--hhb-color-text);
+  color: var(--hhb-color-primary-contrast);
+  background: var(--hhb-color-primary);
+  border-color: var(--hhb-color-primary-light);
 }
 
 .admin-tabs__btn--active {
-  color: var(--hhb-color-primary);
-  border-bottom-color: var(--hhb-color-primary);
+  color: var(--hhb-color-primary-contrast);
+  background: var(--hhb-color-primary);
+  border-color: var(--hhb-color-primary);
   font-weight: var(--hhb-font-semibold);
 }
 
@@ -1326,6 +1435,10 @@ onMounted(loadData);
   display: flex;
   flex-direction: column;
   gap: var(--hhb-space-4);
+}
+
+.admin-refresh-btn {
+  align-self: flex-start;
 }
 
 .admin-stats {
@@ -1391,6 +1504,14 @@ onMounted(loadData);
   border-bottom: 1px solid var(--hhb-color-border);
 }
 
+.admin-table tbody tr {
+  transition: background var(--hhb-transition);
+}
+
+.admin-table tbody tr:hover {
+  background: var(--hhb-color-bg-alt);
+}
+
 .admin-table__email {
   font-weight: var(--hhb-font-medium);
 }
@@ -1407,76 +1528,9 @@ onMounted(loadData);
 
 .admin-table__actions {
   display: flex;
-  gap: var(--hhb-space-1);
+  align-items: center;
+  gap: var(--hhb-space-2);
   flex-wrap: wrap;
-}
-
-.admin-btn {
-  padding: var(--hhb-space-2) var(--hhb-space-3);
-  border: 1px solid var(--hhb-color-border-strong);
-  border-radius: var(--hhb-radius-sm);
-  background: var(--hhb-color-bg-elevated);
-  color: var(--hhb-color-text);
-  font-size: var(--hhb-text-sm);
-  font-family: var(--hhb-font-sans);
-  cursor: pointer;
-  transition: all var(--hhb-transition);
-  min-height: 36px;
-}
-
-.admin-btn:hover:not(:disabled) {
-  background: var(--hhb-color-bg-alt);
-}
-
-.admin-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.admin-btn--sm {
-  padding: var(--hhb-space-1) var(--hhb-space-2);
-  font-size: var(--hhb-text-xs);
-  min-height: 28px;
-}
-
-.admin-btn--danger {
-  color: var(--hhb-color-error);
-  border-color: var(--hhb-color-error);
-}
-
-.admin-btn--danger:hover:not(:disabled) {
-  background: var(--hhb-color-error);
-  color: white;
-}
-
-.admin-badge--ok {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: var(--hhb-radius-full);
-  background: var(--hhb-color-success-subtle);
-  color: var(--hhb-color-success);
-  font-size: var(--hhb-text-xs);
-  font-weight: var(--hhb-font-medium);
-}
-
-.admin-badge--warn {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: var(--hhb-radius-full);
-  background: var(--hhb-color-warning-subtle);
-  color: var(--hhb-color-warning);
-  font-size: var(--hhb-text-xs);
-  font-weight: var(--hhb-font-medium);
-}
-
-.admin-badge--muted {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: var(--hhb-radius-full);
-  background: var(--hhb-color-bg-sunken);
-  color: var(--hhb-color-text-muted);
-  font-size: var(--hhb-text-xs);
-  font-weight: var(--hhb-font-medium);
 }
 
 .admin-empty {
@@ -1540,6 +1594,7 @@ onMounted(loadData);
   width: 1.125rem;
   height: 1.125rem;
   cursor: pointer;
+  accent-color: var(--hhb-color-primary);
 }
 
 .admin-form__actions {
@@ -1554,10 +1609,53 @@ onMounted(loadData);
   margin-bottom: var(--hhb-space-2);
 }
 
-.admin-loading {
-  padding: var(--hhb-space-8);
-  text-align: center;
+.admin-skeleton-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
+  padding: var(--hhb-space-3);
+}
+
+.admin-skeleton-row {
+  display: flex;
+  gap: var(--hhb-space-3);
+  align-items: center;
+}
+
+.admin-search {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  max-width: 24rem;
+}
+
+.admin-search__input {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  background: var(--hhb-color-bg);
+  color: var(--hhb-color-text);
+  border: 1px solid var(--hhb-color-border-strong);
+  border-radius: var(--hhb-radius-full);
+  font-size: var(--hhb-text-sm);
+  font-family: inherit;
+  transition: border-color var(--hhb-transition), box-shadow var(--hhb-transition);
+}
+
+.admin-search__input::placeholder {
   color: var(--hhb-color-text-muted);
+}
+
+.admin-search__input:focus {
+  outline: none;
+  border-color: var(--hhb-color-primary);
+  box-shadow: var(--hhb-ring);
+}
+
+.admin-empty__hint {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-muted);
+  margin-top: var(--hhb-space-1);
 }
 
 .admin-error {
@@ -1581,75 +1679,11 @@ onMounted(loadData);
   }
 }
 
-.admin-sub-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 1100;
-  background: rgba(28, 25, 23, 0.5);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--hhb-space-4);
-}
-
-.admin-sub-modal__panel {
-  width: 100%;
-  max-width: 28rem;
-  background: var(--hhb-color-bg-elevated);
-  border: 1px solid var(--hhb-color-border);
-  border-radius: var(--hhb-radius-lg);
-  box-shadow: var(--hhb-shadow-xl);
-  overflow: hidden;
-}
-
-.admin-sub-modal__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--hhb-space-4) var(--hhb-space-5);
-  border-bottom: 1px solid var(--hhb-color-border);
-}
-
-.admin-sub-modal__title {
-  font-size: var(--hhb-text-lg);
-  font-weight: var(--hhb-font-semibold);
-  margin: 0;
-}
-
-.admin-sub-modal__close {
-  background: none;
-  border: none;
-  color: var(--hhb-color-text-muted);
-  cursor: pointer;
-  font-size: 1.25rem;
-  padding: 0;
-  min-height: 32px;
-  min-width: 32px;
-  line-height: 1;
-}
-
-.admin-sub-modal__close:hover {
-  color: var(--hhb-color-text);
-}
-
-.admin-sub-modal__body {
-  padding: var(--hhb-space-5);
-}
-
 .admin-sub-modal__message {
   font-size: var(--hhb-text-sm);
   color: var(--hhb-color-text);
   margin: 0 0 var(--hhb-space-4);
   line-height: var(--hhb-leading-normal);
-}
-
-.admin-sub-modal__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--hhb-space-3);
-  padding: var(--hhb-space-4) var(--hhb-space-5);
-  border-top: 1px solid var(--hhb-color-border);
 }
 
 /* System Health */

@@ -230,7 +230,7 @@ if (typeof window !== "undefined") {
 
 .receipt-viewer__download {
   margin-top: var(--hhb-space-3);
-  background: var(--hhb-accent, #F97316);
+  background: var(--hhb-accent, var(--hhb-color-primary));
   color: white;
   font-weight: 600;
 }

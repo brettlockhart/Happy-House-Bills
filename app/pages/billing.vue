@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { useSubscription } from "~/composables/useSubscription";
+import { useAuth } from "~/composables/useAuth";
 import ConfirmDialog from "~/components/ConfirmDialog.vue";
-import { useConvexClient } from "convex-vue";
+import { useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 
 const {
@@ -14,25 +15,36 @@ const {
   isTrialing,
   trialDaysLeft,
   statusLabel,
-  refresh,
   createCheckout,
   cancelSubscription,
   getPortalUrl,
 } = useSubscription();
 
-const convexClient = useConvexClient();
+const { orgId } = useAuth();
+const bypass = import.meta.dev;
+const storageQuery = useConvexQuery(
+  api.functions.orgs.getStorageUsage,
+  () => ({ orgId: orgId.value ?? "", bypass }),
+);
 
 const runtimeConfig = useRuntimeConfig();
 const PRO_PRICE_ID = runtimeConfig.public.stripeProPriceId as string;
 const checkoutLoading = ref(false);
 const checkoutError = ref<string | null>(null);
 const cancelLoading = ref(false);
+const cancelError = ref<string | null>(null);
 const showCancelConfirm = ref(false);
 const portalLoading = ref(false);
 const portalError = ref<string | null>(null);
 
-const storageUsed = ref(0);
-const storageQuota = ref(0);
+const storageUsed = computed(() => {
+  const res = storageQuery.data.value as { usedBytes?: number; quotaBytes?: number } | null | undefined;
+  return res?.usedBytes ?? 0;
+});
+const storageQuota = computed(() => {
+  const res = storageQuery.data.value as { usedBytes?: number; quotaBytes?: number } | null | undefined;
+  return res?.quotaBytes ?? 0;
+});
 const storagePercent = computed(() => {
   if (!storageQuota.value) return 0;
   return Math.round((storageUsed.value / storageQuota.value) * 100);
@@ -92,32 +104,16 @@ async function handleManagePortal() {
 
 async function handleCancel() {
   cancelLoading.value = true;
+  cancelError.value = null;
   try {
     await cancelSubscription();
     showCancelConfirm.value = false;
   } catch (err) {
-    checkoutError.value = err instanceof Error ? err.message : "Failed to cancel subscription";
+    cancelError.value = err instanceof Error ? err.message : "Failed to cancel subscription";
   } finally {
     cancelLoading.value = false;
   }
 }
-
-async function loadStorage() {
-  try {
-    const res = await convexClient.query(api.functions.orgs.getStorageUsage, {}) as { usedBytes: number; quotaBytes: number } | null;
-    if (res) {
-      storageUsed.value = res.usedBytes;
-      storageQuota.value = res.quotaBytes;
-    }
-  } catch {
-    // Non-critical
-  }
-}
-
-onMounted(() => {
-  refresh();
-  loadStorage();
-});
 </script>
 
 <template>
@@ -210,6 +206,7 @@ onMounted(() => {
       </div>
 
       <p v-if="portalError" class="billing-error" role="alert">{{ portalError }}</p>
+      <p v-if="cancelError" class="billing-error" role="alert">{{ cancelError }}</p>
     </section>
 
     <ConfirmDialog

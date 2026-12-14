@@ -2,5 +2,10 @@
 import withNuxt from './.nuxt/eslint.config.mjs'
 
 export default withNuxt(
-  // Your custom configs here
+  {
+    files: ['app/components/Modal.vue', 'app/components/Badge.vue'],
+    rules: {
+      'vue/multi-word-component-names': 'off',
+    },
+  },
 )

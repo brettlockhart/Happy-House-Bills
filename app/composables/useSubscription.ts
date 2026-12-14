@@ -1,5 +1,5 @@
-import { computed, ref } from "vue";
-import { useConvexClient } from "convex-vue";
+import { computed } from "vue";
+import { useConvexClient, useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 
 export interface SubscriptionStatus {
@@ -13,9 +13,11 @@ export interface SubscriptionStatus {
 export function useSubscription() {
   const client = useConvexClient();
 
-  const subscription = ref<SubscriptionStatus | null>(null);
-  const loading = ref(false);
-  const error = ref<string | null>(null);
+  const statusQuery = useConvexQuery(api.functions.subscriptions.getStatus, {});
+
+  const subscription = computed(() => (statusQuery.data.value as SubscriptionStatus | undefined) ?? null);
+  const loading = computed(() => statusQuery.isPending.value);
+  const error = computed(() => statusQuery.error.value?.message ?? null);
 
   const isPro = computed(() => {
     if (!subscription.value) return false;
@@ -49,16 +51,7 @@ export function useSubscription() {
   });
 
   async function refresh(): Promise<void> {
-    loading.value = true;
-    error.value = null;
-    try {
-      const res = await client.query(api.functions.subscriptions.getStatus, {});
-      subscription.value = res as SubscriptionStatus;
-    } catch (err) {
-      error.value = err instanceof Error ? err.message : "Failed to load subscription";
-    } finally {
-      loading.value = false;
-    }
+    await statusQuery.suspense();
   }
 
   async function createCheckout(priceId: string): Promise<string> {
@@ -68,7 +61,6 @@ export function useSubscription() {
 
   async function cancelSubscription(): Promise<void> {
     await client.mutation(api.functions.subscriptions.cancel, {});
-    await refresh();
   }
 
   async function getPortalUrl(): Promise<string | null> {
