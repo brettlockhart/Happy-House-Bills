@@ -557,17 +557,15 @@ onMounted(loadData);
 </script>
 
 <template>
-  <div class="admin-page">
-    <header class="admin-header">
-      <div class="admin-header__nav">
-        <NuxtLink to="/" class="admin-back">&larr; Dashboard</NuxtLink>
+  <div class="hhb-page">
+    <header class="hhb-page-header">
+      <div class="hhb-page-header__nav">
         <h1>Admin</h1>
       </div>
     </header>
 
     <div v-if="accessDenied" class="admin-error">
       <p>You don't have access to this page.</p>
-      <NuxtLink to="/" class="admin-back">← Back to Dashboard</NuxtLink>
     </div>
 
     <div v-else-if="loading" class="admin-loading">Loading...</div>
@@ -1286,36 +1284,6 @@ onMounted(loadData);
 </template>
 
 <style scoped>
-.admin-page {
-  max-width: 768px;
-  margin: 0 auto;
-  padding: var(--hhb-space-4);
-  font-family: var(--hhb-font-sans);
-}
-
-.admin-header {
-  padding: var(--hhb-space-4);
-  border-bottom: 1px solid var(--hhb-color-border);
-  margin-bottom: var(--hhb-space-6);
-}
-
-.admin-header__nav {
-  display: flex;
-  align-items: center;
-  gap: var(--hhb-space-4);
-}
-
-.admin-back {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-secondary);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.admin-back:hover {
-  color: var(--hhb-color-primary);
-}
-
 .admin-content {
   display: flex;
   flex-direction: column;
