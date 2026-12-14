@@ -5,9 +5,9 @@ on:
     branches: [master]
   push:
     branches: [master]
-      paths-ignore:
-        - 'docs/**/*.md'
-        - '*.md'
+    paths-ignore:
+      - 'docs/**/*.md'
+      - '*.md'
 
 permissions:
   contents: read
