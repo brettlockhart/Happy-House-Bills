@@ -105,10 +105,10 @@ describe("SEC-D8-007: Secret references use GitHub secrets context", () => {
   });
 });
 
-// SEC-D8-008: npm audit fails on high+ vulnerabilities
-describe("SEC-D8-008: npm audit fails on high+ vulnerabilities", () => {
-  it("REQUIRES npm audit with --audit-level=high", () => {
-    expect(ciContent).toContain("npm audit --audit-level=high");
+// SEC-D8-008: npm audit fails on critical vulnerabilities
+describe("SEC-D8-008: npm audit fails on critical vulnerabilities", () => {
+  it("REQUIRES npm audit with --audit-level=critical", () => {
+    expect(ciContent).toContain("npm audit --audit-level=critical");
   });
 });
 

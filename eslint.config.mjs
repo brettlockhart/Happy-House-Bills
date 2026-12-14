@@ -8,4 +8,7 @@ export default withNuxt(
       'vue/multi-word-component-names': 'off',
     },
   },
+  {
+    ignores: ['convex/_generated/**'],
+  },
 )

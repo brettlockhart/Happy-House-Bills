@@ -300,7 +300,7 @@ export function useGoogleOCR() {
     if (existing?.length) return { storageId: existing[0], storageIds: existing };
     if (!pendingFrames.length || isOffline()) return { storageIds: [] };
     const runId = ++latestRunId;
-    const ids = await uploadFrames(pendingFrames, runId);
+    const ids = await uploadFrames(pendingFrames, runId, receiptFiles.value);
     if (state.value.result) {
       state.value.result = { ...state.value.result, storageId: ids[0], storageIds: ids };
     }

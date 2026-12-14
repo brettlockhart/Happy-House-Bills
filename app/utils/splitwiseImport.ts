@@ -202,13 +202,13 @@ export function parseSplitwiseCsv(text: string): ParsedImport {
     const raw = rawRows[r]!;
     if (raw.every((f) => !f.trim())) continue;
 
-    const dateRaw = dateIdx >= 0 ? raw[dateIdx] : "";
-    const descRaw = descIdx >= 0 ? raw[descIdx] : "";
-    const catRaw = catIdx >= 0 ? raw[catIdx] : "";
-    const costRaw = costIdx >= 0 ? raw[costIdx] : "";
-    const currRaw = currIdx >= 0 ? raw[currIdx] : "";
-    const paidByRaw = paidByIdx >= 0 ? raw[paidByIdx] : "";
-    const splitRaw = splitIdx >= 0 ? raw[splitIdx] : "";
+    const dateRaw = dateIdx >= 0 ? raw[dateIdx] ?? "" : "";
+    const descRaw = descIdx >= 0 ? raw[descIdx] ?? "" : "";
+    const catRaw = catIdx >= 0 ? raw[catIdx] ?? "" : "";
+    const costRaw = costIdx >= 0 ? raw[costIdx] ?? "" : "";
+    const currRaw = currIdx >= 0 ? raw[currIdx] ?? "" : "";
+    const paidByRaw = paidByIdx >= 0 ? raw[paidByIdx] ?? "" : "";
+    const splitRaw = splitIdx >= 0 ? raw[splitIdx] ?? "" : "";
 
     const date = parseDate(dateRaw);
     if (!date) {

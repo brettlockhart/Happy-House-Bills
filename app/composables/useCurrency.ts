@@ -151,7 +151,7 @@ function detectCurrencyFromLocale(): string {
       "en-GE": "GEL", "ka-GE": "GEL", "en-AM": "AMD", "hy-AM": "AMD",
       "en-AZ": "AZN", "az-AZ": "AZN", "en-BY": "BYN", "be-BY": "BYN",
       "en-KZ": "KZT", "kk-KZ": "KZT", "en-UZ": "UZS", "uz-UZ": "UZS",
-      "en-AU": "AUD", "en-NZ": "NZD", "en-FJ": "FJD", "en-PG": "PGK",
+      "en-FJ": "FJD", "en-PG": "PGK",
       "en-WS": "WST", "en-MO": "MNT", "mn-MN": "MNT",
       "en-KH": "KHR", "km-KH": "KHR", "en-LA": "LAK", "lo-LA": "LAK",
       "en-MM": "MMK", "my-MM": "MMK", "en-ET": "ETB", "am-ET": "ETB",
