@@ -163,6 +163,16 @@ const loading = ref(true);
 const systemHealth = ref<SystemHealth | null>(null);
 const systemHealthLoading = ref(false);
 const systemHealthError = ref<string | null>(null);
+const activeTab = ref<"overview" | "users" | "security" | "ocr" | "settings" | "health">("overview");
+
+const tabs = [
+  { id: "overview", label: "Overview" },
+  { id: "users", label: "Users" },
+  { id: "security", label: "Security" },
+  { id: "ocr", label: "OCR" },
+  { id: "settings", label: "Settings" },
+  { id: "health", label: "System Health" },
+] as const;
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -565,551 +575,624 @@ onMounted(loadData);
     <div v-else-if="error" class="admin-error">{{ error }}</div>
 
     <div v-else class="admin-content">
-      <!-- Stats -->
-      <div v-if="stats" class="admin-stats">
-        <div class="admin-stat">
-          <span class="admin-stat__label">Total Users</span>
-          <span class="admin-stat__value">{{ stats.totalUsers }}</span>
-        </div>
-        <div class="admin-stat">
-          <span class="admin-stat__label">Verified</span>
-          <span class="admin-stat__value">{{ stats.verifiedUsers }}</span>
-        </div>
-        <div class="admin-stat">
-          <span class="admin-stat__label">Admins</span>
-          <span class="admin-stat__value">{{ stats.adminCount }}</span>
-        </div>
-        <div class="admin-stat">
-          <span class="admin-stat__label">Active Sessions</span>
-          <span class="admin-stat__value">{{ stats.activeSessions }}</span>
-        </div>
-      </div>
+      <!-- Tab navigation -->
+      <nav class="admin-tabs" role="tablist">
+        <button
+          v-for="tab in tabs"
+          :key="tab.id"
+          class="admin-tabs__btn"
+          :class="{ 'admin-tabs__btn--active': activeTab === tab.id }"
+          role="tab"
+          :aria-selected="activeTab === tab.id"
+          @click="activeTab = tab.id"
+        >
+          {{ tab.label }}
+        </button>
+      </nav>
 
-      <!-- Users table -->
-      <section class="admin-section">
-        <h2 class="admin-section__title">Users</h2>
-        <div v-if="users.length === 0" class="admin-empty">No users yet.</div>
-        <table v-else class="admin-table">
-          <thead>
-            <tr>
-              <th>Email</th>
-              <th>Name</th>
-              <th>Verified</th>
-              <th>2FA</th>
-              <th>Status</th>
-              <th>Created</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="user in users" :key="user._id">
-              <td class="admin-table__email">{{ user.email }}</td>
-              <td>{{ user.fullName || user.firstName || '-' }}</td>
-              <td>
-                <span :class="user.emailVerified ? 'admin-badge--ok' : 'admin-badge--warn'">
-                  {{ user.emailVerified ? 'Yes' : 'No' }}
-                </span>
-              </td>
-              <td>
-                <span :class="user.has2FA ? 'admin-badge--ok' : 'admin-badge--muted'">
-                  {{ user.has2FA ? 'On' : 'Off' }}
-                </span>
-              </td>
-              <td>
-                <span :class="userStatusBadge(user.userStatus)">
-                  {{ userStatusText(user.userStatus) }}
-                </span>
-              </td>
-              <td class="admin-table__date">{{ formatDate(user.createdAt) }}</td>
-              <td class="admin-table__actions">
-                <button
-                  v-if="!user.emailVerified"
-                  class="admin-btn admin-btn--sm"
-                  @click="handleVerifyEmail(user._id)"
-                >
-                  Verify
-                </button>
-                <button
-                  class="admin-btn admin-btn--sm"
-                  :class="{ 'admin-btn--danger': user.isAdmin }"
-                  :disabled="user.isAdmin && isLastAdmin"
-                  :title="user.isAdmin && isLastAdmin ? 'Cannot remove the last admin' : ''"
-                  @click="handleToggleAdmin(user._id, !user.isAdmin)"
-                >
-                  {{ user.isAdmin ? 'Remove Admin' : 'Make Admin' }}
-                </button>
-                <button
-                  class="admin-btn admin-btn--sm"
-                  @click="viewSessions(user._id)"
-                >
-                  {{ selectedUserId === user._id ? 'Hide' : 'Sessions' }}
-                </button>
-                <button
-                  class="admin-btn admin-btn--sm"
-                  :aria-label="`Edit subscription for ${user.email}`"
-                  @click="handleEditSubscription(user)"
-                >
-                  Subscription
-                </button>
-                <!-- Lifecycle actions based on user status -->
-                <button
-                  v-if="isActive(user.userStatus)"
-                  class="admin-btn admin-btn--sm admin-btn--danger"
-                  @click="handleDisableUser(user._id)"
-                >
-                  Disable
-                </button>
-                <button
-                  v-if="isActive(user.userStatus)"
-                  class="admin-btn admin-btn--sm admin-btn--danger"
-                  :disabled="user.isAdmin && isLastAdmin"
-                  :title="user.isAdmin && isLastAdmin ? 'Cannot delete the last admin' : ''"
-                  :aria-label="`Delete user ${user.email}`"
-                  @click="handleDeleteUser(user._id)"
-                >
-                  Delete
-                </button>
-                <button
-                  v-if="user.userStatus === 'disabled'"
-                  class="admin-btn admin-btn--sm"
-                  @click="handleReenableUser(user._id)"
-                >
-                  Re-enable
-                </button>
-                <button
-                  v-if="user.userStatus === 'disabled'"
-                  class="admin-btn admin-btn--sm admin-btn--danger"
-                  @click="handleArchiveUser(user._id)"
-                >
-                  Archive
-                </button>
-                <button
-                  v-if="user.userStatus === 'disabled'"
-                  class="admin-btn admin-btn--sm admin-btn--danger"
-                  :disabled="user.isAdmin && isLastAdmin"
-                  :title="user.isAdmin && isLastAdmin ? 'Cannot delete the last admin' : ''"
-                  :aria-label="`Delete user ${user.email}`"
-                  @click="handleDeleteUser(user._id)"
-                >
-                  Delete
-                </button>
-                <button
-                  v-if="user.userStatus === 'archived'"
-                  class="admin-btn admin-btn--sm"
-                  @click="handleReenableUser(user._id)"
-                >
-                  Restore
-                </button>
-                <button
-                  v-if="user.userStatus === 'archived'"
-                  class="admin-btn admin-btn--sm admin-btn--danger"
-                  @click="handlePurgeUser(user._id)"
-                >
-                  Purge
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <!-- Sessions -->
-      <section v-if="filteredSessions.length > 0" class="admin-section">
-        <h2 class="admin-section__title">
-          Sessions {{ selectedUserId ? '(filtered)' : '' }}
-        </h2>
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>Token</th>
-              <th>User</th>
-              <th>Status</th>
-              <th>Expires</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="session in filteredSessions" :key="session._id">
-              <td class="admin-table__token">{{ session.token }}</td>
-              <td class="admin-table__email">{{ session.userId.slice(0, 12) }}...</td>
-              <td>
-                <span :class="session.expired ? 'admin-badge--muted' : 'admin-badge--ok'">
-                  {{ session.expired ? 'Expired' : 'Active' }}
-                </span>
-              </td>
-              <td class="admin-table__date">{{ formatDate(session.expiresAt) }}</td>
-              <td>
-                <button
-                  class="admin-btn admin-btn--sm admin-btn--danger"
-                  @click="handleDeleteSession(session._id)"
-                >
-                  Revoke
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <!-- Security Events -->
-      <section v-if="securityStats" class="admin-section">
-        <h2 class="admin-section__title">Security Activity</h2>
-        <div class="admin-stats">
+      <!-- Overview tab -->
+      <div v-if="activeTab === 'overview'" role="tabpanel" class="admin-tab-panel">
+        <div v-if="stats" class="admin-stats">
           <div class="admin-stat">
-            <span class="admin-stat__label">Total Events</span>
-            <span class="admin-stat__value">{{ securityStats.totalEvents }}</span>
+            <span class="admin-stat__label">Total Users</span>
+            <span class="admin-stat__value">{{ stats.totalUsers }}</span>
           </div>
           <div class="admin-stat">
-            <span class="admin-stat__label">Last 24h</span>
-            <span class="admin-stat__value">{{ securityStats.recentEvents }}</span>
+            <span class="admin-stat__label">Verified</span>
+            <span class="admin-stat__value">{{ stats.verifiedUsers }}</span>
           </div>
           <div class="admin-stat">
-            <span class="admin-stat__label">Reset Requests</span>
-            <span class="admin-stat__value">{{ securityStats.resetRequests }}</span>
+            <span class="admin-stat__label">Admins</span>
+            <span class="admin-stat__value">{{ stats.adminCount }}</span>
           </div>
           <div class="admin-stat">
-            <span class="admin-stat__label">Password Changes</span>
-            <span class="admin-stat__value">{{ securityStats.passwordChanges }}</span>
-          </div>
-          <div class="admin-stat">
-            <span class="admin-stat__label">Rate Limited</span>
-            <span class="admin-stat__value">{{ securityStats.rateLimited }}</span>
-          </div>
-          <div class="admin-stat">
-            <span class="admin-stat__label">Blocked (Locked)</span>
-            <span class="admin-stat__value">{{ securityStats.blockedLocked }}</span>
+            <span class="admin-stat__label">Active Sessions</span>
+            <span class="admin-stat__value">{{ stats.activeSessions }}</span>
           </div>
         </div>
 
-        <div v-if="securityEvents.length > 0" class="admin-events">
-          <table class="admin-table">
+        <!-- Quick stats: System Health summary -->
+        <section v-if="systemHealth" class="admin-section">
+          <h2 class="admin-section__title">System Status</h2>
+          <div class="admin-health-status">
+            <span
+              class="admin-health-badge"
+              :class="{ 'admin-health-badge--healthy': systemHealth.status === 'healthy', 'admin-health-badge--degraded': systemHealth.status === 'degraded' }"
+            >
+              {{ systemHealth.status === "healthy" ? "\u2713 Healthy" : "\u26A0 Degraded" }}
+            </span>
+            <button class="admin-btn admin-btn--sm" @click="activeTab = 'health'">View details &rarr;</button>
+          </div>
+        </section>
+
+        <!-- Quick stats: OCR abuse alerts summary -->
+        <section v-if="ocrAbuseAlertsEnriched.length > 0" class="admin-section">
+          <h2 class="admin-section__title">OCR Abuse Alerts</h2>
+          <p class="admin-stat__label">{{ ocrAbuseAlertsEnriched.length }} user(s) exceeded {{ ocrAbuseThreshold }} scans this month.</p>
+          <button class="admin-btn admin-btn--sm" @click="activeTab = 'ocr'">View OCR details &rarr;</button>
+        </section>
+
+        <!-- Quick stats: Security summary -->
+        <section v-if="securityStats" class="admin-section">
+          <h2 class="admin-section__title">Security Summary</h2>
+          <div class="admin-stats">
+            <div class="admin-stat">
+              <span class="admin-stat__label">Total Events</span>
+              <span class="admin-stat__value">{{ securityStats.totalEvents }}</span>
+            </div>
+            <div class="admin-stat">
+              <span class="admin-stat__label">Last 24h</span>
+              <span class="admin-stat__value">{{ securityStats.recentEvents }}</span>
+            </div>
+            <div class="admin-stat">
+              <span class="admin-stat__label">Rate Limited</span>
+              <span class="admin-stat__value">{{ securityStats.rateLimited }}</span>
+            </div>
+          </div>
+          <button class="admin-btn admin-btn--sm" @click="activeTab = 'security'">View security details &rarr;</button>
+        </section>
+
+        <!-- Invitations on overview -->
+        <section class="admin-section">
+          <h2 class="admin-section__title">Invitations</h2>
+          <div v-if="invites.length === 0" class="admin-empty">No invitations sent.</div>
+          <table v-else class="admin-table">
             <thead>
               <tr>
-                <th>Type</th>
-                <th>Email</th>
-                <th>When</th>
+                <th>Invited email</th>
+                <th>Status</th>
+                <th>Attempted email</th>
+                <th>Expires</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="event in securityEvents" :key="event._id">
+              <tr v-for="invite in invites" :key="invite._id">
+                <td class="admin-table__email">{{ invite.invitedEmail }}</td>
                 <td>
-                  <span class="admin-badge" :class="eventBadgeClass(event.type)">
-                    {{ eventLabel(event.type) }}
+                  <span :class="inviteStatusBadge(invite.status)">
+                    {{ invite.status }}
                   </span>
                 </td>
-                <td class="admin-table__email">{{ event.email }}</td>
-                <td class="admin-table__date">{{ formatDate(event.createdAt) }}</td>
+                <td class="admin-table__email">
+                  <template v-if="invite.attemptedEmail">
+                    {{ invite.attemptedEmail }}
+                    <span class="admin-badge admin-badge--warn">Mismatch</span>
+                  </template>
+                  <template v-else>&mdash;</template>
+                </td>
+                <td class="admin-table__date">{{ formatDate(invite.expiresAt) }}</td>
+                <td class="admin-table__actions">
+                  <button
+                    v-if="invite.status === 'sent'"
+                    class="admin-btn admin-btn--sm admin-btn--danger"
+                    @click="handleCancelInvite(invite._id)"
+                  >
+                    Cancel
+                  </button>
+                </td>
               </tr>
             </tbody>
           </table>
-        </div>
-        <div v-else class="admin-empty">No security events yet.</div>
-      </section>
-
-      <!-- OCR Quota Management -->
-      <section class="admin-section">
-        <h2 class="admin-section__title">OCR Quota</h2>
-        <p class="admin-stat__label">
-          Default limit: {{ ocrDefaultLimit }}/month · Abuse alert: {{ ocrAbuseThreshold }}+ scans/month
-        </p>
-        <div v-if="ocrUsage.length === 0" class="admin-empty">No OCR usage this month.</div>
-        <table v-else class="admin-table">
-          <thead>
-            <tr>
-              <th>User</th>
-              <th>Scans this month</th>
-              <th>Override</th>
-              <th>Total allowed</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in ocrUsage" :key="row.userId" :class="{ 'ocr-near-limit': row.nearLimit }">
-              <td class="admin-table__email">{{ row.email }}</td>
-              <td>
-                <span :class="row.nearLimit ? 'admin-badge--warn' : 'admin-badge--muted'">
-                  {{ row.scansThisMonth }}
-                </span>
-                <span v-if="row.nearLimit" class="admin-badge admin-badge--warn">Near limit</span>
-              </td>
-              <td>{{ row.overrideScans }}</td>
-              <td>{{ row.totalAllowed }}</td>
-              <td class="admin-table__actions">
-                <button
-                  class="admin-btn admin-btn--sm"
-                  @click="handleGrantOcrIncrease(row.userId)"
-                >
-                  Grant more
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <!-- OCR Abuse Alerts -->
-      <section v-if="ocrAbuseAlertsEnriched.length > 0" class="admin-section">
-        <h2 class="admin-section__title">OCR Abuse Alerts</h2>
-        <p class="admin-stat__label">
-          Users who have exceeded {{ ocrAbuseThreshold }} scans this month.
-        </p>
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>User</th>
-              <th>Scans this month</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="alert in ocrAbuseAlertsEnriched" :key="alert.userId">
-              <td class="admin-table__email">{{ alert.email }}</td>
-              <td>
-                <span class="admin-badge admin-badge--warn">{{ alert.scans }}</span>
-              </td>
-              <td class="admin-table__actions">
-                <button
-                  class="admin-btn admin-btn--sm"
-                  :aria-label="`Grant more scans to ${alert.email}`"
-                  @click="handleGrantOcrIncrease(alert.userId)"
-                >
-                  Grant more
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <!-- Auth Settings (password policy) -->
-      <section v-if="authSettings" class="admin-section">
-        <h2 class="admin-section__title">Auth Settings</h2>
-        <p class="admin-stat__label">Password policy and account lockout configuration.</p>
-
-        <div class="admin-form">
-          <div class="admin-form__row">
-            <label class="hhb-field">
-              <span class="admin-form__label">Minimum length</span>
-              <input
-                v-model.number="authSettingsForm.minLength"
-                type="number"
-                min="1"
-                class="hhb-input admin-form__input"
-                :aria-label="'Minimum password length'"
-                :disabled="authSettingsSaving"
-              >
-            </label>
-            <label class="hhb-field">
-              <span class="admin-form__label">Min score (0–4)</span>
-              <input
-                v-model.number="authSettingsForm.minScore"
-                type="number"
-                min="0"
-                max="4"
-                class="hhb-input admin-form__input"
-                :aria-label="'Minimum password score'"
-                :disabled="authSettingsSaving"
-              >
-            </label>
-            <label class="hhb-field">
-              <span class="admin-form__label">Max sign-in attempts</span>
-              <input
-                v-model.number="authSettingsForm.maxAttempts"
-                type="number"
-                min="1"
-                class="hhb-input admin-form__input"
-                :aria-label="'Maximum sign-in attempts before lock'"
-                :disabled="authSettingsSaving"
-              >
-            </label>
-            <label class="hhb-field">
-              <span class="admin-form__label">Lock time (minutes)</span>
-              <input
-                v-model.number="authSettingsForm.lockTimeMinutes"
-                type="number"
-                min="1"
-                class="hhb-input admin-form__input"
-                :aria-label="'Account lock time in minutes'"
-                :disabled="authSettingsSaving"
-              >
-            </label>
-          </div>
-
-          <div class="admin-form__checks">
-            <label class="admin-form__check">
-              <input
-                v-model="authSettingsForm.requireUppercase"
-                type="checkbox"
-                :disabled="authSettingsSaving"
-              >
-              Require uppercase
-            </label>
-            <label class="admin-form__check">
-              <input
-                v-model="authSettingsForm.requireLowercase"
-                type="checkbox"
-                :disabled="authSettingsSaving"
-              >
-              Require lowercase
-            </label>
-            <label class="admin-form__check">
-              <input
-                v-model="authSettingsForm.requireNumber"
-                type="checkbox"
-                :disabled="authSettingsSaving"
-              >
-              Require number
-            </label>
-            <label class="admin-form__check">
-              <input
-                v-model="authSettingsForm.requireSymbol"
-                type="checkbox"
-                :disabled="authSettingsSaving"
-              >
-              Require symbol
-            </label>
-          </div>
-
-          <div class="admin-form__actions">
-            <button
-              type="button"
-              class="admin-btn admin-btn--sm"
-              :disabled="authSettingsSaving"
-              @click="authSettingsForm = { ...authSettings! }"
-            >
-              Reset
-            </button>
-            <button
-              type="button"
-              class="admin-btn admin-btn--sm"
-              :disabled="authSettingsSaving"
-              :aria-label="'Save auth settings'"
-              @click="handleSaveAuthSettings"
-            >
-              {{ authSettingsSaving ? "Saving..." : "Save" }}
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Invite Management -->
-      <section class="admin-section">
-        <h2 class="admin-section__title">Invitations</h2>
-        <div v-if="invites.length === 0" class="admin-empty">No invitations sent.</div>
-        <table v-else class="admin-table">
-          <thead>
-            <tr>
-              <th>Invited email</th>
-              <th>Status</th>
-              <th>Attempted email</th>
-              <th>Expires</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="invite in invites" :key="invite._id">
-              <td class="admin-table__email">{{ invite.invitedEmail }}</td>
-              <td>
-                <span :class="inviteStatusBadge(invite.status)">
-                  {{ invite.status }}
-                </span>
-              </td>
-              <td class="admin-table__email">
-                <template v-if="invite.attemptedEmail">
-                  {{ invite.attemptedEmail }}
-                  <span class="admin-badge admin-badge--warn">Mismatch</span>
-                </template>
-                <template v-else>—</template>
-              </td>
-              <td class="admin-table__date">{{ formatDate(invite.expiresAt) }}</td>
-              <td class="admin-table__actions">
-                <button
-                  v-if="invite.status === 'sent'"
-                  class="admin-btn admin-btn--sm admin-btn--danger"
-                  @click="handleCancelInvite(invite._id)"
-                >
-                  Cancel
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+        </section>
 
       <button class="admin-btn" @click="loadData">Refresh</button>
     </div>
 
-    <!-- System Health -->
-    <section v-if="!accessDenied" class="admin-section admin-system-health">
-      <h2 class="admin-section__title">System Health</h2>
-      <p v-if="systemHealthLoading" class="admin-empty">Loading system health...</p>
-      <p v-else-if="systemHealthError" class="admin-error">{{ systemHealthError }}</p>
-      <template v-else-if="systemHealth">
-        <div class="admin-health-status">
-          <span
-            class="admin-health-badge"
-            :class="{ 'admin-health-badge--healthy': systemHealth.status === 'healthy', 'admin-health-badge--degraded': systemHealth.status === 'degraded' }"
-          >
-            {{ systemHealth.status === "healthy" ? "\u2713 Healthy" : "\u26A0 Degraded" }}
-          </span>
-          <span class="admin-health-time">
-            Checked {{ new Date(systemHealth.timestamp).toLocaleTimeString() }}
-          </span>
-        </div>
+      <!-- Users tab -->
+      <div v-if="activeTab === 'users'" role="tabpanel" class="admin-tab-panel">
+        <section class="admin-section">
+          <h2 class="admin-section__title">Users</h2>
+          <div v-if="users.length === 0" class="admin-empty">No users yet.</div>
+          <table v-else class="admin-table">
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Name</th>
+                <th>Verified</th>
+                <th>2FA</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="user in users" :key="user._id">
+                <td class="admin-table__email">{{ user.email }}</td>
+                <td>{{ user.fullName || user.firstName || '-' }}</td>
+                <td>
+                  <span :class="user.emailVerified ? 'admin-badge--ok' : 'admin-badge--warn'">
+                    {{ user.emailVerified ? 'Yes' : 'No' }}
+                  </span>
+                </td>
+                <td>
+                  <span :class="user.has2FA ? 'admin-badge--ok' : 'admin-badge--muted'">
+                    {{ user.has2FA ? 'On' : 'Off' }}
+                  </span>
+                </td>
+                <td>
+                  <span :class="userStatusBadge(user.userStatus)">
+                    {{ userStatusText(user.userStatus) }}
+                  </span>
+                </td>
+                <td class="admin-table__date">{{ formatDate(user.createdAt) }}</td>
+                <td class="admin-table__actions">
+                  <button
+                    v-if="!user.emailVerified"
+                    class="admin-btn admin-btn--sm"
+                    @click="handleVerifyEmail(user._id)"
+                  >
+                    Verify
+                  </button>
+                  <button
+                    class="admin-btn admin-btn--sm"
+                    :class="{ 'admin-btn--danger': user.isAdmin }"
+                    :disabled="user.isAdmin && isLastAdmin"
+                    :title="user.isAdmin && isLastAdmin ? 'Cannot remove the last admin' : ''"
+                    @click="handleToggleAdmin(user._id, !user.isAdmin)"
+                  >
+                    {{ user.isAdmin ? 'Remove Admin' : 'Make Admin' }}
+                  </button>
+                  <button
+                    class="admin-btn admin-btn--sm"
+                    @click="viewSessions(user._id)"
+                  >
+                    {{ selectedUserId === user._id ? 'Hide' : 'Sessions' }}
+                  </button>
+                  <button
+                    class="admin-btn admin-btn--sm"
+                    :aria-label="`Edit subscription for ${user.email}`"
+                    @click="handleEditSubscription(user)"
+                  >
+                    Subscription
+                  </button>
+                  <button
+                    v-if="isActive(user.userStatus)"
+                    class="admin-btn admin-btn--sm admin-btn--danger"
+                    @click="handleDisableUser(user._id)"
+                  >
+                    Disable
+                  </button>
+                  <button
+                    v-if="isActive(user.userStatus)"
+                    class="admin-btn admin-btn--sm admin-btn--danger"
+                    :disabled="user.isAdmin && isLastAdmin"
+                    :title="user.isAdmin && isLastAdmin ? 'Cannot delete the last admin' : ''"
+                    :aria-label="`Delete user ${user.email}`"
+                    @click="handleDeleteUser(user._id)"
+                  >
+                    Delete
+                  </button>
+                  <button
+                    v-if="user.userStatus === 'disabled'"
+                    class="admin-btn admin-btn--sm"
+                    @click="handleReenableUser(user._id)"
+                  >
+                    Re-enable
+                  </button>
+                  <button
+                    v-if="user.userStatus === 'disabled'"
+                    class="admin-btn admin-btn--sm admin-btn--danger"
+                    @click="handleArchiveUser(user._id)"
+                  >
+                    Archive
+                  </button>
+                  <button
+                    v-if="user.userStatus === 'disabled'"
+                    class="admin-btn admin-btn--sm admin-btn--danger"
+                    :disabled="user.isAdmin && isLastAdmin"
+                    :title="user.isAdmin && isLastAdmin ? 'Cannot delete the last admin' : ''"
+                    :aria-label="`Delete user ${user.email}`"
+                    @click="handleDeleteUser(user._id)"
+                  >
+                    Delete
+                  </button>
+                  <button
+                    v-if="user.userStatus === 'archived'"
+                    class="admin-btn admin-btn--sm"
+                    @click="handleReenableUser(user._id)"
+                  >
+                    Restore
+                  </button>
+                  <button
+                    v-if="user.userStatus === 'archived'"
+                    class="admin-btn admin-btn--sm admin-btn--danger"
+                    @click="handlePurgeUser(user._id)"
+                  >
+                    Purge
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
 
-        <div class="admin-health-grid">
-          <div class="admin-health-stat">
-            <span class="admin-health-stat__label">Total Users</span>
-            <span class="admin-health-stat__value">{{ systemHealth.metrics.totalUsers }}</span>
-          </div>
-          <div class="admin-health-stat">
-            <span class="admin-health-stat__label">Active Users</span>
-            <span class="admin-health-stat__value">{{ systemHealth.metrics.activeUsers }}</span>
-          </div>
-          <div class="admin-health-stat">
-            <span class="admin-health-stat__label">Active Sessions</span>
-            <span class="admin-health-stat__value">{{ systemHealth.metrics.activeSessions }}</span>
-          </div>
-          <div class="admin-health-stat">
-            <span class="admin-health-stat__label">Expenses</span>
-            <span class="admin-health-stat__value">{{ systemHealth.metrics.expenseCount }}</span>
-          </div>
-          <div class="admin-health-stat">
-            <span class="admin-health-stat__label">Storage Used</span>
-            <span class="admin-health-stat__value">{{ formatBytes(systemHealth.metrics.totalStorageBytes) }}</span>
-          </div>
-          <div class="admin-health-stat">
-            <span class="admin-health-stat__label">Index Status</span>
-            <span
-              class="admin-health-stat__value"
-              :class="{ 'admin-health-stat__value--ok': systemHealth.metrics.indexAccessible, 'admin-health-stat__value--warn': !systemHealth.metrics.indexAccessible }"
-            >
-              {{ systemHealth.metrics.indexAccessible ? "Accessible" : "Degraded" }}
-            </span>
-          </div>
-        </div>
+        <!-- Sessions -->
+        <section v-if="filteredSessions.length > 0" class="admin-section">
+          <h2 class="admin-section__title">
+            Sessions {{ selectedUserId ? '(filtered)' : '' }}
+          </h2>
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Token</th>
+                <th>User</th>
+                <th>Status</th>
+                <th>Expires</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="session in filteredSessions" :key="session._id">
+                <td class="admin-table__token">{{ session.token }}</td>
+                <td class="admin-table__email">{{ session.userId.slice(0, 12) }}...</td>
+                <td>
+                  <span :class="session.expired ? 'admin-badge--muted' : 'admin-badge--ok'">
+                    {{ session.expired ? 'Expired' : 'Active' }}
+                  </span>
+                </td>
+                <td class="admin-table__date">{{ formatDate(session.expiresAt) }}</td>
+                <td>
+                  <button
+                    class="admin-btn admin-btn--sm admin-btn--danger"
+                    @click="handleDeleteSession(session._id)"
+                  >
+                    Revoke
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
 
-        <div class="admin-health-benchmark">
-          <h3 class="admin-health-benchmark__title">Benchmark</h3>
-          <div class="admin-health-benchmark-row">
-            <span>Records scanned</span>
-            <span>{{ systemHealth.benchmark.recordCount }}</span>
-          </div>
-          <div class="admin-health-benchmark-row">
-            <span>Elapsed</span>
-            <span>{{ systemHealth.benchmark.elapsedMs }} ms</span>
-          </div>
-          <div class="admin-health-benchmark-row">
-            <span>Avg time / record</span>
-            <span>{{ systemHealth.benchmark.avgTimePerRecord.toFixed(2) }} ms</span>
-          </div>
-        </div>
+        <button class="admin-btn" @click="loadData">Refresh</button>
+      </div>
 
-        <button class="admin-btn admin-btn--sm" :disabled="systemHealthLoading" @click="loadData">
-          {{ systemHealthLoading ? "Refreshing..." : "Refresh" }}
-        </button>
-      </template>
-    </section>
+      <!-- Security tab -->
+      <div v-if="activeTab === 'security'" role="tabpanel" class="admin-tab-panel">
+        <section v-if="securityStats" class="admin-section">
+          <h2 class="admin-section__title">Security Activity</h2>
+          <div class="admin-stats">
+            <div class="admin-stat">
+              <span class="admin-stat__label">Total Events</span>
+              <span class="admin-stat__value">{{ securityStats.totalEvents }}</span>
+            </div>
+            <div class="admin-stat">
+              <span class="admin-stat__label">Last 24h</span>
+              <span class="admin-stat__value">{{ securityStats.recentEvents }}</span>
+            </div>
+            <div class="admin-stat">
+              <span class="admin-stat__label">Reset Requests</span>
+              <span class="admin-stat__value">{{ securityStats.resetRequests }}</span>
+            </div>
+            <div class="admin-stat">
+              <span class="admin-stat__label">Password Changes</span>
+              <span class="admin-stat__value">{{ securityStats.passwordChanges }}</span>
+            </div>
+            <div class="admin-stat">
+              <span class="admin-stat__label">Rate Limited</span>
+              <span class="admin-stat__value">{{ securityStats.rateLimited }}</span>
+            </div>
+            <div class="admin-stat">
+              <span class="admin-stat__label">Blocked (Locked)</span>
+              <span class="admin-stat__value">{{ securityStats.blockedLocked }}</span>
+            </div>
+          </div>
+
+          <div v-if="securityEvents.length > 0" class="admin-events">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Email</th>
+                  <th>When</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="event in securityEvents" :key="event._id">
+                  <td>
+                    <span class="admin-badge" :class="eventBadgeClass(event.type)">
+                      {{ eventLabel(event.type) }}
+                    </span>
+                  </td>
+                  <td class="admin-table__email">{{ event.email }}</td>
+                  <td class="admin-table__date">{{ formatDate(event.createdAt) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-else class="admin-empty">No security events yet.</div>
+        </section>
+        <button class="admin-btn" @click="loadData">Refresh</button>
+      </div>
+
+      <!-- OCR tab -->
+      <div v-if="activeTab === 'ocr'" role="tabpanel" class="admin-tab-panel">
+        <!-- OCR Quota Management -->
+        <section class="admin-section">
+          <h2 class="admin-section__title">OCR Quota</h2>
+          <p class="admin-stat__label">
+            Default limit: {{ ocrDefaultLimit }}/month &middot; Abuse alert: {{ ocrAbuseThreshold }}+ scans/month
+          </p>
+          <div v-if="ocrUsage.length === 0" class="admin-empty">No OCR usage this month.</div>
+          <table v-else class="admin-table">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Scans this month</th>
+                <th>Override</th>
+                <th>Total allowed</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in ocrUsage" :key="row.userId" :class="{ 'ocr-near-limit': row.nearLimit }">
+                <td class="admin-table__email">{{ row.email }}</td>
+                <td>
+                  <span :class="row.nearLimit ? 'admin-badge--warn' : 'admin-badge--muted'">
+                    {{ row.scansThisMonth }}
+                  </span>
+                  <span v-if="row.nearLimit" class="admin-badge admin-badge--warn">Near limit</span>
+                </td>
+                <td>{{ row.overrideScans }}</td>
+                <td>{{ row.totalAllowed }}</td>
+                <td class="admin-table__actions">
+                  <button
+                    class="admin-btn admin-btn--sm"
+                    @click="handleGrantOcrIncrease(row.userId)"
+                  >
+                    Grant more
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- OCR Abuse Alerts -->
+        <section v-if="ocrAbuseAlertsEnriched.length > 0" class="admin-section">
+          <h2 class="admin-section__title">OCR Abuse Alerts</h2>
+          <p class="admin-stat__label">
+            Users who have exceeded {{ ocrAbuseThreshold }} scans this month.
+          </p>
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Scans this month</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="alert in ocrAbuseAlertsEnriched" :key="alert.userId">
+                <td class="admin-table__email">{{ alert.email }}</td>
+                <td>
+                  <span class="admin-badge admin-badge--warn">{{ alert.scans }}</span>
+                </td>
+                <td class="admin-table__actions">
+                  <button
+                    class="admin-btn admin-btn--sm"
+                    :aria-label="`Grant more scans to ${alert.email}`"
+                    @click="handleGrantOcrIncrease(alert.userId)"
+                  >
+                    Grant more
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+        <button class="admin-btn" @click="loadData">Refresh</button>
+      </div>
+
+      <!-- Settings tab -->
+      <div v-if="activeTab === 'settings'" role="tabpanel" class="admin-tab-panel">
+        <!-- Auth Settings (password policy) -->
+        <section v-if="authSettings" class="admin-section">
+          <h2 class="admin-section__title">Auth Settings</h2>
+          <p class="admin-stat__label">Password policy and account lockout configuration.</p>
+
+          <div class="admin-form">
+            <div class="admin-form__row">
+              <label class="hhb-field">
+                <span class="admin-form__label">Minimum length</span>
+                <input
+                  v-model.number="authSettingsForm.minLength"
+                  type="number"
+                  min="1"
+                  class="hhb-input admin-form__input"
+                  :aria-label="'Minimum password length'"
+                  :disabled="authSettingsSaving"
+                >
+              </label>
+              <label class="hhb-field">
+                <span class="admin-form__label">Min score (0–4)</span>
+                <input
+                  v-model.number="authSettingsForm.minScore"
+                  type="number"
+                  min="0"
+                  max="4"
+                  class="hhb-input admin-form__input"
+                  :aria-label="'Minimum password score'"
+                  :disabled="authSettingsSaving"
+                >
+              </label>
+              <label class="hhb-field">
+                <span class="admin-form__label">Max sign-in attempts</span>
+                <input
+                  v-model.number="authSettingsForm.maxAttempts"
+                  type="number"
+                  min="1"
+                  class="hhb-input admin-form__input"
+                  :aria-label="'Maximum sign-in attempts before lock'"
+                  :disabled="authSettingsSaving"
+                >
+              </label>
+              <label class="hhb-field">
+                <span class="admin-form__label">Lock time (minutes)</span>
+                <input
+                  v-model.number="authSettingsForm.lockTimeMinutes"
+                  type="number"
+                  min="1"
+                  class="hhb-input admin-form__input"
+                  :aria-label="'Account lock time in minutes'"
+                  :disabled="authSettingsSaving"
+                >
+              </label>
+            </div>
+
+            <div class="admin-form__checks">
+              <label class="admin-form__check">
+                <input
+                  v-model="authSettingsForm.requireUppercase"
+                  type="checkbox"
+                  :disabled="authSettingsSaving"
+                >
+                Require uppercase
+              </label>
+              <label class="admin-form__check">
+                <input
+                  v-model="authSettingsForm.requireLowercase"
+                  type="checkbox"
+                  :disabled="authSettingsSaving"
+                >
+                Require lowercase
+              </label>
+              <label class="admin-form__check">
+                <input
+                  v-model="authSettingsForm.requireNumber"
+                  type="checkbox"
+                  :disabled="authSettingsSaving"
+                >
+                Require number
+              </label>
+              <label class="admin-form__check">
+                <input
+                  v-model="authSettingsForm.requireSymbol"
+                  type="checkbox"
+                  :disabled="authSettingsSaving"
+                >
+                Require symbol
+              </label>
+            </div>
+
+            <div class="admin-form__actions">
+              <button
+                type="button"
+                class="admin-btn admin-btn--sm"
+                :disabled="authSettingsSaving"
+                @click="authSettingsForm = { ...authSettings! }"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                class="admin-btn admin-btn--sm"
+                :disabled="authSettingsSaving"
+                :aria-label="'Save auth settings'"
+                @click="handleSaveAuthSettings"
+              >
+                {{ authSettingsSaving ? "Saving..." : "Save" }}
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- System Health tab -->
+      <div v-if="activeTab === 'health'" role="tabpanel" class="admin-tab-panel">
+        <section v-if="!accessDenied" class="admin-section admin-system-health">
+          <h2 class="admin-section__title">System Health</h2>
+          <p v-if="systemHealthLoading" class="admin-empty">Loading system health...</p>
+          <p v-else-if="systemHealthError" class="admin-error">{{ systemHealthError }}</p>
+          <template v-else-if="systemHealth">
+            <div class="admin-health-status">
+              <span
+                class="admin-health-badge"
+                :class="{ 'admin-health-badge--healthy': systemHealth.status === 'healthy', 'admin-health-badge--degraded': systemHealth.status === 'degraded' }"
+              >
+                {{ systemHealth.status === "healthy" ? "\u2713 Healthy" : "\u26A0 Degraded" }}
+              </span>
+              <span class="admin-health-time">
+                Checked {{ new Date(systemHealth.timestamp).toLocaleTimeString() }}
+              </span>
+            </div>
+
+            <div class="admin-health-grid">
+              <div class="admin-health-stat">
+                <span class="admin-health-stat__label">Total Users</span>
+                <span class="admin-health-stat__value">{{ systemHealth.metrics.totalUsers }}</span>
+              </div>
+              <div class="admin-health-stat">
+                <span class="admin-health-stat__label">Active Users</span>
+                <span class="admin-health-stat__value">{{ systemHealth.metrics.activeUsers }}</span>
+              </div>
+              <div class="admin-health-stat">
+                <span class="admin-health-stat__label">Active Sessions</span>
+                <span class="admin-health-stat__value">{{ systemHealth.metrics.activeSessions }}</span>
+              </div>
+              <div class="admin-health-stat">
+                <span class="admin-health-stat__label">Expenses</span>
+                <span class="admin-health-stat__value">{{ systemHealth.metrics.expenseCount }}</span>
+              </div>
+              <div class="admin-health-stat">
+                <span class="admin-health-stat__label">Storage Used</span>
+                <span class="admin-health-stat__value">{{ formatBytes(systemHealth.metrics.totalStorageBytes) }}</span>
+              </div>
+              <div class="admin-health-stat">
+                <span class="admin-health-stat__label">Index Status</span>
+                <span
+                  class="admin-health-stat__value"
+                  :class="{ 'admin-health-stat__value--ok': systemHealth.metrics.indexAccessible, 'admin-health-stat__value--warn': !systemHealth.metrics.indexAccessible }"
+                >
+                  {{ systemHealth.metrics.indexAccessible ? "Accessible" : "Degraded" }}
+                </span>
+              </div>
+            </div>
+
+            <div class="admin-health-benchmark">
+              <h3 class="admin-health-benchmark__title">Benchmark</h3>
+              <div class="admin-health-benchmark-row">
+                <span>Records scanned</span>
+                <span>{{ systemHealth.benchmark.recordCount }}</span>
+              </div>
+              <div class="admin-health-benchmark-row">
+                <span>Elapsed</span>
+                <span>{{ systemHealth.benchmark.elapsedMs }} ms</span>
+              </div>
+              <div class="admin-health-benchmark-row">
+                <span>Avg time / record</span>
+                <span>{{ systemHealth.benchmark.avgTimePerRecord.toFixed(2) }} ms</span>
+              </div>
+            </div>
+
+            <button class="admin-btn admin-btn--sm" :disabled="systemHealthLoading" @click="loadData">
+              {{ systemHealthLoading ? "Refreshing..." : "Refresh" }}
+            </button>
+          </template>
+        </section>
+      </div>
+    </div>
 
     <!-- Confirmation dialog -->
     <ConfirmDialog
@@ -1237,6 +1320,44 @@ onMounted(loadData);
   display: flex;
   flex-direction: column;
   gap: var(--hhb-space-6);
+}
+
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hhb-space-1);
+  border-bottom: 1px solid var(--hhb-color-border);
+  padding-bottom: 0;
+}
+
+.admin-tabs__btn {
+  padding: var(--hhb-space-2) var(--hhb-space-4);
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--hhb-color-text-secondary);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  font-family: var(--hhb-font-sans);
+  cursor: pointer;
+  transition: color var(--hhb-transition), border-color var(--hhb-transition);
+  min-height: 44px;
+}
+
+.admin-tabs__btn:hover {
+  color: var(--hhb-color-text);
+}
+
+.admin-tabs__btn--active {
+  color: var(--hhb-color-primary);
+  border-bottom-color: var(--hhb-color-primary);
+  font-weight: var(--hhb-font-semibold);
+}
+
+.admin-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-4);
 }
 
 .admin-stats {
