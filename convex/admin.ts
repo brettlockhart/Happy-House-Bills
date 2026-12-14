@@ -647,3 +647,60 @@ export const recordInviteAttempt = internalMutation({
     return { success: true };
   },
 });
+
+export const getSystemHealth = query({
+  args: { sessionToken: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx, args.sessionToken);
+
+    const now = Date.now();
+    const start = now;
+
+    // Total expense count (for benchmark)
+    const allExpenses = await ctx.db.query("expenses").collect();
+    const expenseCount = allExpenses.filter((e) => !e.deletedAt).length;
+    const elapsedMs = Date.now() - start;
+
+    // Index accessibility check
+    let indexAccessible = true;
+    try {
+      await ctx.db.query("expenses").withIndex("by_org", (q) => q.eq("orgId", "health-check")).take(1);
+    } catch {
+      indexAccessible = false;
+    }
+
+    // Active users (non-archived, non-disabled)
+    const allUsers = await ctx.db.query("users").collect();
+    const activeUsers = allUsers.filter((u) => !u.archivedAt && !u.disabledAt).length;
+    const totalUsers = allUsers.length;
+
+    // Active sessions
+    const activeSessions = allUsers.length > 0
+      ? (await ctx.db.query("authSessions").collect()).filter((s) => s.expiresAt > now).length
+      : 0;
+
+    // Storage usage
+    const uploads = await ctx.db.query("receiptUploads").collect();
+    const totalStorageBytes = uploads
+      .filter((u) => !u.deletingAt)
+      .reduce((sum, u) => sum + (u.sizeBytes ?? 0), 0);
+
+    return {
+      status: indexAccessible ? "healthy" as const : "degraded" as const,
+      timestamp: now,
+      metrics: {
+        totalUsers,
+        activeUsers,
+        activeSessions,
+        expenseCount,
+        totalStorageBytes,
+        indexAccessible,
+      },
+      benchmark: {
+        elapsedMs,
+        avgTimePerRecord: elapsedMs / Math.max(allExpenses.length, 1),
+        recordCount: allExpenses.length,
+      },
+    };
+  },
+});

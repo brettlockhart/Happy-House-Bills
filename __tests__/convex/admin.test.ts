@@ -630,3 +630,74 @@ describe("admin.deleteSession (SEC-002 requireAdmin enforcement)", () => {
     expect((ctx as { _deleteCalls: CapturedDelete[] })._deleteCalls.length).toBe(0);
   });
 });
+
+describe("admin.getSystemHealth", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("returns health status with metrics and benchmark when admin is authorised", async () => {
+    const { getSystemHealth } = await import("../../convex/admin");
+    const ctx = makeCtx(adminTables({
+      expenses: [
+        { _id: "exp1", orgId: "org1", deletedAt: undefined, status: "approved" },
+        { _id: "exp2", orgId: "org2", deletedAt: undefined, status: "pending" },
+      ],
+      users: [{ _id: "user1", archivedAt: null, disabledAt: null }],
+      authSessions: [{ _id: "sess1", token: "valid-token", userId: "user_admin", expiresAt: Date.now() + 86400000 }],
+      receiptUploads: [
+        { _id: "up1", orgId: "org1", sizeBytes: 1024, deletingAt: undefined },
+        { _id: "up2", orgId: "org2", sizeBytes: 2048, deletingAt: undefined },
+      ],
+    }));
+
+    const result = await (getSystemHealth as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
+      sessionToken: ADMIN_SESSION_TOKEN,
+    }) as {
+      status: string;
+      metrics: { totalUsers: number; activeUsers: number; activeSessions: number; expenseCount: number; totalStorageBytes: number; indexAccessible: boolean };
+      benchmark: { elapsedMs: number; avgTimePerRecord: number; recordCount: number };
+    };
+
+    expect(result.status).toBe("healthy");
+    expect(result.metrics.totalUsers).toBe(1);
+    expect(result.metrics.activeUsers).toBe(1);
+    expect(result.metrics.expenseCount).toBe(2);
+    expect(result.metrics.totalStorageBytes).toBe(3072);
+    expect(result.metrics.indexAccessible).toBe(true);
+    expect(result.benchmark.recordCount).toBe(2);
+    expect(typeof result.benchmark.elapsedMs).toBe("number");
+    expect(typeof result.benchmark.avgTimePerRecord).toBe("number");
+  });
+
+  it("throws when sessionToken is missing (requireAdmin enforced)", async () => {
+    const { getSystemHealth } = await import("../../convex/admin");
+    const ctx = makeCtx({ authSessions: [], authUsers: [] });
+    await expect(
+      (getSystemHealth as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {}),
+    ).rejects.toThrow("Unauthorized");
+  });
+
+  it("throws when session is expired", async () => {
+    const { getSystemHealth } = await import("../../convex/admin");
+    const ctx = makeCtx({
+      authSessions: [makeSessionRow({ token: ADMIN_SESSION_TOKEN, userId: "user_admin", expiresAt: Date.now() - 1000 })],
+      authUsers: [makeUserRow()],
+    });
+    await expect(
+      (getSystemHealth as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { sessionToken: ADMIN_SESSION_TOKEN }),
+    ).rejects.toThrow("Unauthorized");
+  });
+
+  it("throws when user is not admin", async () => {
+    const { getSystemHealth } = await import("../../convex/admin");
+    const ctx = makeCtx({
+      authSessions: [makeSessionRow({ token: ADMIN_SESSION_TOKEN, userId: "user_nonadmin" })],
+      authUsers: [makeUserRow({ _id: "user_nonadmin", isAdmin: false })],
+    });
+    await expect(
+      (getSystemHealth as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { sessionToken: ADMIN_SESSION_TOKEN }),
+    ).rejects.toThrow("admin access required");
+  });
+});

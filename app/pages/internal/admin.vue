@@ -5,6 +5,24 @@ import { api } from "~~/convex/_generated/api";
 import { useAuth } from "~/composables/useAuth";
 import ConfirmDialog from "~/components/ConfirmDialog.vue";
 
+interface SystemHealth {
+  status: "healthy" | "degraded";
+  timestamp: number;
+  metrics: {
+    totalUsers: number;
+    activeUsers: number;
+    activeSessions: number;
+    expenseCount: number;
+    totalStorageBytes: number;
+    indexAccessible: boolean;
+  };
+  benchmark: {
+    elapsedMs: number;
+    avgTimePerRecord: number;
+    recordCount: number;
+  };
+}
+
 const convexClient = useConvexClient();
 const { sessionToken } = useAuth();
 const accessDenied = ref(false);
@@ -142,6 +160,16 @@ const subscriptionDialog = ref<{
 const subscriptionSaving = ref(false);
 const invites = ref<InviteRow[]>([]);
 const loading = ref(true);
+const systemHealth = ref<SystemHealth | null>(null);
+const systemHealthLoading = ref(false);
+const systemHealthError = ref<string | null>(null);
+
+function formatBytes(bytes: number): string {
+  if (bytes === 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(1024));
+  return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`;
+}
 const error = ref<string | null>(null);
 const selectedUserId = ref<string | null>(null);
 const confirmDialog = ref<{
@@ -222,6 +250,14 @@ async function loadData() {
     authSettings.value = loadedAuthSettings;
     authSettingsForm.value = { ...loadedAuthSettings };
     invites.value = await convexClient.query(api.admin.listInvites, { sessionToken: token ?? "" }) as InviteRow[];
+    systemHealthLoading.value = true;
+    try {
+      systemHealth.value = await convexClient.query(api.admin.getSystemHealth, { sessionToken: token ?? "" }) as SystemHealth;
+    } catch {
+      // Non-critical — admin can still use other sections
+    } finally {
+      systemHealthLoading.value = false;
+    }
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Failed to load data";
   } finally {
@@ -1003,6 +1039,78 @@ onMounted(loadData);
       <button class="admin-btn" @click="loadData">Refresh</button>
     </div>
 
+    <!-- System Health -->
+    <section v-if="!accessDenied" class="admin-section admin-system-health">
+      <h2 class="admin-section__title">System Health</h2>
+      <p v-if="systemHealthLoading" class="admin-empty">Loading system health...</p>
+      <p v-else-if="systemHealthError" class="admin-error">{{ systemHealthError }}</p>
+      <template v-else-if="systemHealth">
+        <div class="admin-health-status">
+          <span
+            class="admin-health-badge"
+            :class="{ 'admin-health-badge--healthy': systemHealth.status === 'healthy', 'admin-health-badge--degraded': systemHealth.status === 'degraded' }"
+          >
+            {{ systemHealth.status === "healthy" ? "\u2713 Healthy" : "\u26A0 Degraded" }}
+          </span>
+          <span class="admin-health-time">
+            Checked {{ new Date(systemHealth.timestamp).toLocaleTimeString() }}
+          </span>
+        </div>
+
+        <div class="admin-health-grid">
+          <div class="admin-health-stat">
+            <span class="admin-health-stat__label">Total Users</span>
+            <span class="admin-health-stat__value">{{ systemHealth.metrics.totalUsers }}</span>
+          </div>
+          <div class="admin-health-stat">
+            <span class="admin-health-stat__label">Active Users</span>
+            <span class="admin-health-stat__value">{{ systemHealth.metrics.activeUsers }}</span>
+          </div>
+          <div class="admin-health-stat">
+            <span class="admin-health-stat__label">Active Sessions</span>
+            <span class="admin-health-stat__value">{{ systemHealth.metrics.activeSessions }}</span>
+          </div>
+          <div class="admin-health-stat">
+            <span class="admin-health-stat__label">Expenses</span>
+            <span class="admin-health-stat__value">{{ systemHealth.metrics.expenseCount }}</span>
+          </div>
+          <div class="admin-health-stat">
+            <span class="admin-health-stat__label">Storage Used</span>
+            <span class="admin-health-stat__value">{{ formatBytes(systemHealth.metrics.totalStorageBytes) }}</span>
+          </div>
+          <div class="admin-health-stat">
+            <span class="admin-health-stat__label">Index Status</span>
+            <span
+              class="admin-health-stat__value"
+              :class="{ 'admin-health-stat__value--ok': systemHealth.metrics.indexAccessible, 'admin-health-stat__value--warn': !systemHealth.metrics.indexAccessible }"
+            >
+              {{ systemHealth.metrics.indexAccessible ? "Accessible" : "Degraded" }}
+            </span>
+          </div>
+        </div>
+
+        <div class="admin-health-benchmark">
+          <h3 class="admin-health-benchmark__title">Benchmark</h3>
+          <div class="admin-health-benchmark-row">
+            <span>Records scanned</span>
+            <span>{{ systemHealth.benchmark.recordCount }}</span>
+          </div>
+          <div class="admin-health-benchmark-row">
+            <span>Elapsed</span>
+            <span>{{ systemHealth.benchmark.elapsedMs }} ms</span>
+          </div>
+          <div class="admin-health-benchmark-row">
+            <span>Avg time / record</span>
+            <span>{{ systemHealth.benchmark.avgTimePerRecord.toFixed(2) }} ms</span>
+          </div>
+        </div>
+
+        <button class="admin-btn admin-btn--sm" :disabled="systemHealthLoading" @click="loadData">
+          {{ systemHealthLoading ? "Refreshing..." : "Refresh" }}
+        </button>
+      </template>
+    </section>
+
     <!-- Confirmation dialog -->
     <ConfirmDialog
       :is-open="confirmDialog.isOpen"
@@ -1453,5 +1561,103 @@ onMounted(loadData);
   gap: var(--hhb-space-3);
   padding: var(--hhb-space-4) var(--hhb-space-5);
   border-top: 1px solid var(--hhb-color-border);
+}
+
+/* System Health */
+.admin-system-health {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-4);
+}
+
+.admin-health-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hhb-space-3);
+}
+
+.admin-health-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  padding: var(--hhb-space-1) var(--hhb-space-3);
+  border-radius: var(--hhb-radius-full);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-semibold);
+}
+
+.admin-health-badge--healthy {
+  background: var(--hhb-color-success-subtle);
+  color: var(--hhb-color-success);
+}
+
+.admin-health-badge--degraded {
+  background: var(--hhb-color-warning-subtle);
+  color: var(--hhb-color-warning);
+}
+
+.admin-health-time {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+}
+
+.admin-health-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: var(--hhb-space-3);
+}
+
+.admin-health-stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-1);
+  padding: var(--hhb-space-3);
+  background: var(--hhb-color-bg-alt);
+  border-radius: var(--hhb-radius);
+  border: 1px solid var(--hhb-color-border);
+}
+
+.admin-health-stat__label {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: var(--hhb-letter-wide);
+}
+
+.admin-health-stat__value {
+  font-size: var(--hhb-text-lg);
+  font-weight: var(--hhb-font-bold);
+  color: var(--hhb-color-text);
+}
+
+.admin-health-stat__value--ok {
+  color: var(--hhb-color-success);
+}
+
+.admin-health-stat__value--warn {
+  color: var(--hhb-color-warning);
+}
+
+.admin-health-benchmark {
+  padding: var(--hhb-space-3);
+  background: var(--hhb-color-bg-alt);
+  border-radius: var(--hhb-radius);
+  border: 1px solid var(--hhb-color-border);
+}
+
+.admin-health-benchmark__title {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-semibold);
+  margin: 0 0 var(--hhb-space-2);
+  color: var(--hhb-color-text);
+}
+
+.admin-health-benchmark-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+  padding: var(--hhb-space-1) 0;
 }
 </style>

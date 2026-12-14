@@ -1,44 +1,66 @@
 import { computed, ref } from "vue";
+import { useConvexClient } from "convex-vue";
+import { api } from "~~/convex/_generated/api";
+import { useAuth } from "~/composables/useAuth";
 
-export interface PerformanceMetrics {
-  avgQueryTimeMs: number;
-  cacheHitRate: number;
-  errorRate: number;
-}
-
-export interface SlowQuery {
-  query: string;
-  elapsedMs: number;
+export interface SystemHealth {
+  status: "healthy" | "degraded";
   timestamp: number;
+  metrics: {
+    totalUsers: number;
+    activeUsers: number;
+    activeSessions: number;
+    expenseCount: number;
+    totalStorageBytes: number;
+    indexAccessible: boolean;
+  };
+  benchmark: {
+    elapsedMs: number;
+    avgTimePerRecord: number;
+    recordCount: number;
+  };
 }
 
 export function usePerformance() {
-  const status = ref<"healthy" | "degraded" | "critical">("healthy");
-  const metrics = ref<PerformanceMetrics>({ avgQueryTimeMs: 0, cacheHitRate: 0, errorRate: 0 });
-  const slowQueries = ref<SlowQuery[]>([]);
-  const isLoading = ref(false);
-  const error = ref<Error | null>(null);
+  const client = useConvexClient();
+  const { sessionToken } = useAuth();
 
-  const refresh = async () => {
+  const health = ref<SystemHealth | null>(null);
+  const isLoading = ref(false);
+  const error = ref<string | null>(null);
+
+  const status = computed(() => health.value?.status ?? "healthy");
+  const isHealthy = computed(() => status.value === "healthy");
+  const isDegraded = computed(() => status.value === "degraded");
+
+  async function refresh(): Promise<void> {
     isLoading.value = true;
+    error.value = null;
     try {
-      // In production this would call Convex monitoring queries
-      status.value = "healthy";
-      metrics.value = { avgQueryTimeMs: 45, cacheHitRate: 85, errorRate: 0 };
-      slowQueries.value = [];
+      const res = await client.query(api.admin.getSystemHealth, {
+        sessionToken: sessionToken.value ?? "",
+      }) as SystemHealth;
+      health.value = res;
     } catch (err) {
-      status.value = "critical";
-      error.value = err instanceof Error ? err : new Error("Unknown error");
+      error.value = err instanceof Error ? err.message : "Failed to load system health";
     } finally {
       isLoading.value = false;
     }
-  };
+  }
 
-  return { status, metrics, slowQueries, isLoading, error, refresh };
+  return {
+    health,
+    isLoading,
+    error,
+    status,
+    isHealthy,
+    isDegraded,
+    refresh,
+  };
 }
 
 export function usePerformanceMonitoring() {
-  const status = computed(() => "healthy");
-  const metrics = computed(() => ({ avgQueryTimeMs: 0, cacheHitRate: 0, errorRate: 0 }));
-  return { status, metrics };
+  const { isHealthy } = usePerformance();
+  const status = computed(() => isHealthy.value ? "healthy" : "degraded");
+  return { status };
 }

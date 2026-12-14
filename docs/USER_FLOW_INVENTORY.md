@@ -223,13 +223,11 @@ The backend (`convex/functions/subscriptions.ts`) implements the full Stripe int
 
 ### 5b. Operational monitoring
 
-- [!] **5.5 Circuit breaker status** — `convex/functions/monitoring.ts` `circuitBreakerStatus` | Returns circuit states (closed/open/half-open). Stub — returns `circuits: []`. Zero app/ references (the `usePerformance` composable returns hardcoded values with a "would call Convex monitoring queries" comment).
-- [!] **5.6 Slow query log** — `monitoring.ts` `slowQueryLog` | Returns queries exceeding a threshold. Stub — returns `queries: []`. Zero app/ references.
-- [!] **5.7 Performance metrics** — `monitoring.ts` `performanceMetrics` | Returns avg query time, cache hit rate, error rate. Stub — returns zeros. Zero app/ references.
-- [!] **5.8 Benchmark** — `convex/functions/performance.ts` `benchmark` | Measures query execution time and index usage against the `expenses` table. Working query, but zero app/ references.
-- [!] **5.9 Health check** — `performance.ts` `healthCheck` | Verifies analytics system is operational (index accessibility + expense count). Working query, wired to `convex/http.ts` `/health` endpoint. Not surfaced in the app UI.
+- [x] **5.5 System health** — `admin.vue` "System Health" section | `admin.getSystemHealth` query (admin-gated via `requireAdmin`). Returns platform-wide metrics: total/active users, active sessions, expense count, storage usage, index accessibility, and benchmark timing. Surfaced via `usePerformance` composable calling `api.admin.getSystemHealth`.
+- [x] **5.6 Benchmark** — `admin.getSystemHealth` benchmark block | Measures query execution time and index usage against the `expenses` table. Surfaced in the System Health section's benchmark card.
+- [x] **5.7 Health check** — `convex/health.ts` `healthCheck` | Verifies the server is operational. Wired to `convex/http.ts` `/health` endpoint (public). Also surfaced in the admin System Health section.
 
-> **Note:** The monitoring queries in `monitoring.ts` are stubs that return empty arrays or zeros — they don't actually measure anything. The `performance.ts` queries are real but are developer/ops tooling, not user-facing features. The `usePerformance` composable in `app/composables/` is also a stub (hardcoded values, no Convex API calls). These would need real implementations and an admin/ops dashboard to be surfaced.
+> **Note:** The original `monitoring.ts` stubs (`circuitBreakerStatus`, `slowQueryLog`, `performanceMetrics`) and the `performance.ts` org-level queries (`benchmark`, `healthCheck`) were removed as dead code. The monitoring concept was replaced by `admin.getSystemHealth` — a single platform-wide admin-gated query that returns real metrics, not stubs. The `usePerformance` composable was rewritten to call `api.admin.getSystemHealth` instead of returning hardcoded values.
 
 ### 5c. Removed dead code
 
