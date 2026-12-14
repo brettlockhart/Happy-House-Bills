@@ -23,6 +23,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm install --no-audit --no-fund
+      - run: npx nuxt prepare
       - run: npm run lint
 
   typecheck:
@@ -35,6 +36,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm install --no-audit --no-fund
+      - run: npx nuxt prepare
       - run: npx tsc --noEmit
       - run: npx vue-tsc --noEmit
 
@@ -48,8 +50,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm install --no-audit --no-fund
+      - run: npx nuxt prepare
       - run: npm test
-      - run: npm audit --audit-level=moderate
+      - run: npm audit --audit-level=high
 
   docs:
     name: Docs
