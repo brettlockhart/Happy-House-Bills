@@ -330,21 +330,6 @@ export default defineSchema({
     .index("by_org", ["orgId"])
     .index("by_org_parent", ["orgId", "parentId"]),
 
-  budgets: defineTable({
-    orgId: v.string(),
-    category: v.string(),
-    amount: v.number(),
-    period: v.union(v.literal("monthly"), v.literal("quarterly"), v.literal("yearly")),
-    alertThreshold: v.number(),
-    alertSent: v.boolean(),
-    createdBy: v.string(),
-    createdAt: v.number(),
-    updatedAt: v.number(),
-    deletedAt: v.optional(v.number()),
-  })
-    .index("by_org", ["orgId"])
-    .index("by_org_category", ["orgId", "category"]),
-
   notifications: defineTable({
     orgId: v.string(),
     userId: v.string(),
@@ -391,7 +376,6 @@ export default defineSchema({
     type: v.union(
       v.literal("savings_target"),
       v.literal("monthly_spending_limit"),
-      v.literal("category_budget"),
       v.literal("debt_payoff"),
     ),
     targetAmount: v.number(),
@@ -405,7 +389,6 @@ export default defineSchema({
       v.literal("active"),
       v.literal("achieved"),
       v.literal("at_risk"),
-      v.literal("over_budget"),
       v.literal("paused"),
     ),
     alertAtPercent: v.number(),

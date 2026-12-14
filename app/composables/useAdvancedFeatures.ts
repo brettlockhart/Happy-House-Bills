@@ -4,7 +4,6 @@ import { api } from "~~/convex/_generated/api";
 import type { Doc } from "~~/convex/_generated/dataModel";
 
 type Category = Doc<"categories">;
-type Budget = Doc<"budgets">;
 type Expense = Doc<"expenses">;
 type ExpenseSummary = {
   total: number;
@@ -29,25 +28,6 @@ export function useCategories() {
     createCategory: createMutation.mutate,
     updateCategory: updateMutation.mutate,
     deleteCategory: deleteMutation.mutate,
-  };
-}
-
-export function useBudgets() {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const result = useConvexQuery((api as any).budgets?.list, {});
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const createMutation = useConvexMutation((api as any).budgets?.createBudget);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const updateMutation = useConvexMutation((api as any).budgets?.updateBudget);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const deleteMutation = useConvexMutation((api as any).budgets?.deleteBudget);
-
-  return {
-    data: computed(() => (result.data.value as Budget[] | undefined) ?? []),
-    isLoading: computed(() => result.isPending.value || createMutation.isPending.value || updateMutation.isPending.value || deleteMutation.isPending.value),
-    createBudget: createMutation.mutate,
-    updateBudget: updateMutation.mutate,
-    deleteBudget: deleteMutation.mutate,
   };
 }
 

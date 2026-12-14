@@ -94,15 +94,14 @@ describe("useGoals", () => {
     const { useGoals } = await import("../../app/composables/useGoals");
     setupGoalsMock([
       { status: "paused", progressPercent: 30 },
-      { status: "over_budget", progressPercent: 110 },
+      { status: "at_risk", progressPercent: 110 },
       { status: "active", progressPercent: 50 },
     ]);
 
     const result = useGoals();
 
-    expect(result.pausedGoals.value.length).toBe(2);
+    expect(result.pausedGoals.value.length).toBe(1);
     expect(result.pausedGoals.value[0].status).toBe("paused");
-    expect(result.pausedGoals.value[1].status).toBe("over_budget");
   });
 
   it("computes totalProgress average from active goals", async () => {
@@ -162,7 +161,6 @@ describe("useGoals", () => {
     expect(result.goalStatusLabel("active")).toBe("On track");
     expect(result.goalStatusLabel("achieved")).toBe("Achieved");
     expect(result.goalStatusLabel("at_risk")).toBe("At risk");
-    expect(result.goalStatusLabel("over_budget")).toBe("Over budget");
     expect(result.goalStatusLabel("paused")).toBe("Paused");
   });
 
@@ -172,7 +170,6 @@ describe("useGoals", () => {
 
     expect(result.goalTypeLabel("savings_target")).toBe("Savings Target");
     expect(result.goalTypeLabel("monthly_spending_limit")).toBe("Monthly Spending Limit");
-    expect(result.goalTypeLabel("category_budget")).toBe("Category Budget");
     expect(result.goalTypeLabel("debt_payoff")).toBe("Debt Payoff");
   });
 

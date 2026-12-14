@@ -307,174 +307,6 @@ describe("categories:delete", () => {
   });
 });
 
-describe("budgets:create", () => {
-  it("throws when unauthenticated", async () => {
-    const { createBudget } = await import("../../convex/budgets");
-    const ctx = createMockCtx(null);
-    await expect(createBudget.handler(ctx as never, { category: "Food", amount: 50000, period: "monthly", alertThreshold: 80 }))
-      .rejects.toThrow("Unauthenticated");
-  });
-
-  it("creates budget with orgId from auth", async () => {
-    const { createBudget } = await import("../../convex/budgets");
-    const ctx = createMockCtx(validIdentity());
-    const result = await createBudget.handler(ctx as never, { category: "Food", amount: 50000, period: "monthly", alertThreshold: 80 });
-    expect(typeof result).toBe("string");
-    expect(ctx._insertCalls![0]).toMatchObject({
-      orgId: "user_1",
-      category: "Food",
-      amount: 50000,
-      period: "monthly",
-      alertThreshold: 80,
-      alertSent: false,
-      createdBy: "user_1",
-    });
-  });
-
-  it("triggers checkBudget scheduler", async () => {
-    const { createBudget } = await import("../../convex/budgets");
-    const ctx = createMockCtx(validIdentity());
-    await createBudget.handler(ctx as never, { category: "Food", amount: 50000, period: "monthly", alertThreshold: 80 });
-    expect(ctx.scheduler.runAfter).toHaveBeenCalled();
-  });
-});
-
-describe("budgets:list", () => {
-  it("throws when unauthenticated", async () => {
-    const { list } = await import("../../convex/budgets");
-    const ctx = createMockCtx(null);
-    await expect(list.handler(ctx as never, {})).rejects.toThrow("Unauthenticated");
-  });
-
-  it("returns budgets for orgId from auth", async () => {
-    const { list } = await import("../../convex/budgets");
-    const budgets = [
-      { _id: "bud1", orgId: "user_1", category: "Food", amount: 50000 },
-      { _id: "bud2", orgId: "user_1", category: "Transport", amount: 30000 },
-    ];
-    const ctx = createMockCtx(validIdentity(), { budgets });
-    const result = await list.handler(ctx as never, {});
-    expect(Array.isArray(result)).toBe(true);
-    expect(result).toHaveLength(2);
-  });
-});
-
-describe("budgets:update", () => {
-  it("throws when unauthenticated", async () => {
-    const { updateBudget } = await import("../../convex/budgets");
-    const ctx = createMockCtx(null);
-    await expect(updateBudget.handler(ctx as never, { id: "bud1", amount: 60000 }))
-      .rejects.toThrow("Unauthenticated");
-  });
-
-  it("throws when budget belongs to different org", async () => {
-    const { updateBudget } = await import("../../convex/budgets");
-    const budget = { _id: "bud1", orgId: "org_other", category: "Food", amount: 50000 };
-    const ctx = createMockCtx(validIdentity(), { budgetToGet: budget });
-    await expect(updateBudget.handler(ctx as never, { id: "bud1", amount: 60000 }))
-      .rejects.toThrow("Access denied");
-  });
-
-  it("resets alertSent flag on update", async () => {
-    const { updateBudget } = await import("../../convex/budgets");
-    const budget = { _id: "bud1", orgId: "user_1", category: "Food", amount: 50000, alertSent: true };
-    const ctx = createMockCtx(validIdentity(), { budgetToGet: budget });
-    await updateBudget.handler(ctx as never, { id: "bud1", amount: 60000 });
-    expect(ctx._patchCalls![0].data.alertSent).toBe(false);
-  });
-});
-
-describe("budgets:delete", () => {
-  it("throws when unauthenticated", async () => {
-    const { deleteBudget } = await import("../../convex/budgets");
-    const ctx = createMockCtx(null);
-    await expect(deleteBudget.handler(ctx as never, { id: "bud1" }))
-      .rejects.toThrow("Unauthenticated");
-  });
-
-  it("throws when budget belongs to different org", async () => {
-    const { deleteBudget } = await import("../../convex/budgets");
-    const budget = { _id: "bud1", orgId: "org_other", category: "Food", amount: 50000 };
-    const ctx = createMockCtx(validIdentity(), { budgetToGet: budget });
-    await expect(deleteBudget.handler(ctx as never, { id: "bud1" }))
-      .rejects.toThrow("Access denied");
-  });
-});
-
-describe("budgets:checkBudget (SEC-007)", () => {
-  it("is internal mutation", async () => {
-    const { checkBudget } = await import("../../convex/budgets");
-    expect(checkBudget).toBeDefined();
-  });
-
-  it("throws when unauthenticated", async () => {
-    const { checkBudget } = await import("../../convex/budgets");
-    const ctx = createMockCtx(null);
-    await expect(checkBudget.handler(ctx as never, { budgetId: "bud1" }))
-      .rejects.toThrow("Unauthenticated");
-  });
-
-  it("calculates spending and sends alert when threshold exceeded", async () => {
-    const { checkBudget } = await import("../../convex/budgets");
-    const budget = {
-      _id: "bud1",
-      orgId: "user_1",
-      category: "Food",
-      amount: 50000,
-      alertThreshold: 80,
-      alertSent: false,
-      period: "monthly",
-    };
-    const expenses = [
-      { _id: "exp1", orgId: "user_1", date: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-15`, category: "Food", amount: 45000, status: "approved", deletedAt: undefined },
-    ];
-    const ctx = createMockCtx(validIdentity(), { budgetToGet: budget, expenses });
-    ctx.db.get = () => Promise.resolve(budget);
-    await checkBudget.handler(ctx as never, { budgetId: "bud1" });
-    expect(ctx._patchCalls![0].data.alertSent).toBe(true);
-  });
-
-  it("does not alert when threshold not exceeded", async () => {
-    const { checkBudget } = await import("../../convex/budgets");
-    const budget = {
-      _id: "bud1",
-      orgId: "user_1",
-      category: "Food",
-      amount: 50000,
-      alertThreshold: 80,
-      alertSent: false,
-      period: "monthly",
-    };
-    const expenses = [
-      { _id: "exp1", orgId: "user_1", category: "Food", amount: 30000, status: "approved", deletedAt: undefined },
-    ];
-    const ctx = createMockCtx(validIdentity(), { budgetToGet: budget, expenses });
-    ctx.db.get = () => Promise.resolve(budget);
-    await checkBudget.handler(ctx as never, { budgetId: "bud1" });
-    expect(ctx._patchCalls!.find((c) => c.data.alertSent)).toBeUndefined();
-  });
-
-  it("skips soft-deleted expenses", async () => {
-    const { checkBudget } = await import("../../convex/budgets");
-    const budget = {
-      _id: "bud1",
-      orgId: "user_1",
-      category: "Food",
-      amount: 50000,
-      alertThreshold: 80,
-      alertSent: false,
-      period: "monthly",
-    };
-    const expenses = [
-      { _id: "exp1", orgId: "user_1", category: "Food", amount: 45000, status: "approved", deletedAt: Date.now() },
-    ];
-    const ctx = createMockCtx(validIdentity(), { budgetToGet: budget, expenses });
-    ctx.db.get = () => Promise.resolve(budget);
-    await checkBudget.handler(ctx as never, { budgetId: "bud1" });
-    expect(ctx._patchCalls!.find((c) => c.data.alertSent)).toBeUndefined();
-  });
-});
-
 describe("reports:generate", () => {
   it("throws when unauthenticated", async () => {
     const { generateReport } = await import("../../convex/reports");
@@ -647,20 +479,6 @@ describe("reports:D21-export", () => {
     expect(ctx._patchCalls.some((p) => p.data.status === "ready")).toBe(true);
   });
 
-  it("generates csv budget variance with correct content", async () => {
-    const { generateReport } = await import("../../convex/functions/reports");
-    const expenses = [
-      { _id: "exp1", orgId: "user_1", date: "2024-01-15", category: "Food", amount: 1000, status: "approved", paidBy: "Alice", deletedAt: undefined },
-    ];
-    const budgets = [
-      { _id: "bud1", orgId: "user_1", category: "Food", amount: 5000, period: "monthly", alertThreshold: 80, alertSent: false, createdBy: "admin", createdAt: Date.now(), updatedAt: Date.now(), deletedAt: undefined },
-    ];
-    const ctx = createStorageCtx(validId, { expenses, budgets, reportDoc: reportDoc({ type: "budget_variance" }) });
-    await generateReport.handler(ctx as never, { reportId: "report1" });
-    expect(ctx._storedContents[0]).toContain("Budget ($)");
-    expect(ctx._storedContents[0]).toContain("Food,50.00,10.00,-40.00,20.0");
-  });
-
   it("generates csv settlement history with correct content", async () => {
     const { generateReport } = await import("../../convex/functions/reports");
     const settlements = [
@@ -704,7 +522,7 @@ describe("reports:D21-export", () => {
   it("schedules a report", async () => {
     const { scheduleReport } = await import("../../convex/functions/reports");
     const ctx = createStorageCtx(validId);
-    const result = await scheduleReport.handler(ctx as never, { name: "Monthly Budget", type: "budget_variance", config: {}, format: "csv", scheduleCron: "0 6 * * *" });
+    const result = await scheduleReport.handler(ctx as never, { name: "Monthly Summary", type: "monthly_summary", config: {}, format: "csv", scheduleCron: "0 6 * * *" });
     expect(result.id).toBe("mock_id");
     const inserted = ctx._insertCalls[0];
     expect(inserted).toMatchObject({ orgId: "user_1", userId: "user_1", scheduled: true, scheduleCron: "0 6 * * *" });

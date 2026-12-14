@@ -47,12 +47,12 @@ describe("useReportBuilder", () => {
     expect(result.reportName.value).toBe("");
   });
 
-  it("templates includes all 5 report types", async () => {
+  it("templates includes all 4 report types", async () => {
     const { useReportBuilder } = await import("../../app/composables/useReportBuilder");
     const result = useReportBuilder();
-    expect(result.templates).toHaveLength(5);
+    expect(result.templates).toHaveLength(4);
     const ids = result.templates.map((t: { id: string }) => t.id);
-    expect(ids).toEqual(["monthly_summary", "category_breakdown", "settlement_history", "budget_variance", "custom"]);
+    expect(ids).toEqual(["monthly_summary", "category_breakdown", "settlement_history", "custom"]);
   });
 
   it("config is reactive", async () => {

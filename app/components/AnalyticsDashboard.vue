@@ -3,7 +3,6 @@ import { computed, ref } from "vue";
 import { useAnalytics } from "~/composables/useAnalytics";
 import { useGoals } from "~/composables/useGoals";
 import type { Id } from "~~/convex/_generated/dataModel";
-import { useBudgets } from "~/composables/useAdvancedFeatures";
 import { useCurrency } from "~/composables/useCurrency";
 import ReportBuilderModal from "~/components/ReportBuilderModal.vue";
 import GoalCard from "~/components/GoalCard.vue";
@@ -32,7 +31,6 @@ const {
 
 const { orgCurrency } = useCurrency();
 
-const { data: budgets } = useBudgets();
 const {
   activeGoals,
   completedGoals,
@@ -64,18 +62,6 @@ const maxDaily = computed(() => {
   return Math.max(...dailyTotals.value.map((d) => d.amount));
 });
 
-const budgetProgress = computed(() => {
-  const catSpend = new Map((categorySpending.value || []).map((c) => [c.category, c.amount]));
-  return (budgets.value || [])
-    .filter((b) => b.period === "monthly")
-    .map((budget) => {
-      const spent = catSpend.get(budget.category) ?? 0;
-      const limit = budget.amount / 100;
-      const pct = limit > 0 ? (spent / limit) * 100 : 0;
-      return { budget, spent, limit, pct };
-    });
-});
-
 const severityClass = (severity: string): string => {
   switch (severity) {
     case "warning":
@@ -87,12 +73,6 @@ const severityClass = (severity: string): string => {
     default:
       return "hhb-insight--info";
   }
-};
-
-const budgetBarClass = (pct: number): string => {
-  if (pct >= 100) return "hhb-progress-fill--over";
-  if (pct >= 80) return "hhb-progress-fill--warn";
-  return "hhb-progress-fill--ok";
 };
 
 const trendClass = (pct: number): string => {
@@ -238,35 +218,6 @@ const balanceRows = computed(() => {
             </div>
           </div>
           <p v-else class="hhb-text-muted">No spending data available for this period.</p>
-        </section>
-
-        <!-- Budget progress -->
-        <section v-if="budgetProgress.length > 0" class="analytics-section">
-          <h3 class="analytics-section__title">Budget Progress</h3>
-          <div class="budget-list">
-            <div
-              v-for="{ budget, spent, limit, pct } in budgetProgress"
-              :key="budget._id"
-              class="budget-row"
-            >
-              <div class="budget-row__info">
-                <span class="budget-row__name">{{ budget.category }}</span>
-                <span class="budget-row__amount">
-                  ${{ spent.toFixed(2) }} / ${{ limit.toFixed(2) }}
-                </span>
-              </div>
-              <div class="hhb-progress">
-                <div
-                  class="budget-bar-fill hhb-progress-fill"
-                  :class="budgetBarClass(pct)"
-                  :style="{ width: `${Math.min(pct, 100)}%` }"
-                />
-              </div>
-              <p v-if="pct >= 80" class="budget-row__warning" :class="{ 'is-over': pct >= 100 }">
-                {{ pct >= 100 ? "Over budget" : "Near limit" }}
-              </p>
-            </div>
-          </div>
         </section>
 
         <!-- Top category -->
@@ -554,36 +505,26 @@ const balanceRows = computed(() => {
   margin-bottom: var(--hhb-space-3);
 }
 
-.category-list,
-.budget-list {
+.category-list {
   display: flex;
   flex-direction: column;
   gap: var(--hhb-space-3);
 }
-.category-row__info,
-.budget-row__info {
+.category-row__info {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: var(--hhb-space-1);
 }
-.category-row__name,
-.budget-row__name {
+.category-row__name {
   font-size: var(--hhb-text-sm);
   font-weight: var(--hhb-font-medium);
 }
-.category-row__amount,
-.budget-row__amount {
+.category-row__amount {
   font-size: var(--hhb-text-sm);
   color: var(--hhb-color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
-.budget-row__warning {
-  margin-top: var(--hhb-space-1);
-  font-size: var(--hhb-text-xs);
-  color: var(--hhb-color-warning);
-}
-.budget-row__warning.is-over { color: var(--hhb-color-error); }
 
 .daily-chart {
   display: flex;

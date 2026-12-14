@@ -8,14 +8,12 @@ type Goal = Doc<"goals">;
 export type GoalType =
   | "savings_target"
   | "monthly_spending_limit"
-  | "category_budget"
   | "debt_payoff";
 
 export type GoalStatus =
   | "active"
   | "achieved"
   | "at_risk"
-  | "over_budget"
   | "paused";
 
 export interface GoalTemplate {
@@ -50,7 +48,7 @@ export function useGoals() {
     goals.value.filter((g) => g.status === "achieved"),
   );
   const pausedGoals = computed(() =>
-    goals.value.filter((g) => g.status === "paused" || g.status === "over_budget"),
+    goals.value.filter((g) => g.status === "paused"),
   );
 
   const totalProgress = computed(() => {
@@ -68,7 +66,6 @@ export function useGoals() {
       active: "On track",
       achieved: "Achieved",
       at_risk: "At risk",
-      over_budget: "Over budget",
       paused: "Paused",
     };
     return labels[status] ?? status;
@@ -78,7 +75,6 @@ export function useGoals() {
     const labels: Record<GoalType, string> = {
       savings_target: "Savings Target",
       monthly_spending_limit: "Monthly Spending Limit",
-      category_budget: "Category Budget",
       debt_payoff: "Debt Payoff",
     };
     return labels[type] ?? type;

@@ -13,8 +13,8 @@ All user flows across three roles: **platform admin**, **user admin** (household
 Subscription roles (`free` | `paying` | `admin`) on `memberships.subscriptionRole` gate paid features via `useFeatureGate`.
 
 Permission matrix (`shared_constants.ts ROLE_PERMISSIONS`):
-- **admin**: expense create/read/approve/reject, budget CRUD, category manage, settlement create/read, team manage, invite create, audit read
-- **member**: expense create/read/reject, budget CRUD, category manage, settlement create/read
+- **admin**: expense create/read/approve/reject, category manage, settlement create/read, team manage, invite create, audit read
+- **member**: expense create/read/reject, category manage, settlement create/read
 - **viewer**: expense read only
 
 ---
@@ -156,7 +156,7 @@ Gated by `ROLES.ADMIN` on `memberships.role` and `assertOrgAdminAccess()`.
 ### 4f. Reports
 
 - [x] **4.26 List reports** — `ReportHistoryList.vue` |
-- [x] **4.27 Create report** — `ReportBuilderModal.vue` | Monthly summary / category breakdown / settlement history / budget variance / custom
+- [x] **4.27 Create report** — `ReportBuilderModal.vue` | Monthly summary / category breakdown / settlement history / custom
 - [x] **4.28 Schedule report** — `ReportBuilderModal.vue` | Daily 6 AM default
 - [x] **4.29 Delete report** — `ReportHistoryList.vue` |
 - [x] **4.30 Download report** — `ReportHistoryList.vue` | Get download URL
@@ -232,6 +232,8 @@ The backend (`convex/functions/subscriptions.ts`) implements the full Stripe int
 ### 5c. Removed dead code
 
 The D14 Advanced Integrations module (`convex/functions/integrations.ts`, `bank_api.ts`, `accounting_api.ts`, `travel_api.ts`, `api_gateway.ts`, and orphaned frontend components) was removed as dead code: bank/accounting/travel/payment integrations were dropped per product decision, and OCR/storage/email/analytics/Stripe are implemented as standalone modules without the integrations layer. The D14 spec has been archived to `docs/4-archive/`.
+
+The budgets feature (`convex/budgets.ts`, `useBudgets()` composable, `BudgetAlert.vue`, `PerformanceDashboard.vue`, `UpgradeBanner.vue`) was removed as scope creep. The `budgets` schema table, `budget:create/update/delete` permissions, `budget_variance` report type, `category_budget` goal type, and `over_budget` goal status were all removed. The Budget Progress section was removed from `AnalyticsDashboard.vue`. Goal statuses now use `at_risk` (instead of `over_budget`) for spending limits that exceed the target.
 
 > **Note:** Flow 4.47 was redesigned as a storage quota model and implemented in slice D31. The original time-based retention concept was superseded.
 

@@ -17,8 +17,6 @@ const statusColorClass = (status: string): string => {
       return "hhb-badge--success";
     case "at_risk":
       return "hhb-badge--warning";
-    case "over_budget":
-      return "hhb-badge--error";
     case "achieved":
       return "hhb-badge--info";
     case "paused":
@@ -32,7 +30,6 @@ const typeLabel = (type: string): string => {
   const labels: Record<string, string> = {
     savings_target: "Savings Target",
     monthly_spending_limit: "Monthly Spending Limit",
-    category_budget: "Category Budget",
     debt_payoff: "Debt Payoff",
   };
   return labels[type] ?? type;
@@ -43,7 +40,6 @@ const statusLabel = (status: string): string => {
     active: "On track",
     achieved: "Achieved",
     at_risk: "At risk",
-    over_budget: "Over budget",
     paused: "Paused",
   };
   return labels[status] ?? status;
@@ -53,7 +49,6 @@ const typeIcon = (type: string): string => {
   const icons: Record<string, string> = {
     savings_target: "shield",
     monthly_spending_limit: "wallet",
-    category_budget: "tag",
     debt_payoff: "credit-card",
   };
   return icons[type] ?? "target";

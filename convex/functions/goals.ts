@@ -12,7 +12,6 @@ type DbCtx = MutationCtx | QueryCtx;
 const ALERT_NOTIFICATION_TITLE: Record<string, string> = {
   active: "Goal on track",
   at_risk: "Goal at risk",
-  over_budget: "Goal over budget",
   achieved: "Goal achieved",
   paused: "Goal paused",
 };
@@ -54,8 +53,6 @@ async function computeCurrent(ctx: DbCtx, goal: GoalDoc): Promise<number> {
       return goal.currentAmount;
     case "monthly_spending_limit":
       return sumApprovedExpenses(ctx, goal.orgId, undefined);
-    case "category_budget":
-      return sumApprovedExpenses(ctx, goal.orgId, goal.categoryId);
   }
 }
 
@@ -67,7 +64,7 @@ function deriveStatus(
     if (progress >= 100) return "achieved";
     return "active";
   }
-  if (progress >= 100) return "over_budget";
+  if (progress >= 100) return "at_risk";
   if (progress >= goal.alertAtPercent) return "at_risk";
   return "active";
 }
@@ -102,7 +99,6 @@ export const create = mutation({
     type: v.union(
       v.literal("savings_target"),
       v.literal("monthly_spending_limit"),
-      v.literal("category_budget"),
       v.literal("debt_payoff"),
     ),
     targetAmount: v.number(),
@@ -181,7 +177,6 @@ export const update = mutation({
         v.literal("active"),
         v.literal("achieved"),
         v.literal("at_risk"),
-        v.literal("over_budget"),
         v.literal("paused"),
       ),
     ),

@@ -334,7 +334,7 @@ describe("goals: status derivation", () => {
     expect(inserted.status).toBe("achieved");
   });
 
-  it("derives over_budget on create for a spending limit already exceeded", async () => {
+  it("derives at_risk on create for a spending limit already exceeded", async () => {
     const ctx = makeCtx();
     await goals.create.handler(ctx, {
       name: "Monthly Budget",
@@ -343,10 +343,10 @@ describe("goals: status derivation", () => {
       currentAmount: 1000,
     });
     const inserted = ctx.db.insert.mock.calls[0][1] as Record<string, unknown>;
-    expect(inserted.status).toBe("over_budget");
+    expect(inserted.status).toBe("at_risk");
   });
 
-  it("recomputes status to over_budget when an update pushes progress past the target", async () => {
+  it("recomputes status to at_risk when an update pushes progress past the target", async () => {
     const ctx = makeCtx();
     ctx.db.get.mockResolvedValueOnce({
       _id: "goal-1",
@@ -367,7 +367,7 @@ describe("goals: status derivation", () => {
     });
     await goals.update.handler(ctx, { goalId: "goal-1", currentAmount: 1100 });
     const patch = ctx.db.patch.mock.calls[0][1] as Record<string, unknown>;
-    expect(patch.status).toBe("over_budget");
+    expect(patch.status).toBe("at_risk");
   });
 });
 

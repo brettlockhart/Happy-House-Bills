@@ -23,7 +23,7 @@ interface ReportDoc {
   orgId: string;
   userId: string;
   name: string;
-  type: "monthly_summary" | "category_breakdown" | "settlement_history" | "budget_variance" | "custom";
+  type: "monthly_summary" | "category_breakdown" | "settlement_history" | "custom";
   config: ReportConfig;
   format: "csv" | "json";
   status: "generating" | "ready" | "failed";
@@ -130,14 +130,6 @@ function fetchSettlements(ctx: QueryCtx, orgId: string, config: ReportConfig): P
   return builder.order("desc").take(MAX_REPORT_ROWS);
 }
 
-function fetchBudgets(ctx: QueryCtx, orgId: string): Promise<unknown[]> {
-  return ctx.db.query("budgets")
-    .withIndex("by_org", (q) => q.eq("orgId", orgId))
-    .filter((q) => q.eq(q.field("deletedAt"), undefined))
-    .order("desc")
-    .take(MAX_REPORT_ROWS);
-}
-
 interface ExpenseRow {
   date: string;
   category: string;
@@ -153,16 +145,10 @@ interface SettlementRow {
   amount: number;
 }
 
-interface BudgetRow {
-  category: string;
-  amount: number;
-}
-
 function buildReportContent(
   reportType: ReportDoc["type"],
   expenses: ExpenseRow[],
   settlements: SettlementRow[],
-  budgets: BudgetRow[],
   format: ReportDoc["format"],
 ): { content: string; contentType: string; filename: string } {
   if (reportType === "settlement_history") {
@@ -178,34 +164,6 @@ function buildReportContent(
       };
     }
     throw new Error("PDF not supported for settlement history");
-  }
-
-  if (reportType === "budget_variance") {
-    const catSpend = new Map<string, number>();
-    for (const exp of expenses) {
-      catSpend.set(exp.category, (catSpend.get(exp.category) || 0) + exp.amount);
-    }
-    const data = budgets.map((b) => ({
-      category: b.category,
-      budget: b.amount / 100,
-      spent: (catSpend.get(b.category) || 0) / 100,
-      variance: ((catSpend.get(b.category) || 0) - b.amount) / 100,
-      pct: b.amount > 0 ? ((catSpend.get(b.category) || 0) / b.amount) * 100 : 0,
-    }));
-    if (format === "csv") {
-      const headers = ["Category", "Budget ($)", "Spent ($)", "Variance ($)", "Usage (%)"];
-      const rows = data.map((d) => [
-        d.category,
-        d.budget.toFixed(2),
-        d.spent.toFixed(2),
-        d.variance.toFixed(2),
-        d.pct.toFixed(1),
-      ]);
-      return { content: formatCsv(headers, rows), contentType: "text/csv", filename: `budget-variance-${Date.now()}.csv` };
-    } else if (format === "json") {
-      return { content: formatJson({ data, generatedAt: Date.now() }), contentType: "application/json", filename: `budget-variance-${Date.now()}.json` };
-    }
-    throw new Error("PDF not supported for budget variance");
   }
 
   if (reportType === "monthly_summary") {
@@ -316,7 +274,6 @@ export const createReport = mutation({
       v.literal("monthly_summary"),
       v.literal("category_breakdown"),
       v.literal("settlement_history"),
-      v.literal("budget_variance"),
       v.literal("custom"),
     ),
     config: v.optional(
@@ -387,19 +344,14 @@ async function runReportGeneration(ctx: QueryCtx, report: ReportDoc): Promise<{ 
   const format = report.format;
   const expenses: unknown[] = [];
   const settlements: unknown[] = [];
-  const budgets: unknown[] = [];
 
   if (report.type === "settlement_history") {
     settlements.push(...((await fetchSettlements(ctx, report.orgId, config)) as unknown[]));
-  } else if (report.type === "budget_variance") {
-    expenses.push(...((await fetchExpenses(ctx, report.orgId, config)) as unknown[]));
-    budgets.push(...((await fetchBudgets(ctx, report.orgId)) as unknown[]));
   } else {
     expenses.push(...((await fetchExpenses(ctx, report.orgId, config)) as unknown[]));
-    budgets.push(...((await fetchBudgets(ctx, report.orgId)) as unknown[]));
   }
 
-  const content = buildReportContent(report.type as ReportDoc["type"], expenses as ExpenseRow[], settlements as SettlementRow[], budgets as BudgetRow[], format);
+  const content = buildReportContent(report.type as ReportDoc["type"], expenses as ExpenseRow[], settlements as SettlementRow[], format);
   return content;
 }
 
@@ -433,7 +385,6 @@ export const scheduleReport = mutation({
       v.literal("monthly_summary"),
       v.literal("category_breakdown"),
       v.literal("settlement_history"),
-      v.literal("budget_variance"),
       v.literal("custom"),
     ),
     config: v.optional(

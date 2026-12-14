@@ -28,7 +28,7 @@ const showTemplatePicker = ref(false);
 // Explicitly typed new goal form state
 const newGoal = ref<{
   name: string;
-  type: "savings_target" | "monthly_spending_limit" | "category_budget" | "debt_payoff";
+  type: "savings_target" | "monthly_spending_limit" | "debt_payoff";
   targetAmount: number;
   currentAmount: number;
   alertAtPercent: number;
@@ -87,7 +87,6 @@ const typeIcon = (type: string): string => {
   const icons: Record<string, string> = {
     savings_target: "shield",
     monthly_spending_limit: "wallet",
-    category_budget: "tag",
     debt_payoff: "credit-card",
   };
   return icons[type] ?? "target";
@@ -157,7 +156,6 @@ const typeIcon = (type: string): string => {
             <select v-model="newGoal.type" class="hhb-select">
               <option value="savings_target">Savings Target</option>
               <option value="monthly_spending_limit">Monthly Spending Limit</option>
-              <option value="category_budget">Category Budget</option>
               <option value="debt_payoff">Debt Payoff</option>
             </select>
           </label>

@@ -29,7 +29,6 @@ export function useReportBuilder() {
     { id: "monthly_summary", label: "Monthly Summary", description: "Spending totals by month" },
     { id: "category_breakdown", label: "Category Breakdown", description: "Spending by category" },
     { id: "settlement_history", label: "Settlement History", description: "All settlements between members" },
-    { id: "budget_variance", label: "Budget Variance", description: "Budget vs actual spending" },
     { id: "custom", label: "Custom Report", description: "Build your own report" },
   ];
 

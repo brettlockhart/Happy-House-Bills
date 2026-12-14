@@ -23,7 +23,7 @@ vi.mock("~/composables/useReportBuilder", () => ({
       { id: "monthly_summary", label: "Monthly Summary", description: "Spending totals by month" },
       { id: "category_breakdown", label: "Category Breakdown", description: "Spending by category" },
       { id: "settlement_history", label: "Settlement History", description: "All settlements between members" },
-      { id: "budget_variance", label: "Budget Variance", description: "Budget vs actual spending" },
+    
       { id: "custom", label: "Custom Report", description: "Build your own report" },
     ],
   }),
@@ -40,7 +40,7 @@ describe("ReportBuilderModal.vue", () => {
     });
 
     expect(wrapper.find(".modal-title").text()).toBe("Create Custom Report");
-    expect(wrapper.findAll(".template-option")).toHaveLength(5);
+    expect(wrapper.findAll(".template-option")).toHaveLength(4);
   });
 
   it("emits close when clicking overlay", () => {
