@@ -49,6 +49,7 @@ vi.mock("~~/convex/_generated/api", () => ({
       updateAuthSettings: { _name: "admin/updateAuthSettings" },
       grantOcrIncrease: { _name: "admin/grantOcrIncrease" },
       cancelInvite: { _name: "admin/cancelInvite" },
+      getSystemHealth: { _name: "admin/getSystemHealth" },
     },
   },
 }));
@@ -94,6 +95,12 @@ function setupMockQuery(overrides?: {
       case "admin/getOcrAbuseAlerts": return Promise.resolve(abuseAlerts);
       case "admin/getAuthSettings": return Promise.resolve(authSettings);
       case "admin/listInvites": return Promise.resolve([]);
+      case "admin/getSystemHealth": return Promise.resolve({
+        status: "healthy",
+        timestamp: Date.now(),
+        metrics: { totalUsers: 5, activeUsers: 4, activeSessions: 2, expenseCount: 100, totalStorageBytes: 5368709120, indexAccessible: true },
+        benchmark: { elapsedMs: 12, avgTimePerRecord: 0.12, recordCount: 100 },
+      });
       default: return Promise.resolve([]);
     }
   });
@@ -260,5 +267,33 @@ describe("admin.vue — OCR abuse alerts (2.16)", () => {
     setupMockQuery({ abuseAlerts: [] });
     const wrapper = await mountAdmin();
     expect(wrapper.text()).not.toContain("OCR Abuse Alerts");
+  });
+});
+
+describe("admin.vue — System Health (5.5)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockSessionToken.value = "admin-session-token";
+  });
+
+  it("renders the System Health section with healthy badge", async () => {
+    setupMockQuery();
+    const wrapper = await mountAdmin();
+    expect(wrapper.find(".admin-system-health").exists()).toBe(true);
+    expect(wrapper.find(".admin-health-badge--healthy").exists()).toBe(true);
+    expect(wrapper.text()).toContain("5");
+  });
+
+  it("renders storage metric with formatted value", async () => {
+    setupMockQuery();
+    const wrapper = await mountAdmin();
+    expect(wrapper.text()).toContain("5.0 GB");
+  });
+
+  it("renders benchmark section with timing", async () => {
+    setupMockQuery();
+    const wrapper = await mountAdmin();
+    expect(wrapper.find(".admin-health-benchmark").exists()).toBe(true);
+    expect(wrapper.text()).toContain("12 ms");
   });
 });

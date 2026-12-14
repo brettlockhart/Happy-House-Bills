@@ -670,7 +670,7 @@ export const getSystemHealth = query({
     }
 
     // Active users (non-archived, non-disabled)
-    const allUsers = await ctx.db.query("users").collect();
+    const allUsers = await ctx.db.query("authUsers").collect();
     const activeUsers = allUsers.filter((u) => !u.archivedAt && !u.disabledAt).length;
     const totalUsers = allUsers.length;
 

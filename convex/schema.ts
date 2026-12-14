@@ -408,7 +408,6 @@ export default defineSchema({
       v.literal("monthly_summary"),
       v.literal("category_breakdown"),
       v.literal("settlement_history"),
-      v.literal("budget_variance"),
       v.literal("custom"),
     ),
     config: v.any(),

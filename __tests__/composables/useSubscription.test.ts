@@ -182,4 +182,82 @@ describe("useSubscription", () => {
     const { subscription } = useSubscription();
     expect(subscription.value).toBeNull();
   });
+
+  it("returns isPro as true when status is local_test", () => {
+    const { isPro, subscription } = useSubscription() as { subscription: { value: typeof mockSubscriptionData.value } };
+    (subscription as { value: { plan: string; status: string } }).value = { plan: "pro", status: "local_test" };
+    expect(isPro.value).toBe(true);
+  });
+
+  it("returns isPro as false when status is past_due", () => {
+    const { isPro, subscription } = useSubscription() as { subscription: { value: typeof mockSubscriptionData.value } };
+    (subscription as { value: { plan: string; status: string } }).value = { plan: "pro", status: "past_due" };
+    expect(isPro.value).toBe(false);
+  });
+
+  it("returns isPro as false when status is pending", () => {
+    const { isPro, subscription } = useSubscription() as { subscription: { value: typeof mockSubscriptionData.value } };
+    (subscription as { value: { plan: string; status: string } }).value = { plan: "pro", status: "pending" };
+    expect(isPro.value).toBe(false);
+  });
+
+  it("returns statusLabel as 'Trial' for trialing status", () => {
+    const { statusLabel, subscription } = useSubscription() as { subscription: { value: typeof mockSubscriptionData.value } };
+    (subscription as { value: { plan: string; status: string } }).value = { plan: "pro", status: "trialing" };
+    expect(statusLabel.value).toBe("Trial");
+  });
+
+  it("returns statusLabel as 'Past due' for past_due status", () => {
+    const { statusLabel, subscription } = useSubscription() as { subscription: { value: typeof mockSubscriptionData.value } };
+    (subscription as { value: { plan: string; status: string } }).value = { plan: "pro", status: "past_due" };
+    expect(statusLabel.value).toBe("Past due");
+  });
+
+  it("returns statusLabel as 'Canceled' for canceled status", () => {
+    const { statusLabel, subscription } = useSubscription() as { subscription: { value: typeof mockSubscriptionData.value } };
+    (subscription as { value: { plan: string; status: string } }).value = { plan: "free", status: "canceled" };
+    expect(statusLabel.value).toBe("Canceled");
+  });
+
+  it("returns statusLabel as 'Pending' for pending status", () => {
+    const { statusLabel, subscription } = useSubscription() as { subscription: { value: typeof mockSubscriptionData.value } };
+    (subscription as { value: { plan: string; status: string } }).value = { plan: "free", status: "pending" };
+    expect(statusLabel.value).toBe("Pending");
+  });
+
+  it("returns statusLabel as 'Local test' for local_test status", () => {
+    const { statusLabel, subscription } = useSubscription() as { subscription: { value: typeof mockSubscriptionData.value } };
+    (subscription as { value: { plan: string; status: string } }).value = { plan: "pro", status: "local_test" };
+    expect(statusLabel.value).toBe("Local test");
+  });
+
+  it("returns statusLabel as raw string for unknown status", () => {
+    const { statusLabel, subscription } = useSubscription() as { subscription: { value: typeof mockSubscriptionData.value } };
+    (subscription as { value: { plan: string; status: string } }).value = { plan: "free", status: "unknown_status" };
+    expect(statusLabel.value).toBe("unknown_status");
+  });
+
+  it("cancelSubscription calls refresh after cancel mutation", async () => {
+    mockClient.mutation.mockResolvedValue({ success: true });
+    mockClient.query.mockResolvedValue({ plan: "free", status: "inactive" });
+    const { cancelSubscription, subscription } = useSubscription() as { subscription: { value: typeof mockSubscriptionData.value } };
+    await cancelSubscription();
+    expect(mockClient.query).toHaveBeenCalledWith(
+      expect.objectContaining({ _name: "getStatus" }),
+      {},
+    );
+    expect(subscription.value).toEqual({ plan: "free", status: "inactive" });
+  });
+
+  it("createCheckout propagates errors", async () => {
+    mockClient.mutation.mockRejectedValue(new Error("Stripe error"));
+    const { createCheckout } = useSubscription();
+    await expect(createCheckout("price_abc")).rejects.toThrow("Stripe error");
+  });
+
+  it("getPortalUrl propagates errors", async () => {
+    mockClient.query.mockRejectedValue(new Error("Query failed"));
+    const { getPortalUrl } = useSubscription();
+    await expect(getPortalUrl()).rejects.toThrow("Query failed");
+  });
 });

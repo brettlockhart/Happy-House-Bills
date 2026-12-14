@@ -745,7 +745,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
               </button>
               <p v-if="storagePercent >= 80" class="settings-storage-warn" role="alert">
                 {{ storagePercent >= 100 ? "Storage full — delete receipts or " : "Storage almost full — consider downloading or deleting receipts, or " }}
-                <NuxtLink to="/billing" class="settings-storage-warn__link" @click="closeMobileNav">upgrade your plan</NuxtLink>.
+                <NuxtLink to="/billing" class="settings-storage-warn__link">upgrade your plan</NuxtLink>.
               </p>
             </div>
           </div>

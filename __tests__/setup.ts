@@ -4,6 +4,12 @@ globalThis.reactive = reactive;
 globalThis.ref = ref;
 globalThis.computed = computed;
 globalThis.watchEffect = () => {};
+globalThis.useRuntimeConfig = () => ({
+  public: {
+    stripeProPriceId: "price_test_123",
+    clerkPublishableKey: "pk_test_mock",
+  },
+});
 
 // Mock localStorage for composables that use it
 let mockLocalStorage: { [key: string]: string } = {};

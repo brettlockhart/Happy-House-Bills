@@ -644,7 +644,9 @@ describe("admin.getSystemHealth", () => {
         { _id: "exp1", orgId: "org1", deletedAt: undefined, status: "approved" },
         { _id: "exp2", orgId: "org2", deletedAt: undefined, status: "pending" },
       ],
-      users: [{ _id: "user1", archivedAt: null, disabledAt: null }],
+      authUsers: [
+        makeUserRow({ _id: "user1", archivedAt: null, disabledAt: null }),
+      ],
       authSessions: [{ _id: "sess1", token: "valid-token", userId: "user_admin", expiresAt: Date.now() + 86400000 }],
       receiptUploads: [
         { _id: "up1", orgId: "org1", sizeBytes: 1024, deletingAt: undefined },
@@ -661,14 +663,75 @@ describe("admin.getSystemHealth", () => {
     };
 
     expect(result.status).toBe("healthy");
-    expect(result.metrics.totalUsers).toBe(1);
-    expect(result.metrics.activeUsers).toBe(1);
+    expect(result.metrics.totalUsers).toBe(2);
+    expect(result.metrics.activeUsers).toBe(2);
+    expect(result.metrics.activeSessions).toBeGreaterThanOrEqual(1);
     expect(result.metrics.expenseCount).toBe(2);
     expect(result.metrics.totalStorageBytes).toBe(3072);
     expect(result.metrics.indexAccessible).toBe(true);
     expect(result.benchmark.recordCount).toBe(2);
     expect(typeof result.benchmark.elapsedMs).toBe("number");
     expect(typeof result.benchmark.avgTimePerRecord).toBe("number");
+    expect(typeof result.timestamp).toBe("number");
+  });
+
+  it("returns degraded status when index probe throws", async () => {
+    const { getSystemHealth } = await import("../../convex/admin");
+    const ctx = makeCtx(adminTables({
+      expenses: [{ _id: "exp1", orgId: "org1", deletedAt: undefined, status: "approved" }],
+    }));
+    const origQuery = ctx.db.query;
+    ctx.db.query = vi.fn((table: string) => {
+      if (table === "expenses") {
+        const chain = makeChain([{ _id: "exp1", orgId: "org1", deletedAt: undefined }]);
+        const wrapped: QueryChain = {
+          ...chain,
+          withIndex: (name: string) => {
+            if (name === "by_org") throw new Error("Index not found");
+            return chain;
+          },
+        };
+        return wrapped;
+      }
+      return origQuery.call(ctx.db, table);
+    });
+
+    const result = await (getSystemHealth as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
+      sessionToken: ADMIN_SESSION_TOKEN,
+    }) as { status: string; metrics: { indexAccessible: boolean } };
+
+    expect(result.status).toBe("degraded");
+    expect(result.metrics.indexAccessible).toBe(false);
+  });
+
+  it("excludes soft-deleted expenses, archived/disabled users, and deleting uploads", async () => {
+    const { getSystemHealth } = await import("../../convex/admin");
+    const ctx = makeCtx(adminTables({
+      expenses: [
+        { _id: "exp1", orgId: "org1", deletedAt: undefined, status: "approved" },
+        { _id: "exp2", orgId: "org1", deletedAt: Date.now(), status: "approved" },
+      ],
+      authUsers: [
+        { _id: "user_archived", email: "archived@test.com", emailVerified: true, archivedAt: Date.now(), disabledAt: undefined },
+        { _id: "user_disabled", email: "disabled@test.com", emailVerified: true, archivedAt: undefined, disabledAt: Date.now() },
+      ],
+      receiptUploads: [
+        { _id: "up1", orgId: "org1", sizeBytes: 1024, deletingAt: undefined },
+        { _id: "up2", orgId: "org1", sizeBytes: 512, deletingAt: Date.now() },
+      ],
+    }));
+
+    const result = await (getSystemHealth as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
+      sessionToken: ADMIN_SESSION_TOKEN,
+    }) as {
+      status: string;
+      metrics: { totalUsers: number; activeUsers: number; expenseCount: number; totalStorageBytes: number };
+    };
+
+    expect(result.metrics.expenseCount).toBe(1);
+    expect(result.metrics.totalUsers).toBe(3);
+    expect(result.metrics.activeUsers).toBe(1);
+    expect(result.metrics.totalStorageBytes).toBe(1024);
   });
 
   it("throws when sessionToken is missing (requireAdmin enforced)", async () => {

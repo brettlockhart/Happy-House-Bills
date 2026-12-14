@@ -223,11 +223,11 @@ The backend (`convex/functions/subscriptions.ts`) implements the full Stripe int
 
 ### 5b. Operational monitoring
 
-- [x] **5.5 System health** — `admin.vue` "System Health" section | `admin.getSystemHealth` query (admin-gated via `requireAdmin`). Returns platform-wide metrics: total/active users, active sessions, expense count, storage usage, index accessibility, and benchmark timing. Surfaced via `usePerformance` composable calling `api.admin.getSystemHealth`.
+- [x] **5.5 System health** — `admin.vue` "System Health" section | `admin.getSystemHealth` query (admin-gated via `requireAdmin`). Returns platform-wide metrics: total/active users, active sessions, expense count, storage usage, index accessibility, and benchmark timing. The admin page calls `api.admin.getSystemHealth` directly via `useConvexClient`.
 - [x] **5.6 Benchmark** — `admin.getSystemHealth` benchmark block | Measures query execution time and index usage against the `expenses` table. Surfaced in the System Health section's benchmark card.
 - [x] **5.7 Health check** — `convex/health.ts` `healthCheck` | Verifies the server is operational. Wired to `convex/http.ts` `/health` endpoint (public). Also surfaced in the admin System Health section.
 
-> **Note:** The original `monitoring.ts` stubs (`circuitBreakerStatus`, `slowQueryLog`, `performanceMetrics`) and the `performance.ts` org-level queries (`benchmark`, `healthCheck`) were removed as dead code. The monitoring concept was replaced by `admin.getSystemHealth` — a single platform-wide admin-gated query that returns real metrics, not stubs. The `usePerformance` composable was rewritten to call `api.admin.getSystemHealth` instead of returning hardcoded values.
+> **Note:** The original `monitoring.ts` stubs (`circuitBreakerStatus`, `slowQueryLog`, `performanceMetrics`) and the `performance.ts` org-level queries (`benchmark`, `healthCheck`) were removed as dead code. The monitoring concept was replaced by `admin.getSystemHealth` — a single platform-wide admin-gated query that returns real metrics, not stubs. The `usePerformance` composable was also removed as dead code; the admin page calls `api.admin.getSystemHealth` directly via `useConvexClient`.
 
 ### 5c. Removed dead code
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { useSubscription } from "~/composables/useSubscription";
+import ConfirmDialog from "~/components/ConfirmDialog.vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 
@@ -103,7 +104,7 @@ async function handleCancel() {
 
 async function loadStorage() {
   try {
-    const res = await convexClient.query(api.functions.receiptUpgrades.getStorageUsage, {}) as { usedBytes: number; quotaBytes: number } | null;
+    const res = await convexClient.query(api.functions.orgs.getStorageUsage, {}) as { usedBytes: number; quotaBytes: number } | null;
     if (res) {
       storageUsed.value = res.usedBytes;
       storageQuota.value = res.quotaBytes;
@@ -209,24 +210,17 @@ onMounted(() => {
       </div>
 
       <p v-if="portalError" class="billing-error" role="alert">{{ portalError }}</p>
-
-      <!-- Cancel confirmation -->
-      <div v-if="showCancelConfirm" class="billing-confirm-overlay" @click.self="showCancelConfirm = false">
-        <div class="billing-confirm-dialog" role="dialog" aria-modal="true" aria-label="Cancel subscription">
-          <h3 class="billing-confirm-title">Cancel your Pro subscription?</h3>
-          <p class="billing-confirm-text">
-            You'll keep Pro access until the end of your current billing period ({{ periodEndLabel || "this period" }}).
-            After that, you'll be moved to the Free plan with 1 GB storage and capped expenses.
-          </p>
-          <div class="billing-confirm-actions">
-            <button class="hhb-btn hhb-btn--secondary" @click="showCancelConfirm = false">Keep Pro</button>
-            <button class="hhb-btn hhb-btn--danger" :disabled="cancelLoading" @click="handleCancel">
-              {{ cancelLoading ? "Canceling..." : "Yes, cancel" }}
-            </button>
-          </div>
-        </div>
-      </div>
     </section>
+
+    <ConfirmDialog
+      :is-open="showCancelConfirm"
+      title="Cancel your Pro subscription?"
+      :message="`You'll keep Pro access until the end of your current billing period (${periodEndLabel || 'this period'}). After that, you'll be moved to the Free plan with 1 GB storage and capped expenses.`"
+      confirm-label="Yes, cancel"
+      variant="danger"
+      @close="showCancelConfirm = false"
+      @confirm="handleCancel"
+    />
   </div>
 </template>
 
@@ -423,47 +417,6 @@ onMounted(() => {
   font-size: var(--hhb-text-sm);
 }
 
-.billing-confirm-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(28, 25, 23, 0.6);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: var(--hhb-space-4);
-}
-
-.billing-confirm-dialog {
-  background: var(--hhb-color-bg-elevated);
-  border: 1px solid var(--hhb-color-border);
-  border-radius: var(--hhb-radius-lg);
-  padding: var(--hhb-space-6);
-  max-width: 28rem;
-  width: 100%;
-  box-shadow: var(--hhb-shadow-lg);
-}
-
-.billing-confirm-title {
-  font-size: var(--hhb-text-lg);
-  font-weight: var(--hhb-font-semibold);
-  margin: 0 0 var(--hhb-space-3);
-  color: var(--hhb-color-text);
-}
-
-.billing-confirm-text {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-secondary);
-  line-height: var(--hhb-leading-relaxed);
-  margin: 0 0 var(--hhb-space-5);
-}
-
-.billing-confirm-actions {
-  display: flex;
-  gap: var(--hhb-space-3);
-  justify-content: flex-end;
-}
-
 .hhb-btn {
   min-height: 44px;
   padding: var(--hhb-space-2) var(--hhb-space-4);
@@ -529,12 +482,6 @@ onMounted(() => {
   }
   .billing-manage-actions {
     flex-direction: column;
-  }
-  .billing-confirm-actions {
-    flex-direction: column-reverse;
-  }
-  .billing-confirm-actions .hhb-btn {
-    width: 100%;
   }
 }
 </style>
