@@ -8,6 +8,7 @@ const emit = defineEmits<{
     userId: string;
     email: string;
     fullName: string | null;
+    emailVerified: boolean;
     sessionToken: string;
   }): void;
 }>();
@@ -92,12 +93,12 @@ async function handleSubmit() {
         password: form.password,
         firstName: form.firstName.trim() || undefined,
         lastName: form.lastName.trim() || undefined,
-      }) as { userId: string; email: string; fullName: string | null; sessionToken: string };
+      }) as { userId: string; email: string; fullName: string | null; emailVerified: boolean; sessionToken: string };
     } else {
       result = await convexClient.action(api.authAuth.signIn, {
         email: form.email.trim(),
         password: form.password,
-      }) as { userId: string; email: string; fullName: string | null; sessionToken: string };
+      }) as { userId: string; email: string; fullName: string | null; emailVerified: boolean; sessionToken: string };
     }
 
     // Store session in localStorage
@@ -106,7 +107,7 @@ async function handleSubmit() {
     }
 
     // If email not verified, show verification screen (for both sign-up and sign-in)
-    if (!(result as { emailVerified?: boolean }).emailVerified && !showVerify.value) {
+    if (!result.emailVerified && !showVerify.value) {
       currentSession.value = { sessionToken: result.sessionToken, email: result.email };
       showVerify.value = true;
       emit("authenticated", result);

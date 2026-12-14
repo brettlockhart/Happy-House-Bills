@@ -557,7 +557,7 @@ watch(() => props.expense, (exp) => {
         categoryHint: li.categoryHint ?? "other",
         confidence: 0,
         lowConfidence: false,
-        isPersonal: li.isPersonal,
+        isPersonal: typeof li.isPersonal === "boolean" ? li.isPersonal : undefined,
       }));
     } else {
       lineItems.value = [];
