@@ -24,7 +24,6 @@ jobs:
           cache: npm
       - run: npm install --no-audit --no-fund
       - run: npx nuxt prepare
-      - run: npx convex codegen
       - run: npm run lint
 
   typecheck:
@@ -38,7 +37,6 @@ jobs:
           cache: npm
       - run: npm install --no-audit --no-fund
       - run: npx nuxt prepare
-      - run: npx convex codegen
       - run: npx tsc --noEmit
       - run: npx vue-tsc --noEmit
 
@@ -53,7 +51,6 @@ jobs:
           cache: npm
       - run: npm install --no-audit --no-fund
       - run: npx nuxt prepare
-      - run: npx convex codegen
       - run: npm test
       - run: npm audit --audit-level=high
 
