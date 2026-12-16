@@ -725,3 +725,244 @@ describe("orgs:getOrgCurrency", () => {
     expect(result).toBe("USD");
   });
 });
+
+describe("orgs:updateApprovalSettings", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user_1", orgId: "org_1" });
+  });
+
+  it("patches requireApproval on the org", async () => {
+    const { updateApprovalSettings } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({ _id: "org_1", slug: "org_1", createdBy: "user_1" }),
+      }),
+      filter: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue(null),
+      }),
+    });
+    const pendingCollect = vi.fn().mockResolvedValue([]);
+    ctx.db.query = vi.fn().mockImplementation((table: string) => {
+      if (table === "expenses") {
+        return {
+          withIndex: vi.fn().mockReturnValue({ collect: pendingCollect }),
+        };
+      }
+      return {
+        withIndex: vi.fn().mockReturnValue({
+          first: vi.fn().mockResolvedValue({ _id: "org_1", slug: "org_1", createdBy: "user_1" }),
+        }),
+      };
+    });
+    await updateApprovalSettings.handler(ctx, { requireApproval: false, bypass: true });
+    expect(ctx.db.patch).toHaveBeenCalledWith("org_1", expect.objectContaining({ requireApproval: false }));
+  });
+
+  it("backfills pending expenses to approved when requireApproval=false", async () => {
+    const { updateApprovalSettings } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    const pendingExpenses = [
+      { _id: "exp_1", status: "pending", orgId: "org_1" },
+      { _id: "exp_2", status: "pending", orgId: "org_1" },
+    ];
+    ctx.db.query = vi.fn().mockImplementation((table: string) => {
+      if (table === "expenses") {
+        return {
+          withIndex: vi.fn().mockReturnValue({ collect: vi.fn().mockResolvedValue(pendingExpenses) }),
+        };
+      }
+      return {
+        withIndex: vi.fn().mockReturnValue({
+          first: vi.fn().mockResolvedValue({ _id: "org_1", slug: "org_1", createdBy: "user_1" }),
+        }),
+      };
+    });
+    await updateApprovalSettings.handler(ctx, { requireApproval: false, bypass: true });
+    expect(ctx.db.patch).toHaveBeenCalledWith("exp_1", expect.objectContaining({ status: "approved", autoApproved: true }));
+    expect(ctx.db.patch).toHaveBeenCalledWith("exp_2", expect.objectContaining({ status: "approved", autoApproved: true }));
+  });
+
+  it("does not backfill when requireApproval=true", async () => {
+    const { updateApprovalSettings } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockImplementation((table: string) => {
+      if (table === "expenses") {
+        return {
+          withIndex: vi.fn().mockReturnValue({ collect: vi.fn().mockResolvedValue([]) }),
+        };
+      }
+      return {
+        withIndex: vi.fn().mockReturnValue({
+          first: vi.fn().mockResolvedValue({ _id: "org_1", slug: "org_1", createdBy: "user_1" }),
+        }),
+      };
+    });
+    await updateApprovalSettings.handler(ctx, { requireApproval: true, bypass: true });
+    const patchCalls = (ctx.db.patch as ReturnType<typeof vi.fn>).mock.calls;
+    const expensePatches = patchCalls.filter((c: unknown[]) => c[0] === "exp_1" || c[0] === "exp_2");
+    expect(expensePatches.length).toBe(0);
+  });
+
+  it("writes an audit log entry", async () => {
+    const { updateApprovalSettings } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockImplementation((table: string) => {
+      if (table === "expenses") {
+        return { withIndex: vi.fn().mockReturnValue({ collect: vi.fn().mockResolvedValue([]) }) };
+      }
+      return {
+        withIndex: vi.fn().mockReturnValue({
+          first: vi.fn().mockResolvedValue({ _id: "org_1", slug: "org_1", createdBy: "user_1" }),
+        }),
+      };
+    });
+    await updateApprovalSettings.handler(ctx, { requireApproval: false, bypass: true });
+    const insertCalls = (ctx.db.insert as ReturnType<typeof vi.fn>).mock.calls;
+    const auditInsert = insertCalls.find((c: unknown[]) => c[0] === "auditLogs");
+    expect(auditInsert).toBeDefined();
+    expect(auditInsert![1]).toMatchObject({ action: "updateApprovalSettings", orgId: "org_1" });
+  });
+});
+
+describe("orgs:updateBudgetPeriod", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user_1", orgId: "org_1" });
+  });
+
+  it("patches budgetPeriodType and budgetPeriodStartDay on the org", async () => {
+    const { updateBudgetPeriod } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({ _id: "org_1", slug: "org_1", createdBy: "user_1" }),
+      }),
+      filter: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue(null),
+      }),
+    });
+    await updateBudgetPeriod.handler(ctx, { budgetPeriodType: "rolling_30", bypass: true });
+    expect(ctx.db.patch).toHaveBeenCalledWith("org_1", expect.objectContaining({ budgetPeriodType: "rolling_30" }));
+  });
+
+  it("writes an audit log entry", async () => {
+    const { updateBudgetPeriod } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({ _id: "org_1", slug: "org_1", createdBy: "user_1" }),
+      }),
+      filter: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue(null),
+      }),
+    });
+    await updateBudgetPeriod.handler(ctx, { budgetPeriodType: "infinite", bypass: true });
+    const insertCalls = (ctx.db.insert as ReturnType<typeof vi.fn>).mock.calls;
+    const auditInsert = insertCalls.find((c: unknown[]) => c[0] === "auditLogs");
+    expect(auditInsert).toBeDefined();
+    expect(auditInsert![1]).toMatchObject({ action: "updateBudgetPeriod", orgId: "org_1" });
+  });
+
+  it("rejects startDay of 0", async () => {
+    const { updateBudgetPeriod } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({ _id: "org_1", slug: "org_1", createdBy: "user_1" }),
+      }),
+      filter: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }),
+    });
+    await expect(
+      updateBudgetPeriod.handler(ctx, { budgetPeriodStartDay: 0, bypass: true }),
+    ).rejects.toThrow("must be an integer between 1 and 28");
+  });
+
+  it("rejects startDay of 29", async () => {
+    const { updateBudgetPeriod } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({ _id: "org_1", slug: "org_1", createdBy: "user_1" }),
+      }),
+      filter: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }),
+    });
+    await expect(
+      updateBudgetPeriod.handler(ctx, { budgetPeriodStartDay: 29, bypass: true }),
+    ).rejects.toThrow("must be an integer between 1 and 28");
+  });
+
+  it("rejects non-integer startDay", async () => {
+    const { updateBudgetPeriod } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({ _id: "org_1", slug: "org_1", createdBy: "user_1" }),
+      }),
+      filter: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }),
+    });
+    await expect(
+      updateBudgetPeriod.handler(ctx, { budgetPeriodStartDay: 1.5, bypass: true }),
+    ).rejects.toThrow("must be an integer between 1 and 28");
+  });
+
+  it("only patches provided fields (does not clear unspecified ones)", async () => {
+    const { updateBudgetPeriod } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({ _id: "org_1", slug: "org_1", createdBy: "user_1", budgetPeriodStartDay: 15 }),
+      }),
+      filter: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }),
+    });
+    await updateBudgetPeriod.handler(ctx, { budgetPeriodType: "rolling_30", bypass: true });
+    const patchArg = (ctx.db.patch as ReturnType<typeof vi.fn>).mock.calls[0][1] as Record<string, unknown>;
+    expect(patchArg.budgetPeriodType).toBe("rolling_30");
+    expect(patchArg.budgetPeriodStartDay).toBeUndefined();
+  });
+});
+
+describe("orgs:getOrgDetails new fields", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user_1", orgId: "org_1" });
+  });
+
+  it("returns requireApproval, budgetPeriodType, budgetPeriodStartDay with defaults", async () => {
+    const { getOrgDetails } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({ _id: "org_1", name: "Test", slug: "org_1", createdBy: "user_1" }),
+      }),
+      filter: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }),
+    });
+    const result = await getOrgDetails.handler(ctx, { bypass: true });
+    expect(result).toMatchObject({
+      requireApproval: true,
+      budgetPeriodType: "calendar_month",
+      budgetPeriodStartDay: 1,
+    });
+  });
+
+  it("returns explicit org values when set", async () => {
+    const { getOrgDetails } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({
+          _id: "org_1", name: "Test", slug: "org_1", createdBy: "user_1",
+          requireApproval: false, budgetPeriodType: "rolling_30", budgetPeriodStartDay: 15,
+        }),
+      }),
+      filter: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }),
+    });
+    const result = await getOrgDetails.handler(ctx, { bypass: true });
+    expect(result).toMatchObject({
+      requireApproval: false,
+      budgetPeriodType: "rolling_30",
+      budgetPeriodStartDay: 15,
+    });
+  });
+});

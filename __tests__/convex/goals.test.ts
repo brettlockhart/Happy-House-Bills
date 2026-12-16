@@ -458,3 +458,110 @@ describe("goals: sendGoalAlert", () => {
     expect(ctx.runMutation).not.toHaveBeenCalled();
   });
 });
+
+describe("goals: budget period bounds", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user-1", orgId: "org-1" });
+  });
+
+  function makeMonthlyGoal() {
+    return {
+      _id: "goal-spending",
+      orgId: "org-1",
+      userId: "user-1",
+      name: "Monthly Limit",
+      type: "monthly_spending_limit" as const,
+      targetAmount: 2000,
+      currentAmount: 0,
+      progressPercent: 0,
+      varianceAmount: 0,
+      variancePercent: 0,
+      status: "active",
+      alertAtPercent: 80,
+      alertSent: false,
+    };
+  }
+
+  function makePeriodCtx(
+    org: Record<string, unknown> | null,
+    expenses: Array<Record<string, unknown>>,
+  ) {
+    const ctx = makeCtx();
+    const goalCollect = vi.fn().mockResolvedValue([makeMonthlyGoal()]);
+    const expenseCollect = vi.fn().mockResolvedValue(expenses);
+    const orgFirst = vi.fn().mockResolvedValue(org);
+    ctx.db.query = vi.fn().mockImplementation((table: string) => {
+      if (table === "expenses") {
+        return { withIndex: vi.fn().mockReturnValue({ collect: expenseCollect }) };
+      }
+      if (table === "orgs") {
+        return {
+          withIndex: vi.fn().mockReturnValue({
+            first: orgFirst,
+            filter: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }),
+          }),
+        };
+      }
+      return { withIndex: vi.fn().mockReturnValue({ collect: goalCollect }) };
+    });
+    return ctx;
+  }
+
+  it("uses calendar_month (startDay=1) when org has default settings", async () => {
+    const ctx = makePeriodCtx({ _id: "org-1", slug: "org-1", createdBy: "user-1" }, [
+      { status: "approved", deletedAt: undefined, amount: 500 },
+    ]);
+    const result = await goals.updateProgress.handler(ctx, { orgId: "org-1" });
+    expect(result).toEqual({ updated: 1 });
+    const patchArg = (ctx.db.patch as ReturnType<typeof vi.fn>).mock.calls[0][1] as Record<string, unknown>;
+    expect(patchArg.currentAmount).toBe(500);
+  });
+
+  it("uses rolling_30 when org has budgetPeriodType=rolling_30", async () => {
+    const ctx = makePeriodCtx({ _id: "org-1", slug: "org-1", createdBy: "user-1", budgetPeriodType: "rolling_30" }, [
+      { status: "approved", deletedAt: undefined, amount: 750 },
+    ]);
+    await goals.updateProgress.handler(ctx, { orgId: "org-1" });
+    const patchArg = (ctx.db.patch as ReturnType<typeof vi.fn>).mock.calls[0][1] as Record<string, unknown>;
+    expect(patchArg.currentAmount).toBe(750);
+  });
+
+  it("uses infinite when org has budgetPeriodType=infinite", async () => {
+    const ctx = makePeriodCtx({ _id: "org-1", slug: "org-1", createdBy: "user-1", budgetPeriodType: "infinite" }, [
+      { status: "approved", deletedAt: undefined, amount: 9999 },
+    ]);
+    await goals.updateProgress.handler(ctx, { orgId: "org-1" });
+    const patchArg = (ctx.db.patch as ReturnType<typeof vi.fn>).mock.calls[0][1] as Record<string, unknown>;
+    expect(patchArg.currentAmount).toBe(9999);
+  });
+
+  it("falls back to createdBy when slug lookup fails", async () => {
+    const ctx = makeCtx();
+    const goalCollect = vi.fn().mockResolvedValue([makeMonthlyGoal()]);
+    const expenseCollect = vi.fn().mockResolvedValue([{ status: "approved", deletedAt: undefined, amount: 300 }]);
+    const slugFirst = vi.fn().mockResolvedValue(null);
+    const createdByFirst = vi.fn().mockResolvedValue({ _id: "org-1", slug: "org-1", createdBy: "user-1", budgetPeriodType: "rolling_30" });
+    ctx.db.query = vi.fn().mockImplementation((table: string) => {
+      if (table === "expenses") {
+        return { withIndex: vi.fn().mockReturnValue({ collect: expenseCollect }) };
+      }
+      if (table === "orgs") {
+        const orgsWithIndex = {
+          first: slugFirst,
+          filter: vi.fn().mockReturnValue({ first: createdByFirst }),
+        };
+        return {
+          withIndex: vi.fn().mockReturnValue(orgsWithIndex),
+          filter: vi.fn().mockReturnValue({ first: createdByFirst }),
+        };
+      }
+      return { withIndex: vi.fn().mockReturnValue({ collect: goalCollect }) };
+    });
+    await goals.updateProgress.handler(ctx, { orgId: "org-1" });
+    expect(slugFirst).toHaveBeenCalled();
+    expect(createdByFirst).toHaveBeenCalled();
+    const patchArg = (ctx.db.patch as ReturnType<typeof vi.fn>).mock.calls[0][1] as Record<string, unknown>;
+    expect(patchArg.currentAmount).toBe(300);
+  });
+});
