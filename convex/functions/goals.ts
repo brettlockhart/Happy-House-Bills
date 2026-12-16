@@ -52,10 +52,16 @@ async function getOrgPeriodBounds(
   ctx: DbCtx,
   orgId: string,
 ): Promise<{ start: string; end: string }> {
-  const org = await ctx.db
+  let org = await ctx.db
     .query("orgs")
     .withIndex("by_slug", (q) => q.eq("slug", orgId))
     .first();
+  if (!org) {
+    org = await ctx.db
+      .query("orgs")
+      .filter((q) => q.eq(q.field("createdBy"), orgId))
+      .first();
+  }
   const periodType = org?.budgetPeriodType ?? "calendar_month";
   const startDay = org?.budgetPeriodStartDay ?? 1;
   const now = Date.now();

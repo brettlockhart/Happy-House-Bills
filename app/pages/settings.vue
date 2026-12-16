@@ -861,7 +861,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
             </span>
           </div>
           <label v-if="isHouseholdAdmin" class="hhb-toggle">
-            <input v-model="requireApproval" type="checkbox" class="hhb-toggle__input">
+            <input v-model="requireApproval" type="checkbox" class="hhb-toggle__input" aria-label="Require approval">
             <span class="hhb-toggle__track"><span class="hhb-toggle__thumb" /></span>
             <span class="hhb-toggle__label">{{ requireApproval ? "On" : "Off" }}</span>
           </label>
@@ -950,6 +950,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
             v-if="isHouseholdAdmin"
             v-model="budgetPeriodType"
             class="hhb-input"
+            aria-label="Period type"
           >
             <option value="calendar_month">Calendar month</option>
             <option value="rolling_30">Rolling 30 days</option>
@@ -977,6 +978,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
               step="1"
               inputmode="decimal"
               placeholder="1"
+              aria-label="Period start day"
             >
             <span class="approval-threshold__unit">of month</span>
           </div>

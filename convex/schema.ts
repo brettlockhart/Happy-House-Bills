@@ -111,7 +111,11 @@ export default defineSchema({
     approvalTimeoutDays: v.optional(v.number()),  // auto-approve after N days
     requireApproval: v.optional(v.boolean()),  // admin toggle: when false, all expenses auto-approve (high-trust households)
     privacyLevel: v.optional(v.string()),  // "transparent", "split-only", "admin-only"
-    budgetPeriodType: v.optional(v.string()),  // "calendar_month", "rolling_30", "infinite"
+    budgetPeriodType: v.optional(v.union(
+      v.literal("calendar_month"),
+      v.literal("rolling_30"),
+      v.literal("infinite"),
+    )),  // "calendar_month", "rolling_30", "infinite"
     budgetPeriodStartDay: v.optional(v.number()),  // 1-28, day of month for calendar_month period start
     storageQuotaBytes: v.optional(v.number()),  // D31: per-household storage limit, set by subscription tier
     emailSettings: v.optional(

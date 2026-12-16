@@ -538,19 +538,45 @@ export const updateApprovalSettings = mutation({
         .first();
     }
     if (!org) throw new Error("Organisation not found");
-    await ctx.db.patch(org._id, {
-      approvalThreshold: args.approvalThreshold,
-      approvalTimeoutDays: args.approvalTimeoutDays,
-      requireApproval: args.requireApproval,
-      updatedAt: Date.now(),
+    const patch: Record<string, unknown> = { updatedAt: Date.now() };
+    if (args.approvalThreshold !== undefined) patch.approvalThreshold = args.approvalThreshold;
+    if (args.approvalTimeoutDays !== undefined) patch.approvalTimeoutDays = args.approvalTimeoutDays;
+    if (args.requireApproval !== undefined) patch.requireApproval = args.requireApproval;
+    await ctx.db.patch(org._id, patch);
+    const now = Date.now();
+    await ctx.db.insert("auditLogs", {
+      orgId,
+      userId,
+      action: "updateApprovalSettings",
+      resource: "org",
+      metadata: JSON.stringify({ requireApproval: args.requireApproval, approvalThreshold: args.approvalThreshold, approvalTimeoutDays: args.approvalTimeoutDays }),
+      createdAt: now,
     });
+    if (args.requireApproval === false) {
+      const pendingExpenses = await ctx.db
+        .query("expenses")
+        .withIndex("by_org_status_date", (q) => q.eq("orgId", orgId).eq("status", "pending"))
+        .collect();
+      for (const exp of pendingExpenses) {
+        await ctx.db.patch(exp._id, {
+          status: "approved" as const,
+          approvedBy: userId,
+          approvedAt: now,
+          autoApproved: true,
+        });
+      }
+    }
     return { success: true };
   },
 });
 
 export const updateBudgetPeriod = mutation({
   args: {
-    budgetPeriodType: v.optional(v.string()),
+    budgetPeriodType: v.optional(v.union(
+      v.literal("calendar_month"),
+      v.literal("rolling_30"),
+      v.literal("infinite"),
+    )),
     budgetPeriodStartDay: v.optional(v.number()),
     bypass: v.optional(v.boolean()),
   },
@@ -568,19 +594,23 @@ export const updateBudgetPeriod = mutation({
         .first();
     }
     if (!org) throw new Error("Organisation not found");
-    const validTypes = ["calendar_month", "rolling_30", "infinite"];
-    if (args.budgetPeriodType && !validTypes.includes(args.budgetPeriodType)) {
-      throw new Error("Invalid budget period type. Must be one of: calendar_month, rolling_30, infinite");
-    }
     if (args.budgetPeriodStartDay !== undefined) {
-      if (args.budgetPeriodStartDay < 1 || args.budgetPeriodStartDay > 28) {
-        throw new Error("Budget period start day must be between 1 and 28");
+      if (!Number.isInteger(args.budgetPeriodStartDay) || args.budgetPeriodStartDay < 1 || args.budgetPeriodStartDay > 28) {
+        throw new Error("Budget period start day must be an integer between 1 and 28");
       }
     }
-    await ctx.db.patch(org._id, {
-      budgetPeriodType: args.budgetPeriodType,
-      budgetPeriodStartDay: args.budgetPeriodStartDay,
-      updatedAt: Date.now(),
+    const patch: Record<string, unknown> = { updatedAt: Date.now() };
+    if (args.budgetPeriodType !== undefined) patch.budgetPeriodType = args.budgetPeriodType;
+    if (args.budgetPeriodStartDay !== undefined) patch.budgetPeriodStartDay = args.budgetPeriodStartDay;
+    await ctx.db.patch(org._id, patch);
+    const now = Date.now();
+    await ctx.db.insert("auditLogs", {
+      orgId,
+      userId,
+      action: "updateBudgetPeriod",
+      resource: "org",
+      metadata: JSON.stringify({ budgetPeriodType: args.budgetPeriodType, budgetPeriodStartDay: args.budgetPeriodStartDay }),
+      createdAt: now,
     });
     return { success: true };
   },

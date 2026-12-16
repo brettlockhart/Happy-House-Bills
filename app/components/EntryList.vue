@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useExpenses, usePendingExpenses } from "~/composables/useExpenses";
 import { useSettlements } from "~/composables/useSettlements";
 import { useCategories } from "~/composables/useAdvancedFeatures";
@@ -51,6 +51,12 @@ const orgDetails = useConvexQuery(api.functions.orgs.getOrgDetails, () => ({ byp
 const requireApproval = computed(() => {
   const val = orgDetails.data.value as { requireApproval?: boolean } | null;
   return val?.requireApproval ?? true;
+});
+
+watch(requireApproval, (val) => {
+  if (!val && filterType.value === "pending") {
+    filterType.value = "all";
+  }
 });
 
 // --- Sort & filter state ---
