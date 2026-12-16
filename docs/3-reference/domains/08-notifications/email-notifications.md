@@ -48,7 +48,7 @@ Define the email notification domain: what triggers an email, what content it co
 
 | ID | Question | Status | Notes |
 |----|----------|--------|-------|
-| NOT-Q1 | Should we send a notification when an expense is approved/rejected? | Open | Phase 2 consideration; could inform the user without them checking the app. |
+| ~~NOT-Q1~~ | Should we send a notification when an expense is approved/rejected? | Resolved | Approval/rejection is optional (admin toggle, off by default for high-trust households). When enabled, send push + email notifications on approve/reject. |
 
 ## 5. Cross-References
 

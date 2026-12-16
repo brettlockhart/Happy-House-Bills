@@ -194,13 +194,13 @@ then domain specs).
 | ~~UI-Q1~~ | Should we add a reduced-motion toggle in settings, or rely solely on `prefers-reduced-motion`? | Resolved | `tech-specs/frontend/ui-spec.md` | frontend-engineer | Phase 2 — Toggle implemented in useAccessibility composable |
 | ~~UI-Q2~~ | Should dark mode follow system preference or default to light regardless of OS setting? | Resolved | `tech-specs/frontend/ui-spec.md` | frontend-engineer | Phase 1 — Light mode default per D2 |
 | ~~EXP-Q1~~ | Should users be able to re-open a rejected expense, or must they create a new one? | Resolved | `domains/02-expenses/expense-management.md` | backend-engineer | Phase 1 — Create new expense; rejected history stays intact |
-| SET-Q1 | Should we add a "settlement requested" status for async confirmation (like expense approval)? | Open | `domains/03-settlements/settlement-management.md` | backend-engineer | Phase 2 |
+| ~~SET-Q1~~ | Should we add a "settlement requested" status for async confirmation (like expense approval)? | Resolved | `domains/03-settlements/settlement-management.md` | backend-engineer | Phase 2 — Keep instant; settlements are a factual record of money already transferred in high-trust relationships; no approval step needed |
 | ~~REC-Q1~~ | Should we use direct R2 presigned POST instead of Convex action base64 upload? | Resolved | `domains/05-receipts/receipt-upload.md` | backend-engineer | Phase 1 — Stay with Convex action base64 upload (simpler, 5MB limit is sufficient) |
 | ~~OCR-Q1~~ | Should OCR pre-fill overwrite user-entered fields, or only populate empty fields? | Resolved | `domains/06-ocr/ocr-pipeline.md` | frontend-engineer | Phase 1 — Only populate empty fields (safer UX) |
 | ~~DUP-Q1~~ | Should duplicate detection span across all stores or only the current org? | Resolved | `domains/07-duplicates/duplicate-detection.md` | backend-engineer | Phase 1 — Current org only (privacy-preserving) |
-| NOT-Q1 | Should we send a notification when an expense is approved/rejected? | Open | `domains/08-notifications/email-notifications.md` | backend-engineer | Phase 2 |
-| UI-D-Q1 | Should settled expenses be collapsed or shown in full? | Open | `domains/09-ui/ui-spec.md` | frontend-engineer | Phase 2 |
-| UI-D-Q2 | Should the entry list show expenses and settlements interleaved chronologically? | Open | `domains/09-ui/ui-spec.md` | frontend-engineer | Phase 2 |
+| ~~NOT-Q1~~ | Should we send a notification when an expense is approved/rejected? | Resolved | `domains/08-notifications/email-notifications.md` | backend-engineer | Phase 2 — Approval/rejection is optional (admin toggle, off by default for high-trust households). When enabled, send push + email notifications on approve/reject |
+| ~~UI-D-Q1~~ | Should settled expenses be collapsed or shown in full? | Resolved | `domains/09-ui/ui-spec.md` | frontend-engineer | Phase 2 — Collapse settled expenses by default into a summary row, expandable on tap |
+| ~~UI-D-Q2~~ | Should the entry list show expenses and settlements interleaved chronologically? | Resolved | `domains/09-ui/ui-spec.md` | frontend-engineer | Phase 2 — Interleave expenses and settlements chronologically by date for a unified timeline |
 | ~~SEC-001~~ | Should R2 receipt objects be encrypted at rest with a per-organisation key, or rely on R2 default encryption? | Resolved | `domains/11-security/security.md` | security-engineer | Phase 1 — R2 default encryption (per-org key adds management overhead for v1; revisit for EU compliance) |
 | SEC-002 | Should we implement a GDPR Data Processing Agreement (DPA) with Clerk and Resend, or rely on their standard terms? | Resolved | `domains/11-security/security.md` | security-engineer | Phase 1 — Rely on standard terms (established providers; implement DPA only if EU user base grows) |
 | ~~DEPLOY-Q1~~ | What's the optimal deployment strategy for this application architecture? | Resolved | `docs/2-development/02-in-progress/d10-10-minute-deployment.md` | devops-engineer | Phase 2 — Single pipeline via GitHub Actions; Convex first, then Nuxt; no blue-green in v1; rollback via git revert + redeploy |
@@ -216,13 +216,13 @@ then domain specs).
 | ANL-Q1 | What's the best approach for predictive analytics? | Resolved | `docs/2-development/04-implemented/d15-advanced-analytics-insights.md` | backend-engineer | Phase 3 — Simple linear projection (historical average / period months); ML enhancement deferred to Phase 4+ |
 | ANL-Q2 | How should we handle data privacy in analytics? | Resolved | `docs/2-development/04-implemented/d15-advanced-analytics-insights.md` | security-engineer | Phase 3 — Org-scoped queries; analytics return only aggregated numbers; no user-identifiable data in responses |
 | ANL-Q3 | What's the optimal visualization approach? | Resolved | `docs/2-development/04-implemented/d15-advanced-analytics-insights.md` | frontend-engineer | Phase 3 — Chart.js with computed series from Convex queries; evaluate lighter alternatives (uPlot, ApexCharts) in Phase 4 |
-| LI-Q1 | `OPENROUTER_OCR_MODEL` vs custom trained model for accuracy? | Open | `docs/2-development/04-implemented/d19-line-item-extraction.md` | backend-engineer | Phase 2 — Start with `google/gemini-2.5-flash`; evaluate on real receipts |
-| LI-Q2 | How to handle split expense UX — multiple expenses or single with items? | Open | `docs/2-development/04-implemented/d19-line-item-extraction.md` | frontend-engineer | Phase 2 — Design review needed |
-| LI-Q3 | Should line items persist for audit/receipt view? | Open | `docs/2-development/04-implemented/d19-line-item-extraction.md` | backend-engineer | Phase 2 — Storage cost vs utility trade-off |
-| CAT-Q1 | How many default categories? (8 proposed) | Open | `docs/2-development/01-draft/d20-expense-categories-enhancement.md` | backend-engineer | Phase 2 — Balance completeness vs overwhelm |
+| ~~LI-Q1~~ | `OPENROUTER_OCR_MODEL` vs custom trained model for accuracy? | Resolved | `docs/2-development/04-implemented/d19-line-item-extraction.md` | backend-engineer | Phase 2 — Keep google/gemini-2.5-flash as default; sufficient accuracy for receipts at low cost/latency |
+| ~~LI-Q2~~ | How to handle split expense UX — multiple expenses or single with items? | Resolved | `docs/2-development/04-implemented/d19-line-item-extraction.md` | frontend-engineer | Phase 2 — Single expense with line items; per-item personal toggle matches the progressive-disclosure AddExpenseModal |
+| ~~LI-Q3~~ | Should line items persist for audit/receipt view? | Resolved | `docs/2-development/04-implemented/d19-line-item-extraction.md` | backend-engineer | Phase 2 — Persist in DB; storage is cheap (~500 bytes per expense) and valuable for audit, dispute resolution, and analytics |
+| ~~CAT-Q1~~ | How many default categories? (8 proposed) | Resolved | `docs/2-development/01-draft/d20-expense-categories-enhancement.md` | backend-engineer | Phase 2 — 8 default categories: Groceries, Utilities, Housing, Transport, Dining, Health, Entertainment, Other; users can add custom |
 | ~~CAT-Q2~~ | Allow users to create unlimited categories? | Resolved | `docs/2-development/01-draft/d20-expense-categories-enhancement.md` | backend-engineer | Phase 2 — No cap implemented; unlimited categories per org, documented in D20 proposal open questions |
-| CAT-Q3 | Category icons: emoji or icon font? | Open | `docs/2-development/01-draft/d20-expense-categories-enhancement.md` | frontend-engineer | Phase 2 — Emoji simpler; icons more consistent |
-| CAT-Q4 | Budget period: calendar month or rolling 30 days? | Open | `docs/2-development/01-draft/d20-expense-categories-enhancement.md` | backend-engineer | Phase 2 — Calendar month simpler for users |
+| ~~CAT-Q3~~ | Category icons: emoji or icon font? | Resolved | `docs/2-development/01-draft/d20-expense-categories-enhancement.md` | frontend-engineer | Phase 2 — Icon font (Lucide) for consistent, professional look across all categories |
+| ~~CAT-Q4~~ | Budget period: calendar month or rolling 30 days? | Resolved | `docs/2-development/01-draft/d20-expense-categories-enhancement.md` | backend-engineer | Phase 2 — Calendar month default; admin can change to rolling 30 days or infinite (no period cap) |
 | P4-Q1 | PDF generation: client-side (jsPDF) or server-side (Convex + puppeteer)? | Deferred | `docs/2-development/02-in-progress/d21-analytics-export-reports.md` | backend-engineer | Phase 4 — Deferred to a follow-up slice; CSV/JSON shipped first |
 | ~~P4-Q2~~ | Support custom date ranges beyond presets? | Resolved | `docs/2-development/02-in-progress/d21-analytics-export-reports.md` | frontend-engineer | Phase 4 — Custom dateFrom/dateTo fields in report config |
 | ~~P4-Q3~~ | Report sharing: link-only or email attachment? | Resolved | `docs/2-development/02-in-progress/d21-analytics-export-reports.md` | security-engineer | Phase 4 — Link-only via signed R2 URLs (7-day expiry) |
@@ -249,7 +249,7 @@ then domain specs).
 | Metric | Count |
 |--------|-------|
 | Missing referenced documents | 0 |
-| Open questions | 14 |
+| Open questions | 4 |
 | Domains | 11 |
 | Total next actions | 0 |
 

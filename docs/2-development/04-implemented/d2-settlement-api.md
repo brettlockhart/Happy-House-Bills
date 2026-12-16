@@ -99,7 +99,7 @@ const { userId, orgId } = await requireAuthenticatedOrg(ctx);
 
 | ID | Question | Status | Resolution Owner | Target Phase |
 |----|----------|--------|------------------|--------------|
-| SET-Q1 | Should we add a "settlement requested" status for async confirmation (like expense approval)? | Open | backend-engineer | Phase 2 |
+| ~~SET-Q1~~ | Should we add a "settlement requested" status for async confirmation (like expense approval)? | Resolved | backend-engineer | Phase 2 — Keep instant; settlements are a factual record of money already transferred in high-trust relationships; no approval step needed. |
 
 > Note: SET-Q1 is already registered in `spec-gaps.md §6`. This slice will keep `v1 treats settlements as immediately final` per the SET-Q1 resolution note in `domains/03-settlements/settlement-management.md §4`.
 

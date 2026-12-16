@@ -50,9 +50,9 @@ Extend the OpenRouter LLM OCR pipeline (D17) to extract individual line items fr
 
 | ID | Question | Status | Notes |
 |----|----------|--------|-------|
-| LI-Q1 | `INVOICE_PROCESSOR` vs custom trained model for accuracy? | Open | Start with `INVOICE_PROCESSOR`; evaluate on real receipts |
-| LI-Q2 | How to handle split expense UX — multiple expenses or single with items? | Open | Design review needed |
-| LI-Q3 | Should line items persist for audit/receipt view? | Open | Storage cost vs utility trade-off |
+| ~~LI-Q1~~ | `INVOICE_PROCESSOR` vs custom trained model for accuracy? | Resolved | Keep google/gemini-2.5-flash as default; sufficient accuracy for receipts at low cost/latency. |
+| ~~LI-Q2~~ | How to handle split expense UX — multiple expenses or single with items? | Resolved | Single expense with line items; per-item personal toggle matches the progressive-disclosure AddExpenseModal. |
+| ~~LI-Q3~~ | Should line items persist for audit/receipt view? | Resolved | Persist in DB; storage is cheap (~500 bytes per expense) and valuable for audit, dispute resolution, and analytics. |
 
 ## 5. Cross-References
 
@@ -154,7 +154,7 @@ interface OcrResult {
 - `docs:audit`: 0 errors
 - Code review: Pass (fixes applied — threshold scale, category priority, test coverage)
 
-**Open Questions (registered in spec-gaps.md):**
-- LI-Q1: OpenRouter vision model selection vs custom trained model
-- LI-Q2: Split expense UX (multiple expenses vs single with items) — pending UI integration in AddExpenseModal
-- LI-Q3: Line item persistence for audit — pending
+**Open Questions (registered in spec-gaps.md) — all resolved:**
+- ~~LI-Q1~~: Keep google/gemini-2.5-flash as default; sufficient accuracy for receipts at low cost/latency.
+- ~~LI-Q2~~: Single expense with line items; per-item personal toggle matches the progressive-disclosure AddExpenseModal.
+- ~~LI-Q3~~: Persist in DB; storage is cheap (~500 bytes per expense) and valuable for audit, dispute resolution, and analytics.

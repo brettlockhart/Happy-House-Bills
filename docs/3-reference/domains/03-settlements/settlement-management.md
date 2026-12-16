@@ -48,7 +48,7 @@ Define the settlement management domain: how partners record manual settlements 
 
 | ID | Question | Status | Notes |
 |----|----------|--------|-------|
-| SET-Q1 | Should we add a "settlement requested" status for async confirmation (like expense approval)? | Open | v1 treats settlements as immediately final; revisit if disputes arise. |
+| ~~SET-Q1~~ | Should we add a "settlement requested" status for async confirmation (like expense approval)? | Resolved | Keep instant; settlements are a factual record of money already transferred in high-trust relationships; no approval step needed. |
 
 ## 5. Cross-References
 

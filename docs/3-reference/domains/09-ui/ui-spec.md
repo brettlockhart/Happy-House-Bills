@@ -52,8 +52,8 @@ Define the user interface domain: the single-page application architecture, scre
 
 | ID | Question | Status | Notes |
 |----|----------|--------|-------|
-| UI-D-Q1 | Should settled expenses be collapsed or shown in full? | Open | Collapsing keeps the list short; full history may be useful for reconciliation. |
-| UI-D-Q2 | Should the entry list show expenses and settlements interleaved chronologically? | Open | Interleaved is most intuitive; but grouping by type is cleaner for scanning. |
+| ~~UI-D-Q1~~ | Should settled expenses be collapsed or shown in full? | Resolved | Collapse settled expenses by default into a summary row, expandable on tap. |
+| ~~UI-D-Q2~~ | Should the entry list show expenses and settlements interleaved chronologically? | Resolved | Interleave expenses and settlements chronologically by date for a unified timeline. |
 
 ## 5. Cross-References
 

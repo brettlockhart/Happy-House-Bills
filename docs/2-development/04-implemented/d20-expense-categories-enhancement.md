@@ -54,10 +54,10 @@ Expand the hardcoded three-category system (groceries, utilities, other) to a fl
 
 | ID | Question | Status | Notes |
 |----|----------|--------|-------|
-| ~~CAT-Q1~~ | How many default categories? (8 proposed) | Resolved | 8 default categories seeded on org creation |
+| ~~CAT-Q1~~ | How many default categories? (8 proposed) | Resolved | 8 default categories: Groceries, Utilities, Housing, Transport, Dining, Health, Entertainment, Other; users can add custom. |
 | ~~CAT-Q2~~ | Allow users to create unlimited categories? | Resolved | No cap implemented; unlimited categories per org (Phase 2, 2026-11-15); documented in `docs/2-development/supporting-docs/reviews/d20-expense-categories-enhancement-review.md` |
-| ~~CAT-Q3~~ | Category icons: emoji or icon font? | Resolved | Icons from Lucide/heroicons set |
-| ~~CAT-Q4~~ | Budget period: calendar month or rolling 30 days? | Resolved | Calendar month |
+| ~~CAT-Q3~~ | Category icons: emoji or icon font? | Resolved | Icon font (Lucide) for consistent, professional look across all categories. |
+| ~~CAT-Q4~~ | Budget period: calendar month or rolling 30 days? | Resolved | Calendar month default; admin can change to rolling 30 days or infinite (no period cap). |
 
 ## 5. Cross-References
 
@@ -179,10 +179,10 @@ const DEFAULT_CATEGORIES = [
 - Test coverage: `__tests__/convex/categories.test.ts` (18 tests), `__tests__/convex/d11-advanced-features.test.ts` (34 tests), `__tests__/components/CategoryPicker.test.ts` (11 tests), `__tests__/components/AnalyticsDashboard.test.ts` (11 tests), `__tests__/convex/expenses.test.ts` (49 tests)
 
 ### Open Questions Resolved
-- CAT-Q1: 8 default categories — decided and seeded
+- CAT-Q1: 8 default categories (Groceries, Utilities, Housing, Transport, Dining, Health, Entertainment, Other); users can add custom.
 - CAT-Q2: Unlimited categories — resolved, no cap implemented
-- CAT-Q3: Icons from Lucide/heroicons set — decided
-- CAT-Q4: Budget period — calendar month — decided
+- CAT-Q3: Icon font (Lucide) for consistent, professional look across all categories.
+- CAT-Q4: Calendar month default; admin can change to rolling 30 days or infinite (no period cap).
 
 ### Open Questions Remaining
 - None for D20 (all resolved)
