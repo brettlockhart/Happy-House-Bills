@@ -24,12 +24,60 @@ function monthBounds(now: number): { start: string; end: string } {
   return { start: fmt(start), end: fmt(end) };
 }
 
+function rolling30Bounds(now: number): { start: string; end: string } {
+  const end = new Date(now);
+  const start = new Date(now - 30 * 24 * 60 * 60 * 1000);
+  const fmt = (x: Date) => x.toISOString().slice(0, 10);
+  return { start: fmt(start), end: fmt(end) };
+}
+
+function calendarMonthStartDayBounds(now: number, startDay: number): { start: string; end: string } {
+  const d = new Date(now);
+  const fmt = (x: Date) => x.toISOString().slice(0, 10);
+  if (d.getUTCDate() >= startDay) {
+    const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), startDay));
+    const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, startDay - 1));
+    return { start: fmt(start), end: fmt(end) };
+  }
+  const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, startDay));
+  const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), startDay - 1));
+  return { start: fmt(start), end: fmt(end) };
+}
+
+function infiniteBounds(): { start: string; end: string } {
+  return { start: "1970-01-01", end: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10) };
+}
+
+async function getOrgPeriodBounds(
+  ctx: DbCtx,
+  orgId: string,
+): Promise<{ start: string; end: string }> {
+  const org = await ctx.db
+    .query("orgs")
+    .withIndex("by_slug", (q) => q.eq("slug", orgId))
+    .first();
+  const periodType = org?.budgetPeriodType ?? "calendar_month";
+  const startDay = org?.budgetPeriodStartDay ?? 1;
+  const now = Date.now();
+  switch (periodType) {
+    case "rolling_30":
+      return rolling30Bounds(now);
+    case "infinite":
+      return infiniteBounds();
+    case "calendar_month":
+    default:
+      return startDay === 1
+        ? monthBounds(now)
+        : calendarMonthStartDayBounds(now, startDay);
+  }
+}
+
 async function sumApprovedExpenses(
   ctx: DbCtx,
   orgId: string,
   categoryId: Id<"categories"> | undefined,
 ): Promise<number> {
-  const { start, end } = monthBounds(Date.now());
+  const { start, end } = await getOrgPeriodBounds(ctx, orgId);
   const q = ctx.db
     .query("expenses")
     .withIndex("by_org_date", (q2) => q2.eq("orgId", orgId).gte("date", start).lte("date", end));

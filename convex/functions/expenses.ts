@@ -175,6 +175,7 @@ export const create = mutation({
     await assertReceiptUploadsOwned(ctx, storageIds, orgId);
 
     // Check approval threshold — auto-approve if amount is below the threshold
+    // or if the admin has disabled approval entirely (high-trust households)
     let autoStatus: "pending" | "approved" = "pending";
     let autoApprovedBy: string | undefined = undefined;
     let autoApprovedAt: number | undefined = undefined;
@@ -189,7 +190,11 @@ export const create = mutation({
           .filter((q) => q.eq(q.field("createdBy"), userId))
           .first();
       }
-      if (org?.approvalThreshold && args.amount < org.approvalThreshold) {
+      if (org?.requireApproval === false) {
+        autoStatus = "approved";
+        autoApprovedBy = userId;
+        autoApprovedAt = now;
+      } else if (org?.approvalThreshold && args.amount < org.approvalThreshold) {
         autoStatus = "approved";
         autoApprovedBy = userId;
         autoApprovedAt = now;

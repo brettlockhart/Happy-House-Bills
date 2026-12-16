@@ -8,6 +8,8 @@ import CategoryBadge from "~/components/CategoryBadge.vue";
 import CategoryPicker from "~/components/CategoryPicker.vue";
 import ReceiptViewer from "~/components/ReceiptViewer.vue";
 import type { Id, Doc } from "~~/convex/_generated/dataModel";
+import { useConvexQuery } from "convex-vue";
+import { api } from "~~/convex/_generated/api";
 
 interface EntryLineItem {
   description: string;
@@ -45,6 +47,11 @@ const { approveExpense, rejectExpense } = usePendingExpenses();
 const { confirmSettlement, cancelSettlement } = useSettlements();
 const { data: settlements } = useSettlements();
 const { data: categories } = useCategories();
+const orgDetails = useConvexQuery(api.functions.orgs.getOrgDetails, () => ({ bypass: import.meta.dev }));
+const requireApproval = computed(() => {
+  const val = orgDetails.data.value as { requireApproval?: boolean } | null;
+  return val?.requireApproval ?? true;
+});
 
 // --- Sort & filter state ---
 type SortKey = "date" | "amount" | "category" | "store";
@@ -290,7 +297,7 @@ async function handleQuickCategorise(category: Category) {
           <option value="all">All entries</option>
           <option value="expenses">Expenses</option>
           <option value="settlements">Settlements</option>
-          <option value="pending">Pending</option>
+          <option v-if="requireApproval" value="pending">Pending</option>
         </select>
 
         <select v-model="categoryFilter" class="hhb-input hhb-toolbar__select">
@@ -402,7 +409,7 @@ async function handleQuickCategorise(category: Category) {
               >
                 &#9998;
               </button>
-              <template v-if="entry.isPending && entry.type === 'expense' && !entry.isMine">
+              <template v-if="entry.isPending && entry.type === 'expense' && !entry.isMine && requireApproval">
                 <button
                   class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-entry__approve"
                   aria-label="Approve expense"

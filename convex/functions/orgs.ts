@@ -194,7 +194,10 @@ export const getOrgDetails = query({
       householdDescription: org.householdDescription ?? null,
       approvalThreshold: org.approvalThreshold ?? null,
       approvalTimeoutDays: org.approvalTimeoutDays ?? null,
+      requireApproval: org.requireApproval ?? true,
       privacyLevel: org.privacyLevel ?? "transparent",
+      budgetPeriodType: org.budgetPeriodType ?? "calendar_month",
+      budgetPeriodStartDay: org.budgetPeriodStartDay ?? 1,
       orgId,
     };
   },
@@ -518,6 +521,7 @@ export const updateApprovalSettings = mutation({
   args: {
     approvalThreshold: v.optional(v.number()),
     approvalTimeoutDays: v.optional(v.number()),
+    requireApproval: v.optional(v.boolean()),
     bypass: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
@@ -537,6 +541,45 @@ export const updateApprovalSettings = mutation({
     await ctx.db.patch(org._id, {
       approvalThreshold: args.approvalThreshold,
       approvalTimeoutDays: args.approvalTimeoutDays,
+      requireApproval: args.requireApproval,
+      updatedAt: Date.now(),
+    });
+    return { success: true };
+  },
+});
+
+export const updateBudgetPeriod = mutation({
+  args: {
+    budgetPeriodType: v.optional(v.string()),
+    budgetPeriodStartDay: v.optional(v.number()),
+    bypass: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
+    await assertOrgAdminAccess(ctx, orgId, userId);
+    let org = await ctx.db
+      .query("orgs")
+      .withIndex("by_slug", (q) => q.eq("slug", orgId))
+      .first();
+    if (!org) {
+      org = await ctx.db
+        .query("orgs")
+        .filter((q) => q.eq(q.field("createdBy"), userId))
+        .first();
+    }
+    if (!org) throw new Error("Organisation not found");
+    const validTypes = ["calendar_month", "rolling_30", "infinite"];
+    if (args.budgetPeriodType && !validTypes.includes(args.budgetPeriodType)) {
+      throw new Error("Invalid budget period type. Must be one of: calendar_month, rolling_30, infinite");
+    }
+    if (args.budgetPeriodStartDay !== undefined) {
+      if (args.budgetPeriodStartDay < 1 || args.budgetPeriodStartDay > 28) {
+        throw new Error("Budget period start day must be between 1 and 28");
+      }
+    }
+    await ctx.db.patch(org._id, {
+      budgetPeriodType: args.budgetPeriodType,
+      budgetPeriodStartDay: args.budgetPeriodStartDay,
       updatedAt: Date.now(),
     });
     return { success: true };

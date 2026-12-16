@@ -99,12 +99,27 @@ watch(() => orgDetails.data.value, (val) => {
       setOrgCurrency(dbCurrency);
     }
     // Sync approval settings from the org record
-    const details = val as { approvalThreshold?: number; approvalTimeoutDays?: number };
+    const details = val as {
+      approvalThreshold?: number;
+      approvalTimeoutDays?: number;
+      requireApproval?: boolean;
+      budgetPeriodType?: string;
+      budgetPeriodStartDay?: number;
+    };
     if (details.approvalThreshold !== undefined) {
       approvalThreshold.value = details.approvalThreshold;
     }
     if (details.approvalTimeoutDays !== undefined) {
       approvalTimeoutDays.value = details.approvalTimeoutDays;
+    }
+    if (details.requireApproval !== undefined) {
+      requireApproval.value = details.requireApproval;
+    }
+    if (details.budgetPeriodType !== undefined) {
+      budgetPeriodType.value = details.budgetPeriodType;
+    }
+    if (details.budgetPeriodStartDay !== undefined) {
+      budgetPeriodStartDay.value = details.budgetPeriodStartDay;
     }
   }
 }, { immediate: true });
@@ -112,6 +127,7 @@ watch(() => orgDetails.data.value, (val) => {
 // --- Approval threshold ---
 const approvalThreshold = ref(0);
 const approvalTimeoutDays = ref(0);
+const requireApproval = ref(true);
 const savingApproval = ref(false);
 const approvalSaved = ref(false);
 const approvalError = ref<string | null>(null);
@@ -125,6 +141,7 @@ async function handleSaveApproval() {
     await updateApprovalMutation.mutate({
       approvalThreshold: approvalThreshold.value || undefined,
       approvalTimeoutDays: approvalTimeoutDays.value || undefined,
+      requireApproval: requireApproval.value,
       bypass: import.meta.dev,
     });
     approvalSaved.value = true;
@@ -133,6 +150,33 @@ async function handleSaveApproval() {
     approvalError.value = (e as Error)?.message || "Failed to save approval rules";
   } finally {
     savingApproval.value = false;
+  }
+}
+
+// --- Budget period ---
+const budgetPeriodType = ref("calendar_month");
+const budgetPeriodStartDay = ref(1);
+const savingBudgetPeriod = ref(false);
+const budgetPeriodSaved = ref(false);
+const budgetPeriodError = ref<string | null>(null);
+const updateBudgetPeriodMutation = useConvexMutation(api.functions.orgs.updateBudgetPeriod);
+
+async function handleSaveBudgetPeriod() {
+  savingBudgetPeriod.value = true;
+  budgetPeriodError.value = null;
+  budgetPeriodSaved.value = false;
+  try {
+    await updateBudgetPeriodMutation.mutate({
+      budgetPeriodType: budgetPeriodType.value,
+      budgetPeriodStartDay: budgetPeriodType.value === "calendar_month" ? budgetPeriodStartDay.value : undefined,
+      bypass: import.meta.dev,
+    });
+    budgetPeriodSaved.value = true;
+    setTimeout(() => { budgetPeriodSaved.value = false; }, 2000);
+  } catch (e: unknown) {
+    budgetPeriodError.value = (e as Error)?.message || "Failed to save budget period";
+  } finally {
+    savingBudgetPeriod.value = false;
   }
 }
 
@@ -811,6 +855,22 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 
         <div class="settings-field">
           <div class="settings-field__label">
+            <span>Require approval</span>
+            <span class="settings-field__desc">
+              When enabled, expenses need partner approval before they count. Disable for high-trust households where all expenses are auto-approved.
+            </span>
+          </div>
+          <label v-if="isHouseholdAdmin" class="hhb-toggle">
+            <input v-model="requireApproval" type="checkbox" class="hhb-toggle__input">
+            <span class="hhb-toggle__track"><span class="hhb-toggle__thumb" /></span>
+            <span class="hhb-toggle__label">{{ requireApproval ? "On" : "Off" }}</span>
+          </label>
+          <span v-else class="approval-threshold__readonly">{{ requireApproval ? "On" : "Off" }}</span>
+        </div>
+
+        <div v-if="requireApproval">
+        <div class="settings-field">
+          <div class="settings-field__label">
             <span>Auto-approve under</span>
             <span class="settings-field__desc">
               Expenses below this amount are approved automatically. Set to 0 to require approval on everything.
@@ -855,6 +915,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
             <span class="approval-threshold__unit">days</span>
           </div>
         </div>
+        </div>
 
         <template v-if="isHouseholdAdmin">
           <button
@@ -869,6 +930,71 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
         </template>
         <p v-else class="settings-field__desc">Only the household admin can change these rules.</p>
         <p v-if="approvalError" class="settings-error" role="alert">{{ approvalError }}</p>
+      </section>
+
+      <!-- Budget Period -->
+      <section class="settings-section">
+        <h2 class="settings-section__title">Budget Period</h2>
+        <p class="settings-field__desc">
+          Controls how spending limits and budget goals are calculated. Calendar month is the default for most households.
+        </p>
+
+        <div class="settings-field">
+          <div class="settings-field__label">
+            <span>Period type</span>
+            <span class="settings-field__desc">
+              Calendar month resets on the 1st (or a custom day). Rolling 30 days tracks the last 30 days from today. Infinite has no period cap.
+            </span>
+          </div>
+          <select
+            v-if="isHouseholdAdmin"
+            v-model="budgetPeriodType"
+            class="hhb-input"
+          >
+            <option value="calendar_month">Calendar month</option>
+            <option value="rolling_30">Rolling 30 days</option>
+            <option value="infinite">Infinite (no period cap)</option>
+          </select>
+          <span v-else class="approval-threshold__readonly">
+            {{ budgetPeriodType === "rolling_30" ? "Rolling 30 days" : budgetPeriodType === "infinite" ? "Infinite" : "Calendar month" }}
+          </span>
+        </div>
+
+        <div v-if="budgetPeriodType === 'calendar_month' && isHouseholdAdmin" class="settings-field">
+          <div class="settings-field__label">
+            <span>Period start day</span>
+            <span class="settings-field__desc">
+              Day of the month the budget resets (1-28). Use 1 for standard calendar months.
+            </span>
+          </div>
+          <div class="approval-threshold-row">
+            <input
+              v-model.number="budgetPeriodStartDay"
+              type="number"
+              class="hhb-input approval-threshold__input"
+              min="1"
+              max="28"
+              step="1"
+              inputmode="decimal"
+              placeholder="1"
+            >
+            <span class="approval-threshold__unit">of month</span>
+          </div>
+        </div>
+
+        <template v-if="isHouseholdAdmin">
+          <button
+            type="button"
+            class="hhb-btn hhb-btn--primary"
+            :disabled="savingBudgetPeriod"
+            @click="handleSaveBudgetPeriod"
+          >
+            {{ savingBudgetPeriod ? "Saving..." : "Save Period" }}
+          </button>
+          <p v-if="budgetPeriodSaved" class="settings-saved">Saved!</p>
+        </template>
+        <p v-else class="settings-field__desc">Only the household admin can change the budget period.</p>
+        <p v-if="budgetPeriodError" class="settings-error" role="alert">{{ budgetPeriodError }}</p>
       </section>
 
       <!-- Change Password -->
@@ -1363,6 +1489,54 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 .approval-threshold__unit {
   font-size: var(--hhb-text-sm);
   color: var(--hhb-color-text-muted);
+}
+
+.hhb-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  cursor: pointer;
+}
+.hhb-toggle__input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.hhb-toggle__track {
+  position: relative;
+  width: 2.5rem;
+  height: 1.4rem;
+  border-radius: 0.7rem;
+  background: var(--hhb-color-border);
+  transition: background var(--hhb-transition);
+}
+.hhb-toggle__input:checked + .hhb-toggle__track {
+  background: var(--hhb-color-primary);
+}
+.hhb-toggle__thumb {
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: white;
+  transition: transform var(--hhb-transition);
+}
+.hhb-toggle__input:checked + .hhb-toggle__track .hhb-toggle__thumb {
+  transform: translateX(1.1rem);
+}
+.hhb-toggle__label {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hhb-toggle__track,
+  .hhb-toggle__thumb {
+    transition: none;
+  }
 }
 
 .settings-error {
