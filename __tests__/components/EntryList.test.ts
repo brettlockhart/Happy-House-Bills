@@ -6,6 +6,15 @@ import { mount } from "@vue/test-utils";
 import { ref, computed } from "vue";
 import EntryList from "../../app/components/EntryList.vue";
 
+const mockOrgData = vi.hoisted(() => ({ value: null as { requireApproval?: boolean } | null }));
+
+vi.mock("convex-vue", () => ({
+  useConvexQuery: () => ({
+    data: { get value() { return mockOrgData.value; } },
+  }),
+  useConvexMutation: () => ({ mutate: () => Promise.resolve() }),
+}));
+
 interface MockExpense {
   _id: string;
   amount: number;
@@ -45,6 +54,11 @@ vi.mock("~~/convex/_generated/api", () => ({
     },
     settlements: {
       list: { _name: "list" },
+    },
+    functions: {
+      orgs: {
+        getOrgDetails: { _name: "getOrgDetails" },
+      },
     },
   },
   BalanceResult: {} as never,
@@ -362,5 +376,96 @@ describe("EntryList", () => {
     });
 
     expect(wrapper.text()).toContain("utilities");
+  });
+});
+
+describe("EntryList — approval disabled", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockExpenses.value = [];
+    mockSettlements.value = [];
+    mockOrgData.value = null;
+  });
+
+  it("hides approve/reject buttons when requireApproval=false", () => {
+    mockOrgData.value = { requireApproval: false };
+    mockExpenses.value = [
+      {
+        _id: "exp_pending",
+        amount: 50,
+        date: "2025-10-26",
+        category: "groceries",
+        notes: "Test",
+        paidBy: "user2",
+        status: "pending",
+        enteredBy: "user2",
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ];
+
+    const wrapper = mount(EntryList, {
+      props: { currentUserId: "user1" },
+    });
+
+    expect(wrapper.find('[aria-label="Approve expense"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Reject expense"]').exists()).toBe(false);
+  });
+
+  it("shows approve/reject buttons when requireApproval=true (default)", () => {
+    mockOrgData.value = { requireApproval: true };
+    mockExpenses.value = [
+      {
+        _id: "exp_pending",
+        amount: 50,
+        date: "2025-10-26",
+        category: "groceries",
+        notes: "Test",
+        paidBy: "user2",
+        status: "pending",
+        enteredBy: "user2",
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ];
+
+    const wrapper = mount(EntryList, {
+      props: { currentUserId: "user1" },
+    });
+
+    expect(wrapper.find('[aria-label="Approve expense"]').exists()).toBe(true);
+    expect(wrapper.find('[aria-label="Reject expense"]').exists()).toBe(true);
+  });
+
+  it("hides Pending filter option when requireApproval=false", () => {
+    mockOrgData.value = { requireApproval: false };
+    const wrapper = mount(EntryList, {
+      props: { currentUserId: "user1" },
+    });
+    const pendingOption = wrapper.find('option[value="pending"]');
+    expect(pendingOption.exists()).toBe(false);
+  });
+
+  it("shows Pending filter option when requireApproval=true", () => {
+    mockOrgData.value = { requireApproval: true };
+    mockExpenses.value = [
+      {
+        _id: "exp1",
+        amount: 30,
+        date: "2025-10-26",
+        category: "groceries",
+        notes: "",
+        paidBy: "user1",
+        status: "approved",
+        enteredBy: "user1",
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ];
+    const wrapper = mount(EntryList, {
+      props: { currentUserId: "user1" },
+    });
+    const pendingOption = wrapper.find('option[value="pending"]');
+    expect(pendingOption.exists()).toBe(true);
   });
 });

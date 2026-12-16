@@ -847,6 +847,53 @@ describe("expenses:create", () => {
     expect((result as { isDuplicate: boolean }).isDuplicate).toBe(false);
     expect(ctx._insertCalls![0]).toMatchObject({ category: "Groceries" });
   });
+
+  it("auto-approves when org has requireApproval=false", async () => {
+    const { create } = await import("../../convex/functions/expenses");
+    const orgDoc = { _id: "org_1", slug: "user_1", createdBy: "user_1", requireApproval: false };
+    const ctx = createMockCtx(validIdentity(), { expenses: [orgDoc] });
+    const result = await create.handler(ctx as never, {
+      amount: 500,
+      date: "2024-01-01",
+      category: "groceries",
+      paidBy: "user_1",
+    });
+    expect(result).toHaveProperty("id");
+    expect(ctx._insertCalls![0]).toMatchObject({
+      status: "approved",
+      autoApproved: true,
+      approvedBy: "user_1",
+    });
+  });
+
+  it("stays pending when org has requireApproval=true (default)", async () => {
+    const { create } = await import("../../convex/functions/expenses");
+    const orgDoc = { _id: "org_1", slug: "user_1", createdBy: "user_1", requireApproval: true };
+    const ctx = createMockCtx(validIdentity(), { expenses: [orgDoc] });
+    const result = await create.handler(ctx as never, {
+      amount: 500,
+      date: "2024-01-01",
+      category: "groceries",
+      paidBy: "user_1",
+    });
+    expect(result).toHaveProperty("id");
+    expect(ctx._insertCalls![0]).toMatchObject({ status: "pending" });
+    expect(ctx._insertCalls![0]).toMatchObject({ autoApproved: false });
+  });
+
+  it("stays pending when org has no requireApproval field (default true)", async () => {
+    const { create } = await import("../../convex/functions/expenses");
+    const orgDoc = { _id: "org_1", slug: "user_1", createdBy: "user_1" };
+    const ctx = createMockCtx(validIdentity(), { expenses: [orgDoc] });
+    const result = await create.handler(ctx as never, {
+      amount: 500,
+      date: "2024-01-01",
+      category: "groceries",
+      paidBy: "user_1",
+    });
+    expect(result).toHaveProperty("id");
+    expect(ctx._insertCalls![0]).toMatchObject({ status: "pending" });
+  });
 });
 
 describe("SEC-002: GDPR retention — deletedAt soft-delete", () => {

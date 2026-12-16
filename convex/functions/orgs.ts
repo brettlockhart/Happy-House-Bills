@@ -1,5 +1,5 @@
 import { action, internalMutation, internalQuery, mutation, query } from "../_generated/server";
-import type { Id } from "../_generated/dataModel";
+import type { Id, Doc } from "../_generated/dataModel";
 import { v } from "convex/values";
 import { requireAuthenticatedUser, requireAuthenticatedOrg, requireAuthenticatedOrgFor } from "../auth";
 import { renderInviteEmail, checkSensitiveOpRateLimit } from "./email";
@@ -538,24 +538,25 @@ export const updateApprovalSettings = mutation({
         .first();
     }
     if (!org) throw new Error("Organisation not found");
-    const patch: Record<string, unknown> = { updatedAt: Date.now() };
+    const now = Date.now();
+    const patch: Partial<Doc<"orgs">> = { updatedAt: now };
     if (args.approvalThreshold !== undefined) patch.approvalThreshold = args.approvalThreshold;
     if (args.approvalTimeoutDays !== undefined) patch.approvalTimeoutDays = args.approvalTimeoutDays;
     if (args.requireApproval !== undefined) patch.requireApproval = args.requireApproval;
     await ctx.db.patch(org._id, patch);
-    const now = Date.now();
     await ctx.db.insert("auditLogs", {
       orgId,
       userId,
       action: "updateApprovalSettings",
       resource: "org",
-      metadata: JSON.stringify({ requireApproval: args.requireApproval, approvalThreshold: args.approvalThreshold, approvalTimeoutDays: args.approvalTimeoutDays }),
+      metadata: { requireApproval: args.requireApproval, approvalThreshold: args.approvalThreshold, approvalTimeoutDays: args.approvalTimeoutDays },
       createdAt: now,
     });
     if (args.requireApproval === false) {
       const pendingExpenses = await ctx.db
         .query("expenses")
         .withIndex("by_org_status_date", (q) => q.eq("orgId", orgId).eq("status", "pending"))
+        .filter((q) => q.eq(q.field("deletedAt"), undefined))
         .collect();
       for (const exp of pendingExpenses) {
         await ctx.db.patch(exp._id, {
@@ -599,17 +600,17 @@ export const updateBudgetPeriod = mutation({
         throw new Error("Budget period start day must be an integer between 1 and 28");
       }
     }
-    const patch: Record<string, unknown> = { updatedAt: Date.now() };
+    const now = Date.now();
+    const patch: Partial<Doc<"orgs">> = { updatedAt: now };
     if (args.budgetPeriodType !== undefined) patch.budgetPeriodType = args.budgetPeriodType;
     if (args.budgetPeriodStartDay !== undefined) patch.budgetPeriodStartDay = args.budgetPeriodStartDay;
     await ctx.db.patch(org._id, patch);
-    const now = Date.now();
     await ctx.db.insert("auditLogs", {
       orgId,
       userId,
       action: "updateBudgetPeriod",
       resource: "org",
-      metadata: JSON.stringify({ budgetPeriodType: args.budgetPeriodType, budgetPeriodStartDay: args.budgetPeriodStartDay }),
+      metadata: { budgetPeriodType: args.budgetPeriodType, budgetPeriodStartDay: args.budgetPeriodStartDay },
       createdAt: now,
     });
     return { success: true };

@@ -735,19 +735,13 @@ describe("orgs:updateApprovalSettings", () => {
   it("patches requireApproval on the org", async () => {
     const { updateApprovalSettings } = await import("../../convex/functions/orgs");
     const ctx = makeCtx();
-    ctx.db.query = vi.fn().mockReturnValue({
-      withIndex: vi.fn().mockReturnValue({
-        first: vi.fn().mockResolvedValue({ _id: "org_1", slug: "org_1", createdBy: "user_1" }),
-      }),
-      filter: vi.fn().mockReturnValue({
-        first: vi.fn().mockResolvedValue(null),
-      }),
-    });
-    const pendingCollect = vi.fn().mockResolvedValue([]);
     ctx.db.query = vi.fn().mockImplementation((table: string) => {
       if (table === "expenses") {
         return {
-          withIndex: vi.fn().mockReturnValue({ collect: pendingCollect }),
+          withIndex: vi.fn().mockReturnValue({
+            filter: vi.fn().mockReturnValue({ collect: vi.fn().mockResolvedValue([]) }),
+            collect: vi.fn().mockResolvedValue([]),
+          }),
         };
       }
       return {
@@ -764,13 +758,16 @@ describe("orgs:updateApprovalSettings", () => {
     const { updateApprovalSettings } = await import("../../convex/functions/orgs");
     const ctx = makeCtx();
     const pendingExpenses = [
-      { _id: "exp_1", status: "pending", orgId: "org_1" },
-      { _id: "exp_2", status: "pending", orgId: "org_1" },
+      { _id: "exp_1", status: "pending", orgId: "org_1", deletedAt: undefined },
+      { _id: "exp_2", status: "pending", orgId: "org_1", deletedAt: undefined },
     ];
     ctx.db.query = vi.fn().mockImplementation((table: string) => {
       if (table === "expenses") {
         return {
-          withIndex: vi.fn().mockReturnValue({ collect: vi.fn().mockResolvedValue(pendingExpenses) }),
+          withIndex: vi.fn().mockReturnValue({
+            filter: vi.fn().mockReturnValue({ collect: vi.fn().mockResolvedValue(pendingExpenses) }),
+            collect: vi.fn().mockResolvedValue(pendingExpenses),
+          }),
         };
       }
       return {
@@ -780,17 +777,24 @@ describe("orgs:updateApprovalSettings", () => {
       };
     });
     await updateApprovalSettings.handler(ctx, { requireApproval: false, bypass: true });
-    expect(ctx.db.patch).toHaveBeenCalledWith("exp_1", expect.objectContaining({ status: "approved", autoApproved: true }));
-    expect(ctx.db.patch).toHaveBeenCalledWith("exp_2", expect.objectContaining({ status: "approved", autoApproved: true }));
+    expect(ctx.db.patch).toHaveBeenCalledWith("exp_1", expect.objectContaining({ status: "approved", autoApproved: true, approvedBy: "user_1", approvedAt: expect.any(Number) }));
+    expect(ctx.db.patch).toHaveBeenCalledWith("exp_2", expect.objectContaining({ status: "approved", autoApproved: true, approvedBy: "user_1", approvedAt: expect.any(Number) }));
   });
 
   it("does not backfill when requireApproval=true", async () => {
     const { updateApprovalSettings } = await import("../../convex/functions/orgs");
     const ctx = makeCtx();
+    const pendingExpenses = [
+      { _id: "exp_1", status: "pending", orgId: "org_1", deletedAt: undefined },
+      { _id: "exp_2", status: "pending", orgId: "org_1", deletedAt: undefined },
+    ];
     ctx.db.query = vi.fn().mockImplementation((table: string) => {
       if (table === "expenses") {
         return {
-          withIndex: vi.fn().mockReturnValue({ collect: vi.fn().mockResolvedValue([]) }),
+          withIndex: vi.fn().mockReturnValue({
+            filter: vi.fn().mockReturnValue({ collect: vi.fn().mockResolvedValue(pendingExpenses) }),
+            collect: vi.fn().mockResolvedValue(pendingExpenses),
+          }),
         };
       }
       return {
@@ -810,7 +814,12 @@ describe("orgs:updateApprovalSettings", () => {
     const ctx = makeCtx();
     ctx.db.query = vi.fn().mockImplementation((table: string) => {
       if (table === "expenses") {
-        return { withIndex: vi.fn().mockReturnValue({ collect: vi.fn().mockResolvedValue([]) }) };
+        return {
+          withIndex: vi.fn().mockReturnValue({
+            filter: vi.fn().mockReturnValue({ collect: vi.fn().mockResolvedValue([]) }),
+            collect: vi.fn().mockResolvedValue([]),
+          }),
+        };
       }
       return {
         withIndex: vi.fn().mockReturnValue({
@@ -822,7 +831,7 @@ describe("orgs:updateApprovalSettings", () => {
     const insertCalls = (ctx.db.insert as ReturnType<typeof vi.fn>).mock.calls;
     const auditInsert = insertCalls.find((c: unknown[]) => c[0] === "auditLogs");
     expect(auditInsert).toBeDefined();
-    expect(auditInsert![1]).toMatchObject({ action: "updateApprovalSettings", orgId: "org_1" });
+    expect(auditInsert![1]).toMatchObject({ action: "updateApprovalSettings", orgId: "org_1", userId: "user_1", resource: "org", createdAt: expect.any(Number) });
   });
 });
 
