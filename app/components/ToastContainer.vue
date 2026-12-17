@@ -36,7 +36,7 @@ const { toasts, dismiss } = useToast();
   position: fixed;
   top: var(--hhb-space-4);
   right: var(--hhb-space-4);
-  z-index: 1200;
+  z-index: var(--hhb-z-toast);
   display: flex;
   flex-direction: column;
   gap: var(--hhb-space-2);
@@ -70,7 +70,7 @@ const { toasts, dismiss } = useToast();
 }
 
 .toast__icon {
-  font-size: 1rem;
+  font-size: var(--hhb-text-base);
   flex-shrink: 0;
 }
 
@@ -96,7 +96,7 @@ const { toasts, dismiss } = useToast();
   border: none;
   color: var(--hhb-color-text-muted);
   cursor: pointer;
-  font-size: 0.85rem;
+  font-size: var(--hhb-text-sm);
   padding: 0;
   min-height: 28px;
   min-width: 28px;

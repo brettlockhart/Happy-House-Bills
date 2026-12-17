@@ -205,7 +205,7 @@ async function handleAcceptInvite(notification: Doc<"notifications">) {
 }
 
 .animate-slide-in {
-  animation: slideIn 0.3s ease-out;
+  animation: slideIn var(--hhb-duration-slow) var(--hhb-ease-out);
 }
 
 .toast-leave-active {
@@ -216,6 +216,6 @@ async function handleAcceptInvite(notification: Doc<"notifications">) {
 .toast-leave-to {
   opacity: 0;
   transform: translateX(100%);
-  transition: all 0.3s ease-in;
+  transition: opacity var(--hhb-transition-slow), transform var(--hhb-transition-slow);
 }
 </style>

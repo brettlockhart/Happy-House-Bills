@@ -155,7 +155,7 @@ function getTypeIcon(type: Doc<"notifications">["type"]) {
   align-items: center;
   justify-content: center;
   background: var(--hhb-color-error);
-  color: #fff;
+  color: var(--hhb-color-primary-contrast);
   font-size: var(--hhb-text-xs);
   font-weight: var(--hhb-font-bold);
   border-radius: var(--hhb-radius-full);
@@ -172,7 +172,7 @@ function getTypeIcon(type: Doc<"notifications">["type"]) {
   border: 1px solid var(--hhb-color-border);
   border-radius: var(--hhb-radius-xl);
   box-shadow: var(--hhb-shadow-lg);
-  z-index: 50;
+  z-index: var(--hhb-z-menu);
   overflow: hidden;
 }
 .notification-panel__header {

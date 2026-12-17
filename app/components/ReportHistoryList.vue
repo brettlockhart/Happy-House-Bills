@@ -21,11 +21,11 @@ const reportData = computed<Report[]>(() => reportsData.value ?? []);
 
 function formatStatus(status: string): { text: string; color: string } {
   const statusMap: Record<string, { text: string; color: string }> = {
-    generating: { text: "Generating...", color: "#f59e0b" },
-    ready: { text: "Ready", color: "#10b981" },
-    failed: { text: "Failed", color: "#ef4444" },
+    generating: { text: "Generating...", color: "var(--hhb-color-warning)" },
+    ready: { text: "Ready", color: "var(--hhb-color-success)" },
+    failed: { text: "Failed", color: "var(--hhb-color-error)" },
   };
-  return statusMap[status] ?? { text: status, color: "#6b7280" };
+  return statusMap[status] ?? { text: status, color: "var(--hhb-color-text-secondary)" };
 }
 
 async function downloadReport(reportId: string) {
@@ -61,7 +61,8 @@ function handleDelete(reportId: string) {
       <p class="empty-subtitle">Create a report using the Export button above.</p>
     </div>
 
-    <table v-else class="report-table">
+    <div v-else class="report-table-wrap">
+      <table class="report-table">
       <thead>
         <tr>
           <th>Name</th>
@@ -86,14 +87,14 @@ function handleDelete(reportId: string) {
           <td class="report-actions">
             <button
               v-if="report.status === 'ready'"
-              class="btn btn-secondary btn-small"
+              class="hhb-btn hhb-btn--secondary hhb-btn--sm"
               :disabled="downloadingId === report._id"
               @click="downloadReport(report._id)"
             >
               {{ downloadingId === report._id ? "Opening..." : "Download" }}
             </button>
             <button
-              class="btn btn-danger btn-small"
+              class="hhb-btn hhb-btn--danger hhb-btn--sm"
               @click="handleDelete(report._id)"
             >
               Delete
@@ -101,47 +102,52 @@ function handleDelete(reportId: string) {
           </td>
         </tr>
       </tbody>
-    </table>
+      </table>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .report-history-list {
-  background: white;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
+  background: var(--hhb-color-bg-elevated);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius-lg);
   overflow: hidden;
 }
 
 .report-history-header {
-  padding: 16px 20px;
-  border-bottom: 1px solid #e5e7eb;
+  padding: var(--hhb-space-4) var(--hhb-space-5);
+  border-bottom: 1px solid var(--hhb-color-border);
 }
 
 .report-history-title {
-  font-size: 1rem;
-  font-weight: 600;
-  color: #111827;
+  font-size: var(--hhb-text-base);
+  font-weight: var(--hhb-font-semibold);
+  color: var(--hhb-color-text);
   margin: 0;
 }
 
 .loading-state,
 .empty-state {
-  padding: 40px 20px;
+  padding: var(--hhb-space-8) var(--hhb-space-5);
   text-align: center;
-  color: #6b7280;
+  color: var(--hhb-color-text-secondary);
 }
 
 .empty-title {
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: #374151;
-  margin: 0 0 4px;
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-text);
+  margin: 0 0 var(--hhb-space-1);
 }
 
 .empty-subtitle {
-  font-size: 0.75rem;
+  font-size: var(--hhb-text-sm);
   margin: 0;
+}
+
+.report-table-wrap {
+  overflow-x: auto;
 }
 
 .report-table {
@@ -151,20 +157,24 @@ function handleDelete(reportId: string) {
 
 .report-table th,
 .report-table td {
-  padding: 12px 20px;
+  padding: var(--hhb-space-3) var(--hhb-space-5);
   text-align: left;
-  font-size: 0.875rem;
-  color: #4b5563;
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
 }
 
 .report-table th {
-  font-weight: 600;
-  color: #111827;
-  background: #f9fafb;
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-semibold);
+  letter-spacing: var(--hhb-letter-wide);
+  text-transform: uppercase;
+  color: var(--hhb-color-text-secondary);
+  background: var(--hhb-color-bg-alt);
+  white-space: nowrap;
 }
 
 .report-row {
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid var(--hhb-color-border);
 }
 
 .report-row:last-child {
@@ -172,64 +182,27 @@ function handleDelete(reportId: string) {
 }
 
 .report-name {
-  font-weight: 500;
-  color: #111827;
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-text);
 }
 
 .report-type,
 .report-format,
 .report-date {
-  font-size: 0.75rem;
-  color: #6b7280;
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-secondary);
 }
 
 .report-actions {
   display: flex;
-  gap: 6px;
-}
-
-.btn {
-  padding: 6px 12px;
-  border: none;
-  border-radius: 6px;
-  font-size: 0.75rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.btn-secondary {
-  background: #f3f4f6;
-  color: #374151;
-}
-
-.btn-secondary:hover {
-  background: #e5e7eb;
-}
-
-.btn-danger {
-  background: #fee2e2;
-  color: #ef4444;
-}
-
-.btn-danger:hover {
-  background: #fecaca;
-}
-
-.btn-small {
-  padding: 4px 8px;
-}
-
-.btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  gap: var(--hhb-space-2);
 }
 
 .status-badge {
-  font-size: 0.75rem;
-  font-weight: 500;
-  padding: 2px 8px;
-  border-radius: 9999px;
-  background: rgba(0, 0, 0, 0.05);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-medium);
+  padding: var(--hhb-space-1) var(--hhb-space-2);
+  border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-bg-sunken);
 }
 </style>

@@ -290,7 +290,6 @@ const typeIcon = (type: string): string => {
 
   .template-card:hover {
     border-color: var(--hhb-color-primary-light);
-    box-shadow: var(--hhb-shadow-sm);
   }
 
   .template-card:focus-visible {

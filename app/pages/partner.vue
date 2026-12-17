@@ -89,13 +89,13 @@ const splitPeople = computed(() => {
     {
       id: me,
       name: "You",
-      color: "#F97316",
+      color: "var(--hhb-chart-1)",
       percent: defaultSplit.value,
     },
     {
       id: partnerMember?.userId ?? "partner",
       name: "Partner",
-      color: "#0d9488",
+      color: "var(--hhb-chart-2)",
       percent: 100 - defaultSplit.value,
     },
   ];

@@ -152,8 +152,8 @@ if (typeof window !== "undefined") {
 .receipt-viewer {
   position: fixed;
   inset: 0;
-  z-index: 1000;
-  background: rgba(0, 0, 0, 0.85);
+  z-index: var(--hhb-z-fullscreen);
+  background: var(--hhb-color-scrim-strong);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -175,8 +175,7 @@ if (typeof window !== "undefined") {
   right: 0;
   background: none;
   border: none;
-  color: white;
-  font-size: 1.5rem;
+  color: var(--hhb-color-primary-contrast);
   cursor: pointer;
   padding: 0.5rem;
   line-height: 1;
@@ -193,7 +192,7 @@ if (typeof window !== "undefined") {
 }
 
 .receipt-viewer__empty {
-  color: white;
+  color: var(--hhb-color-primary-contrast);
   font-size: var(--hhb-text-sm);
 }
 
@@ -205,9 +204,9 @@ if (typeof window !== "undefined") {
 }
 
 .receipt-viewer__btn {
-  background: rgba(255, 255, 255, 0.15);
+  background: color-mix(in srgb, var(--hhb-color-primary-contrast) 15%, transparent);
   border: none;
-  color: white;
+  color: var(--hhb-color-primary-contrast);
   padding: 0.5rem 1rem;
   border-radius: var(--hhb-radius);
   cursor: pointer;
@@ -219,11 +218,11 @@ if (typeof window !== "undefined") {
   cursor: not-allowed;
 }
 .receipt-viewer__btn:not(:disabled):hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: color-mix(in srgb, var(--hhb-color-primary-contrast) 25%, transparent);
 }
 
 .receipt-viewer__counter {
-  color: white;
+  color: var(--hhb-color-primary-contrast);
   font-size: var(--hhb-text-sm);
   min-width: 3rem;
   text-align: center;
@@ -232,7 +231,7 @@ if (typeof window !== "undefined") {
 .receipt-viewer__download {
   margin-top: var(--hhb-space-3);
   background: var(--hhb-accent, var(--hhb-color-primary));
-  color: white;
+  color: var(--hhb-color-primary-contrast);
   font-weight: 600;
 }
 .receipt-viewer__download:hover {

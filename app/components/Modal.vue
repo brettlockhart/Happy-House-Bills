@@ -162,7 +162,6 @@ onUnmounted(() => {
   border: none;
   color: var(--hhb-color-text-muted);
   cursor: pointer;
-  font-size: 1.25rem;
   padding: 0;
   min-height: 32px;
   min-width: 32px;

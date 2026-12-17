@@ -69,7 +69,7 @@ describe("ReportHistoryList.vue", () => {
 
     const wrapper = mount(ReportHistoryList);
 
-    const downloadBtn = wrapper.find(".btn-secondary.btn-small");
+    const downloadBtn = wrapper.find(".hhb-btn--secondary.hhb-btn--sm");
     expect(downloadBtn.text()).toBe("Download");
     expect(downloadBtn.attributes("disabled")).toBeUndefined();
   });
@@ -79,7 +79,7 @@ describe("ReportHistoryList.vue", () => {
 
     const wrapper = mount(ReportHistoryList);
 
-    const deleteBtn = wrapper.find(".btn-danger.btn-small");
+    const deleteBtn = wrapper.find(".hhb-btn--danger.hhb-btn--sm");
     expect(deleteBtn.text()).toBe("Delete");
   });
 
@@ -89,11 +89,11 @@ describe("ReportHistoryList.vue", () => {
     const wrapper = mount(ReportHistoryList);
 
     // Trigger download
-    const downloadBtn = wrapper.find(".btn-secondary.btn-small").element as HTMLElement;
+    const downloadBtn = wrapper.find(".hhb-btn--secondary.hhb-btn--sm").element as HTMLElement;
     downloadBtn.dispatchEvent(new Event("click", { bubbles: true }));
 
     await wrapper.vm.$nextTick();
 
-    expect(wrapper.find(".btn-secondary.btn-small").text()).toBe("Opening...");
+    expect(wrapper.find(".hhb-btn--secondary.hhb-btn--sm").text()).toBe("Opening...");
   });
 });

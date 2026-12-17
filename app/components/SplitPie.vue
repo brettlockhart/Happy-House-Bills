@@ -205,7 +205,7 @@ if (typeof window !== "undefined") {
         v-for="slice in slices"
         :key="slice.id"
         :d="arcPath(slice.startAngle, slice.endAngle)"
-        :fill="slice.color"
+        :style="{ fill: slice.color }"
         :class="['split-pie__slice', { 'is-locked': slice.locked }]"
         @click="toggleLock(slice.index)"
       />
@@ -343,14 +343,14 @@ if (typeof window !== "undefined") {
 }
 
 .split-pie__label-text {
-  font-size: 14px;
+  font-size: var(--hhb-text-sm);
   font-weight: 600;
   fill: var(--hhb-color-text);
   pointer-events: none;
 }
 
 .split-pie__amount {
-  font-size: 10px;
+  font-size: var(--hhb-text-xs);
   fill: var(--hhb-color-text-muted);
   pointer-events: none;
 }
@@ -393,7 +393,7 @@ if (typeof window !== "undefined") {
 .split-pie__lock-btn {
   background: none;
   border: none;
-  font-size: 1rem;
+  font-size: var(--hhb-text-base);
   cursor: pointer;
   min-height: 32px;
   min-width: 32px;

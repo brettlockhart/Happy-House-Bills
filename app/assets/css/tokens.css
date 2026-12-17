@@ -32,6 +32,15 @@
   --hhb-color-info: #0284C7;
   --hhb-color-info-subtle: #F0F9FF;
   --hhb-color-bg-hover: #E7E5E4;
+  --hhb-color-scrim: rgba(28, 25, 23, 0.55);
+  --hhb-color-scrim-strong: rgba(0, 0, 0, 0.85);
+
+  /* Chart series */
+  --hhb-chart-1: #4F46E5;
+  --hhb-chart-2: #0D9488;
+  --hhb-chart-3: #D97706;
+  --hhb-chart-4: #DB2777;
+  --hhb-chart-5: #7C3AED;
 
   /* Typography */
   --hhb-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
@@ -97,8 +106,26 @@
   --hhb-header-height: 4rem;
 
   /* Motion */
-  --hhb-transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
-  --hhb-transition-slow: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  --hhb-duration-fast: 100ms;
+  --hhb-duration: 150ms;
+  --hhb-duration-slow: 250ms;
+  --hhb-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --hhb-ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --hhb-transition: var(--hhb-duration) var(--hhb-ease-standard);
+  --hhb-transition-base: var(--hhb-transition);
+  --hhb-transition-slow: var(--hhb-duration-slow) var(--hhb-ease-standard);
+
+  /* Z-index scale */
+  --hhb-z-sticky: 40;
+  --hhb-z-menu: 50;
+  --hhb-z-overlay: 90;
+  --hhb-z-drawer: 95;
+  --hhb-z-header: 100;
+  --hhb-z-dropdown: 100;
+  --hhb-z-modal: 100;
+  --hhb-z-popover: 1000;
+  --hhb-z-fullscreen: 1000;
+  --hhb-z-toast: 1200;
 
   color-scheme: light;
 }
@@ -135,6 +162,15 @@
   --hhb-color-info: #38BDF8;
   --hhb-color-info-subtle: rgba(56, 189, 248, 0.12);
   --hhb-color-bg-hover: #2E2E38;
+  --hhb-color-scrim: rgba(0, 0, 0, 0.65);
+  --hhb-color-scrim-strong: rgba(0, 0, 0, 0.85);
+
+  /* Chart series */
+  --hhb-chart-1: #818CF8;
+  --hhb-chart-2: #2DD4BF;
+  --hhb-chart-3: #FBBF24;
+  --hhb-chart-4: #F472B6;
+  --hhb-chart-5: #A78BFA;
 
   --hhb-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
   --hhb-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4);

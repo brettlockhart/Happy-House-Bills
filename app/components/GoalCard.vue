@@ -137,7 +137,6 @@ const progressClass = (percent: number): string => {
 
 .goal-card:hover {
   border-color: var(--hhb-color-primary-light);
-  box-shadow: var(--hhb-shadow-sm);
 }
 
 .goal-card__header {

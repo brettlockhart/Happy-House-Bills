@@ -265,16 +265,14 @@ onMounted(loadHouseholds);
   background: var(--hhb-color-primary-subtle);
   border: 1px solid var(--hhb-color-primary);
   border-radius: var(--hhb-radius);
-  box-shadow: var(--hhb-shadow-sm);
   cursor: pointer;
   text-align: left;
   font-family: var(--hhb-font-sans);
-  transition: border-color var(--hhb-transition), box-shadow var(--hhb-transition);
+  transition: border-color var(--hhb-transition);
 }
 
 .household-switcher__btn:hover {
   border-color: var(--hhb-color-primary-dark);
-  box-shadow: var(--hhb-shadow);
 }
 
 .household-switcher__icon {
@@ -282,7 +280,6 @@ onMounted(loadHouseholds);
   align-items: center;
   justify-content: center;
   color: var(--hhb-color-primary);
-  font-size: 1.25rem;
   flex-shrink: 0;
 }
 
@@ -312,7 +309,6 @@ onMounted(loadHouseholds);
   display: inline-flex;
   align-items: center;
   color: var(--hhb-color-primary);
-  font-size: 0.625rem;
   transition: transform var(--hhb-transition);
   flex-shrink: 0;
 }
@@ -324,13 +320,13 @@ onMounted(loadHouseholds);
 .household-switcher__overlay {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: var(--hhb-z-overlay);
   background: transparent;
 }
 
 .household-switcher__dropdown {
   position: fixed;
-  z-index: 100;
+  z-index: var(--hhb-z-dropdown);
   width: 260px;
   max-height: 70vh;
   overflow-y: auto;
@@ -369,7 +365,7 @@ onMounted(loadHouseholds);
 }
 
 .household-switcher__item-icon {
-  font-size: 1.125rem;
+  display: inline-flex;
   flex-shrink: 0;
 }
 

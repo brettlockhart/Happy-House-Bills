@@ -230,7 +230,7 @@ const batchWindowSeconds = localBatchSeconds;
   width: 1.1rem;
   height: 1.1rem;
   border-radius: var(--hhb-radius-full);
-  background: #fff;
+  background: var(--hhb-color-primary-contrast);
   transition: transform var(--hhb-transition-base);
 }
 

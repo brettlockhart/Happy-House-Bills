@@ -187,6 +187,19 @@ export const getOrgDetails = query({
         .first();
     }
     if (!org) return null;
+    let isAdmin = false;
+    if (process.env.HHB_DEV_BYPASS === "1") {
+      isAdmin = true;
+    } else if (ctx.db) {
+      const membership = await ctx.db
+        .query("memberships")
+        .withIndex("by_org_user", (q) => q.eq("orgId", orgId).eq("userId", userId))
+        .first();
+      isAdmin = !!membership
+        && !membership.deletedAt
+        && membership.status === "active"
+        && membership.role === "admin";
+    }
     return {
       name: org.name,
       baseCurrency: org.baseCurrency ?? "USD",
@@ -199,6 +212,7 @@ export const getOrgDetails = query({
       budgetPeriodType: org.budgetPeriodType ?? "calendar_month",
       budgetPeriodStartDay: org.budgetPeriodStartDay ?? 1,
       orgId,
+      isAdmin,
     };
   },
 });
@@ -549,7 +563,11 @@ export const updateApprovalSettings = mutation({
       userId,
       action: "updateApprovalSettings",
       resource: "org",
-      metadata: { requireApproval: args.requireApproval, approvalThreshold: args.approvalThreshold, approvalTimeoutDays: args.approvalTimeoutDays },
+      metadata: {
+        ...(args.requireApproval !== undefined ? { requireApproval: args.requireApproval } : {}),
+        ...(args.approvalThreshold !== undefined ? { approvalThreshold: args.approvalThreshold } : {}),
+        ...(args.approvalTimeoutDays !== undefined ? { approvalTimeoutDays: args.approvalTimeoutDays } : {}),
+      },
       createdAt: now,
     });
     if (args.requireApproval === false) {
@@ -610,7 +628,10 @@ export const updateBudgetPeriod = mutation({
       userId,
       action: "updateBudgetPeriod",
       resource: "org",
-      metadata: { budgetPeriodType: args.budgetPeriodType, budgetPeriodStartDay: args.budgetPeriodStartDay },
+      metadata: {
+        ...(args.budgetPeriodType !== undefined ? { budgetPeriodType: args.budgetPeriodType } : {}),
+        ...(args.budgetPeriodStartDay !== undefined ? { budgetPeriodStartDay: args.budgetPeriodStartDay } : {}),
+      },
       createdAt: now,
     });
     return { success: true };

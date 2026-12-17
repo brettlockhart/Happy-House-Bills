@@ -571,7 +571,7 @@ async function handleQuickCategorise(category: Category) {
   text-align: center;
 }
 .hhb-empty-state__icon {
-  font-size: 2rem;
+  display: inline-flex;
   opacity: 0.55;
 }
 .hhb-empty-state__title {
@@ -714,7 +714,7 @@ async function handleQuickCategorise(category: Category) {
   border-radius: var(--hhb-radius-sm);
 }
 .hhb-badge--settled {
-  background: var(--hhb-color-success-subtle, rgba(34,197,94,0.15));
+  background: var(--hhb-color-success-subtle);
   color: var(--hhb-color-success);
   font-size: var(--hhb-text-xs);
   padding: 0.1rem 0.4rem;

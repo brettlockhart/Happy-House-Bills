@@ -78,7 +78,7 @@ describe("ReportBuilderModal.vue", () => {
     await wrapper.vm.$nextTick();
 
     // Click next
-    const btnEl = wrapper.find(".btn-primary").element as HTMLElement;
+    const btnEl = wrapper.find(".hhb-btn--primary").element as HTMLElement;
     btnEl.dispatchEvent(new Event("click", { bubbles: true }));
 
     await wrapper.vm.$nextTick();
@@ -99,7 +99,7 @@ describe("ReportBuilderModal.vue", () => {
 
     await wrapper.vm.$nextTick();
 
-    const btnEl = wrapper.find(".btn-primary").element as HTMLElement;
+    const btnEl = wrapper.find(".hhb-btn--primary").element as HTMLElement;
     btnEl.dispatchEvent(new Event("click", { bubbles: true })); // config
     await wrapper.vm.$nextTick();
     btnEl.dispatchEvent(new Event("click", { bubbles: true })); // format
@@ -108,6 +108,6 @@ describe("ReportBuilderModal.vue", () => {
     await wrapper.vm.$nextTick();
 
     // Should show export button
-    expect(wrapper.find(".btn-primary").text()).toBe("Export");
+    expect(wrapper.find(".hhb-btn--primary").text()).toBe("Export");
   });
 });

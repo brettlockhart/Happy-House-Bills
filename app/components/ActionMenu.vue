@@ -138,7 +138,7 @@ function handleItem(item: ActionMenuItem) {
   position: absolute;
   top: 100%;
   right: 0;
-  z-index: 50;
+  z-index: var(--hhb-z-menu);
   min-width: 12rem;
   margin: 0;
   margin-top: var(--hhb-space-1);

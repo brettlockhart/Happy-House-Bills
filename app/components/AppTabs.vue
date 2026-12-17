@@ -10,10 +10,10 @@ const props = withDefaults(defineProps<{
   tabs: readonly TabItem[];
   modelValue: string;
   ariaLabel?: string;
-  variant?: "underline" | "segmented";
+  variant?: "buttons" | "segmented";
 }>(), {
   ariaLabel: "Tabs",
-  variant: "underline",
+  variant: "buttons",
 });
 
 const emit = defineEmits<{

@@ -307,7 +307,7 @@ async function handleCreateHousehold() {
 }
 
 .onboard-brand__icon {
-  font-size: 1.25rem;
+  display: inline-flex;
 }
 
 .onboard-step {
@@ -315,7 +315,6 @@ async function handleCreateHousehold() {
   border: 1px solid var(--hhb-color-border);
   border-radius: var(--hhb-radius-lg);
   padding: var(--hhb-space-8);
-  box-shadow: var(--hhb-shadow-md);
 }
 
 .onboard-title {
@@ -399,7 +398,7 @@ async function handleCreateHousehold() {
 }
 
 .household-type-card__icon {
-  font-size: 1.5rem;
+  display: inline-flex;
 }
 
 .household-type-card__label {
@@ -447,7 +446,7 @@ async function handleCreateHousehold() {
 .onboard-btn {
   padding: var(--hhb-space-3) var(--hhb-space-5);
   background: var(--hhb-color-primary);
-  color: white;
+  color: var(--hhb-color-primary-contrast);
   border: none;
   border-radius: var(--hhb-radius);
   font-size: var(--hhb-text-base);

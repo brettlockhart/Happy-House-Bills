@@ -122,7 +122,7 @@ function movePhoto(index: number, direction: number) {
 .photo-grid { display: flex; flex-wrap: wrap; gap: var(--hhb-space-2); margin-bottom: var(--hhb-space-3); }
 .photo-thumb { position: relative; width: 5rem; }
 .photo-thumb__img { width: 5rem; height: 5rem; object-fit: cover; border-radius: var(--hhb-radius); border: 1px solid var(--hhb-color-border); }
-.photo-thumb__number { position: absolute; left: 0.25rem; top: 0.25rem; padding: 0 0.35rem; border-radius: var(--hhb-radius-full); background: rgba(15,23,42,.75); color: white; font-size: var(--hhb-text-xs); }
+.photo-thumb__number { position: absolute; left: 0.25rem; top: 0.25rem; padding: 0 0.35rem; border-radius: var(--hhb-radius-full); background: var(--hhb-color-scrim); color: var(--hhb-color-primary-contrast); font-size: var(--hhb-text-xs); }
 .photo-thumb__controls { display: flex; justify-content: center; gap: 0.1rem; margin-top: 0.15rem; }
 .photo-thumb__controls button { min-width: 1.75rem; min-height: 1.75rem; padding: 0; border: none; background: transparent; color: var(--hhb-color-text-secondary); cursor: pointer; }
 .photo-thumb__controls button:disabled { opacity: .3; }
@@ -131,7 +131,7 @@ function movePhoto(index: number, direction: number) {
 .upload-label { display: flex; flex-direction: column; align-items: center; gap: var(--hhb-space-1); padding: var(--hhb-space-3); border: 2px dashed var(--hhb-color-border-strong); border-radius: var(--hhb-radius-lg); cursor: pointer; background: var(--hhb-color-bg-alt); }
 .upload-label:hover, .upload-label:focus-within { border-color: var(--hhb-color-primary); background: var(--hhb-color-primary-subtle); }
 .upload-label input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
-.upload-icon { font-size: 1.25rem; }
+.upload-icon { display: inline-flex; }
 .upload-text { font-size: var(--hhb-text-sm); font-weight: var(--hhb-font-medium); }
 .upload-hint { margin-top: var(--hhb-space-2); font-size: var(--hhb-text-xs); color: var(--hhb-color-text-secondary); }
 .error-message { color: var(--hhb-color-error); font-size: var(--hhb-text-xs); margin-top: var(--hhb-space-1); }

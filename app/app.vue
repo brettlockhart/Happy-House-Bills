@@ -4,6 +4,7 @@ import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import AuthForm from "~/components/AuthForm.vue";
 import NotificationToast from "~/components/NotificationToast.vue";
+import Icon from "~/components/Icon.vue";
 
 const convexClient = useConvexClient();
 const route = useRoute();
@@ -133,7 +134,7 @@ const isAuthenticated = computed(() => !!session.value);
   <div v-else-if="!isAuthenticated && !isPublicPage" class="hhb-landing">
     <nav class="hhb-landing-nav">
       <div class="hhb-landing-brand">
-        <span class="hhb-landing-brand__icon">&#8962;</span>
+        <span class="hhb-landing-brand__icon" aria-hidden="true"><Icon name="brand" :size="22" /></span>
         <span class="hhb-landing-brand__name">TallyDuo</span>
       </div>
     </nav>
@@ -148,17 +149,17 @@ const isAuthenticated = computed(() => !!session.value);
       </div>
       <div class="hhb-landing-features">
         <div class="hhb-landing-feature">
-          <span class="hhb-landing-feature__icon">&#128247;</span>
+          <span class="hhb-landing-feature__icon" aria-hidden="true"><Icon name="camera" :size="32" /></span>
           <h3>Snap &amp; Scan</h3>
           <p>Upload a receipt photo. AI reads the items, prices, and tax automatically.</p>
         </div>
         <div class="hhb-landing-feature">
-          <span class="hhb-landing-feature__icon">&#8962;</span>
+          <span class="hhb-landing-feature__icon" aria-hidden="true"><Icon name="home" :size="32" /></span>
           <h3>Split Fairly</h3>
           <p>Set your share per expense. Mark personal items separately. It's your call.</p>
         </div>
         <div class="hhb-landing-feature">
-          <span class="hhb-landing-feature__icon">&#128176;</span>
+          <span class="hhb-landing-feature__icon" aria-hidden="true"><Icon name="banknote" :size="32" /></span>
           <h3>Settle Up</h3>
           <p>See who owes who at a glance. Record a payment, confirm it, done. Clean slate.</p>
         </div>
@@ -171,7 +172,7 @@ const isAuthenticated = computed(() => !!session.value);
     <!-- Custom auth modal -->
     <div v-if="showAuth" class="hhb-auth-overlay" @click.self="showAuth = false">
       <div class="hhb-auth-modal">
-        <button class="hhb-auth-close" @click="showAuth = false">&times;</button>
+        <button class="hhb-auth-close" aria-label="Close" @click="showAuth = false"><Icon name="x" :size="20" /></button>
         <AuthForm @authenticated="handleAuthenticated" />
       </div>
     </div>
@@ -248,7 +249,7 @@ const isAuthenticated = computed(() => !!session.value);
 }
 
 .hhb-landing-brand__icon {
-  font-size: 1.25rem;
+  display: inline-flex;
 }
 
 .hhb-landing-hero {
@@ -317,7 +318,8 @@ const isAuthenticated = computed(() => !!session.value);
 }
 
 .hhb-landing-feature__icon {
-  font-size: 2rem;
+  display: inline-flex;
+  color: var(--hhb-color-primary);
   margin-bottom: var(--hhb-space-1);
 }
 
@@ -346,11 +348,11 @@ const isAuthenticated = computed(() => !!session.value);
 .hhb-auth-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(28, 25, 23, 0.6);
+  background: var(--hhb-color-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: var(--hhb-z-fullscreen);
   padding: var(--hhb-space-4);
 }
 
@@ -366,8 +368,7 @@ const isAuthenticated = computed(() => !!session.value);
   right: 0;
   background: none;
   border: none;
-  color: white;
-  font-size: 1.5rem;
+  color: var(--hhb-color-primary-contrast);
   cursor: pointer;
   line-height: 1;
   min-height: 44px;

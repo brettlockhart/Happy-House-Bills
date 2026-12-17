@@ -237,13 +237,13 @@ async function handleImport() {
 }
 
 .import-errors {
-  color: var(--hhb-color-error, #dc2626);
+  color: var(--hhb-color-error);
   font-size: var(--hhb-text-sm, 0.875rem);
 }
 
 .import-preview-table {
   overflow-x: auto;
-  border: 1px solid var(--hhb-color-border, #e5e7eb);
+  border: 1px solid var(--hhb-color-border);
   border-radius: var(--hhb-radius-md, 8px);
   margin-top: var(--hhb-space-2);
 }
@@ -258,11 +258,11 @@ async function handleImport() {
 .import-preview-table td {
   padding: var(--hhb-space-2, 8px);
   text-align: left;
-  border-bottom: 1px solid var(--hhb-color-border, #e5e7eb);
+  border-bottom: 1px solid var(--hhb-color-border);
 }
 
 .import-preview-table th {
-  background: var(--hhb-color-bg-elevated, #f9fafb);
+  background: var(--hhb-color-bg-elevated);
   font-weight: 600;
 }
 
@@ -278,7 +278,7 @@ async function handleImport() {
 }
 
 .import-success {
-  color: var(--hhb-color-success, #16a34a);
+  color: var(--hhb-color-success);
   font-size: var(--hhb-text-lg, 1.125rem);
 }
 

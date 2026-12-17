@@ -206,7 +206,6 @@ function goToApp() {
   border: 1px solid var(--hhb-color-border);
   border-radius: var(--hhb-radius-lg);
   padding: var(--hhb-space-6);
-  box-shadow: var(--hhb-shadow-md);
 }
 
 .reset-form h2 {
@@ -260,7 +259,6 @@ function goToApp() {
   background: none;
   border: none;
   cursor: pointer;
-  font-size: 1rem;
   padding: 0.25rem;
   min-height: 0;
   min-width: 0;
@@ -298,12 +296,12 @@ function goToApp() {
 
 .pw-weak { background: var(--hhb-color-error); }
 .pw-fair { background: var(--hhb-color-warning); }
-.pw-good { background: #0d9488; }
+.pw-good { background: var(--hhb-color-success); }
 .pw-strong { background: var(--hhb-color-success); }
 
 .label-pw-weak { color: var(--hhb-color-error); }
 .label-pw-fair { color: var(--hhb-color-warning); }
-.label-pw-good { color: #0d9488; }
+.label-pw-good { color: var(--hhb-color-success); }
 .label-pw-strong { color: var(--hhb-color-success); }
 
 .reset-pw-hints {
@@ -387,7 +385,6 @@ function goToApp() {
 }
 
 .reset-success__icon {
-  font-size: 2.5rem;
   color: var(--hhb-color-success);
 }
 

@@ -913,8 +913,8 @@ async function handleSubmit() {
 .date-ambiguous {
   margin-top: var(--hhb-space-2);
   padding: var(--hhb-space-2) var(--hhb-space-3);
-  background: var(--hhb-color-warning-subtle, #fff3cd);
-  border: 1px solid var(--hhb-color-warning, #ffc107);
+  background: var(--hhb-color-warning-subtle);
+  border: 1px solid var(--hhb-color-warning);
   border-radius: var(--hhb-radius-sm);
 }
 .date-ambiguous__title { color: var(--hhb-color-warning); font-weight: var(--hhb-font-medium); font-size: var(--hhb-text-sm); margin: 0; }
@@ -922,7 +922,7 @@ async function handleSubmit() {
 .date-ambiguous__alt { font-size: var(--hhb-text-sm); margin: var(--hhb-space-1) 0 0; }
 .date-swap-btn {
   background: none;
-  border: 1px solid var(--hhb-color-warning, #ffc107);
+  border: 1px solid var(--hhb-color-warning);
   border-radius: var(--hhb-radius-sm);
   padding: 2px 8px;
   cursor: pointer;
@@ -931,16 +931,16 @@ async function handleSubmit() {
   min-height: 0;
 }
 .date-swap-btn:hover {
-  background: var(--hhb-color-warning, #ffc107);
-  color: white;
+  background: var(--hhb-color-warning);
+  color: var(--hhb-color-primary-contrast);
 }
 .date-ambiguous__hint { font-size: var(--hhb-text-xs); color: var(--hhb-color-text-secondary); margin: var(--hhb-space-1) 0 0; }
 .ocr-warning { color: var(--hhb-color-warning); font-size: var(--hhb-text-sm); margin-top: var(--hhb-space-1); }
 .ocr-mismatch {
   margin-top: var(--hhb-space-2);
   padding: var(--hhb-space-2) var(--hhb-space-3);
-  background: var(--hhb-color-warning-subtle, #fff3cd);
-  border: 1px solid var(--hhb-color-warning, #ffc107);
+  background: var(--hhb-color-warning-subtle);
+  border: 1px solid var(--hhb-color-warning);
   border-radius: var(--hhb-radius-sm);
 }
 .ocr-mismatch__title { color: var(--hhb-color-warning); font-weight: var(--hhb-font-medium); font-size: var(--hhb-text-sm); margin: 0; }
@@ -1094,7 +1094,7 @@ async function handleSubmit() {
 }
 .hhb-btn--danger:hover {
   background: var(--hhb-color-error);
-  color: white;
+  color: var(--hhb-color-primary-contrast);
 }
 
 /* --- Hero amount field --- */

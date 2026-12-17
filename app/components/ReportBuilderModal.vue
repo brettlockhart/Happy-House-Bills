@@ -2,6 +2,7 @@
 import { ref, computed } from "vue";
 import { useReports } from "~/composables/useReports";
 import { useReportBuilder } from "~/composables/useReportBuilder";
+import Icon from "~/components/Icon.vue";
 
 defineProps<{ visible: boolean }>();
 
@@ -92,7 +93,7 @@ const canSubmit = computed(() => selectedTemplate.value || reportName.value);
       <div class="modal-content">
         <header class="modal-header">
           <h3 class="modal-title">Create Custom Report</h3>
-          <button class="modal-close" @click="$emit('close')">×</button>
+          <button class="modal-close" aria-label="Close" @click="$emit('close')"><Icon name="x" :size="20" /></button>
         </header>
 
         <section v-if="step === 'template'" class="modal-body">
@@ -130,7 +131,7 @@ const canSubmit = computed(() => selectedTemplate.value || reportName.value);
 
           <div class="form-group">
             <label class="form-label">Date Range</label>
-            <select v-model="config.dateRange" class="form-select">
+            <select v-model="config.dateRange" class="hhb-input form-select">
               <option value="week">Week</option>
               <option value="month" selected>Month</option>
               <option value="quarter">Quarter</option>
@@ -141,12 +142,12 @@ const canSubmit = computed(() => selectedTemplate.value || reportName.value);
 
           <div v-if="config.dateRange === 'custom'" class="form-group">
             <label class="form-label">Date From</label>
-            <input v-model="config.dateFrom" type="date" class="form-input" >
+            <input v-model="config.dateFrom" type="date" class="hhb-input form-input" >
           </div>
 
           <div v-if="config.dateRange === 'custom'" class="form-group">
             <label class="form-label">Date To</label>
-            <input v-model="config.dateTo" type="date" class="form-input" >
+            <input v-model="config.dateTo" type="date" class="hhb-input form-input" >
           </div>
 
           <div v-else class="form-hint">
@@ -183,7 +184,7 @@ const canSubmit = computed(() => selectedTemplate.value || reportName.value);
             <input
               v-model="reportName"
               type="text"
-              class="form-input"
+              class="hhb-input form-input"
               :placeholder="selectedTemplate ? templates.find(t => t.id === selectedTemplate)?.label : 'Enter a name for your custom report'"
             >
           </div>
@@ -196,7 +197,7 @@ const canSubmit = computed(() => selectedTemplate.value || reportName.value);
 
           <div v-if="isScheduled" class="form-group">
             <label class="form-label">Cron Schedule</label>
-            <input v-model="scheduleCron" type="text" class="form-input" placeholder="e.g. 0 6 * * *" >
+            <input v-model="scheduleCron" type="text" class="hhb-input form-input" placeholder="e.g. 0 6 * * *" >
             <p class="form-hint">
               Leave blank for one-time report. Enter a cron expression (e.g. "0 6 * * *" for daily at 6am).
             </p>
@@ -206,12 +207,12 @@ const canSubmit = computed(() => selectedTemplate.value || reportName.value);
         </section>
 
         <div class="modal-footer">
-          <button v-if="step !== 'template'" class="btn btn-secondary" @click="prevStep">Back</button>
-          <button v-if="step !== 'schedule'" class="btn btn-primary" @click="nextStep">Next</button>
-          <button v-else class="btn btn-primary" :disabled="isSubmitting || !canSubmit" @click="submitReport">
+          <button v-if="step !== 'template'" class="hhb-btn hhb-btn--secondary" @click="prevStep">Back</button>
+          <button v-if="step !== 'schedule'" class="hhb-btn hhb-btn--primary" @click="nextStep">Next</button>
+          <button v-else class="hhb-btn hhb-btn--primary" :disabled="isSubmitting || !canSubmit" @click="submitReport">
             {{ isScheduled ? "Export & Schedule" : "Export" }}
           </button>
-          <button class="btn btn-secondary" @click="$emit('close')">Cancel</button>
+          <button class="hhb-btn hhb-btn--secondary" @click="$emit('close')">Cancel</button>
         </div>
       </div>
     </div>
@@ -221,7 +222,7 @@ const canSubmit = computed(() => selectedTemplate.value || reportName.value);
 <style scoped>
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.2s ease;
+  transition: opacity var(--hhb-transition);
 }
 
 .fade-enter-from,
@@ -232,18 +233,20 @@ const canSubmit = computed(() => selectedTemplate.value || reportName.value);
 .report-builder-modal .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--hhb-color-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: var(--hhb-z-fullscreen);
 }
 
 .report-builder-modal .modal-content {
-  background: white;
-  border-radius: 12px;
+  background: var(--hhb-color-bg-elevated);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius-2xl);
+  box-shadow: var(--hhb-shadow-xl);
   width: 90%;
-  max-width: 500px;
+  max-width: 32rem;
   max-height: 90vh;
   overflow-y: auto;
 }
@@ -252,156 +255,162 @@ const canSubmit = computed(() => selectedTemplate.value || reportName.value);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 20px 24px;
-  border-bottom: 1px solid #e5e7eb;
+  padding: var(--hhb-space-4) var(--hhb-space-5);
+  border-bottom: 1px solid var(--hhb-color-border);
 }
 
 .report-builder-modal .modal-title {
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: #1f2937;
+  font-size: var(--hhb-text-xl);
+  font-weight: var(--hhb-font-semibold);
+  color: var(--hhb-color-text);
 }
 
 .report-builder-modal .modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
   background: none;
   border: none;
-  font-size: 1.5rem;
-  color: #6b7280;
+  border-radius: var(--hhb-radius);
+  color: var(--hhb-color-text-secondary);
   cursor: pointer;
-  padding: 4px;
+  transition: background var(--hhb-transition), color var(--hhb-transition);
+}
+
+.report-builder-modal .modal-close:hover {
+  background: var(--hhb-color-bg-sunken);
+  color: var(--hhb-color-text);
 }
 
 .report-builder-modal .modal-body {
-  padding: 24px;
+  padding: var(--hhb-space-5);
+}
+
+.report-builder-modal .modal-description {
+  margin: 0 0 var(--hhb-space-4);
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
 }
 
 .report-builder-modal .modal-footer {
   display: flex;
   justify-content: flex-end;
-  padding: 16px 24px;
-  border-top: 1px solid #e5e7eb;
-  gap: 8px;
+  flex-wrap: wrap;
+  padding: var(--hhb-space-4) var(--hhb-space-5);
+  border-top: 1px solid var(--hhb-color-border);
+  gap: var(--hhb-space-2);
 }
 
 .report-builder-modal .template-option {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  margin-bottom: 8px;
+  gap: var(--hhb-space-3);
+  padding: var(--hhb-space-3);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  margin-bottom: var(--hhb-space-2);
   cursor: pointer;
-  transition: border-color 0.2s, background-color 0.2s;
+  transition: border-color var(--hhb-transition), background var(--hhb-transition);
 }
 
 .report-builder-modal .template-option:hover {
-  border-color: #d1d5db;
+  border-color: var(--hhb-color-border-strong);
 }
 
 .report-builder-modal .template-option.selected {
-  border-color: #10b981;
-  background: rgba(16, 185, 129, 0.05);
+  border-color: var(--hhb-color-primary);
+  background: var(--hhb-color-primary-subtle);
 }
 
 .report-builder-modal .template-radio {
-  accent-color: #10b981;
+  accent-color: var(--hhb-color-primary);
 }
 
 .report-builder-modal .template-label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--hhb-space-1);
 }
 
 .report-builder-modal .template-name {
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: #374151;
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-text);
 }
 
 .report-builder-modal .template-desc {
-  font-size: 0.75rem;
-  color: #6b7280;
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-secondary);
 }
 
 .report-builder-modal .template-selected {
-  margin-top: 8px;
-  font-size: 0.875rem;
-  color: #10b981;
+  margin-top: var(--hhb-space-2);
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-primary);
 }
 
 .report-builder-modal .format-option {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  margin-bottom: 8px;
+  gap: var(--hhb-space-3);
+  padding: var(--hhb-space-3);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  margin-bottom: var(--hhb-space-2);
   cursor: pointer;
+  transition: border-color var(--hhb-transition);
 }
 
 .report-builder-modal .format-option:hover {
-  border-color: #d1d5db;
+  border-color: var(--hhb-color-border-strong);
 }
 
 .report-builder-modal .format-radio {
-  accent-color: #10b981;
+  accent-color: var(--hhb-color-primary);
 }
 
 .report-builder-modal .format-label {
-  font-size: 0.875rem;
-  color: #4b5563;
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
 }
 
 .report-builder-modal .format-hint {
-  font-size: 0.75rem;
-  color: #6b7280;
-  margin-top: 8px;
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-secondary);
+  margin-top: var(--hhb-space-2);
 }
 
 .report-builder-modal .form-group {
-  margin-bottom: 16px;
+  margin-bottom: var(--hhb-space-4);
 }
 
 .report-builder-modal .form-label {
   display: block;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: #374151;
-  margin-bottom: 8px;
-}
-
-.report-builder-modal .form-select,
-.report-builder-modal .form-input {
-  width: 100%;
-  padding: 8px 12px;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  font-size: 0.875rem;
-  color: #1f2937;
-  background: white;
-  transition: border-color 0.2s;
-}
-
-.report-builder-modal .form-select:focus,
-.report-builder-modal .form-input:focus {
-  outline: none;
-  border-color: #10b981;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-text);
+  margin-bottom: var(--hhb-space-2);
 }
 
 .report-builder-modal .form-hint {
-  font-size: 0.75rem;
-  color: #6b7280;
-  margin-top: 8px;
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-secondary);
+  margin-top: var(--hhb-space-2);
 }
 
 .report-builder-modal .form-error {
-  font-size: 0.75rem;
-  color: #ef4444;
-  margin-top: 8px;
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-error);
+  margin-top: var(--hhb-space-2);
   display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-enter-active,
+  .fade-leave-active {
+    transition: none;
+  }
 }
 </style>

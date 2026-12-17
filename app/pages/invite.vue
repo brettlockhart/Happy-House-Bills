@@ -97,7 +97,8 @@ handleAccept();
   align-items: center;
   justify-content: center;
   padding: 1rem;
-  background: var(--hhb-color-background);
+  background: var(--hhb-color-bg-alt);
+  color: var(--hhb-color-text);
 }
 
 .invite-container {
@@ -106,15 +107,15 @@ handleAccept();
 }
 
 .invite-title {
-  font-size: 1.5rem;
-  color: #0f172a;
-  margin-bottom: 0.5rem;
+  font-size: var(--hhb-text-2xl);
+  color: var(--hhb-color-text);
+  margin-bottom: var(--hhb-space-2);
 }
 
 .invite-subtitle {
-  color: #64748b;
-  margin-bottom: 1.5rem;
-  line-height: 1.5;
+  color: var(--hhb-color-text-secondary);
+  margin-bottom: var(--hhb-space-5);
+  line-height: var(--hhb-leading-normal);
 }
 
 .invite-loading {
@@ -129,9 +130,9 @@ handleAccept();
 .invite-link {
   display: inline-block;
   margin-top: 1rem;
-  color: #10b981;
+  color: var(--hhb-color-primary);
   text-decoration: none;
-  font-size: 0.875rem;
+  font-size: var(--hhb-text-sm);
 }
 
 .invite-link:hover {
@@ -140,18 +141,18 @@ handleAccept();
 
 .invite-btn {
   width: 100%;
-  padding: 0.75rem;
-  background: #10b981;
-  color: white;
+  padding: var(--hhb-space-3);
+  background: var(--hhb-color-primary);
+  color: var(--hhb-color-primary-contrast);
   border: none;
-  border-radius: 4px;
-  font-size: 0.875rem;
-  font-weight: 500;
+  border-radius: var(--hhb-radius);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
   cursor: pointer;
-  margin-top: 0.5rem;
+  margin-top: var(--hhb-space-2);
 }
 
 .invite-btn:hover {
-  background: #059669;
+  background: var(--hhb-color-primary-dark);
 }
 </style>

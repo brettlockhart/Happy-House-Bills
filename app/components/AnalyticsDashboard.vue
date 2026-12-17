@@ -607,8 +607,8 @@ const balanceRows = computed(() => {
   padding: 2px 8px;
   border-radius: var(--hhb-radius-sm);
 }
-.trend-up { color: var(--hhb-color-error); background: var(--hhb-color-error-subtle, rgba(239,68,68,0.1)); }
-.trend-down { color: var(--hhb-color-success); background: var(--hhb-color-success-subtle, rgba(34,197,94,0.1)); }
+.trend-up { color: var(--hhb-color-error); background: var(--hhb-color-error-subtle); }
+.trend-down { color: var(--hhb-color-success); background: var(--hhb-color-success-subtle); }
 .trend-stable { color: var(--hhb-color-text-secondary); background: var(--hhb-color-bg-sunken); }
 
 .trend-row__details {

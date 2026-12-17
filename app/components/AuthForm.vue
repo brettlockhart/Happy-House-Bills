@@ -500,7 +500,7 @@ async function handleResendVerifyLink() {
 }
 
 .auth-form__icon {
-  font-size: 1.5rem;
+  display: inline-flex;
 }
 
 .auth-form__tagline {
@@ -517,7 +517,6 @@ async function handleResendVerifyLink() {
   border: 1px solid var(--hhb-color-border);
   border-radius: var(--hhb-radius-lg);
   padding: var(--hhb-space-6);
-  box-shadow: var(--hhb-shadow-md);
 }
 
 .auth-form__title {
@@ -673,7 +672,6 @@ async function handleResendVerifyLink() {
 }
 
 .auth-form__verify-icon {
-  font-size: 2.5rem;
   color: var(--hhb-color-primary);
   margin-bottom: var(--hhb-space-2);
 }
@@ -698,7 +696,7 @@ async function handleResendVerifyLink() {
 }
 
 .auth-form__password-changed__icon {
-  font-size: 2.5rem;
+  display: inline-flex;
   color: var(--hhb-color-success);
 }
 
@@ -752,7 +750,6 @@ async function handleResendVerifyLink() {
   background: none;
   border: none;
   cursor: pointer;
-  font-size: 1rem;
   padding: 0.25rem;
   min-height: 0;
   min-width: 0;
@@ -787,12 +784,12 @@ async function handleResendVerifyLink() {
 
 .pw-weak { background: var(--hhb-color-error); }
 .pw-fair { background: var(--hhb-color-warning); }
-.pw-good { background: #0d9488; }
+.pw-good { background: var(--hhb-color-success); }
 .pw-strong { background: var(--hhb-color-success); }
 
 .label-pw-weak { color: var(--hhb-color-error); }
 .label-pw-fair { color: var(--hhb-color-warning); }
-.label-pw-good { color: #0d9488; }
+.label-pw-good { color: var(--hhb-color-success); }
 .label-pw-strong { color: var(--hhb-color-success); }
 
 .auth-form__pw-hints {

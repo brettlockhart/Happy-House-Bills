@@ -134,7 +134,6 @@ onMounted(async () => {
 }
 
 .verify-state__icon {
-  font-size: 2.5rem;
   margin-bottom: var(--hhb-space-3);
 }
 

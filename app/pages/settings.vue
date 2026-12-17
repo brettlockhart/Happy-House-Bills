@@ -27,14 +27,11 @@ const settingsTabs = [
   { id: "rules", label: "Rules" },
   { id: "account", label: "Account" },
   { id: "data", label: "Data" },
-  { id: "danger", label: "Danger" },
 ] as const;
 
 const isHouseholdAdmin = computed(() => {
-  const me = userId.value;
-  const member = (members.value as Array<{ userId: string; role: string }>)
-    .find((m) => m.userId === me);
-  return member?.role === "admin";
+  const details = orgDetails.data.value as { isAdmin?: boolean } | null | undefined;
+  return details?.isAdmin === true;
 });
 
 const verifyResendLoading = ref(false);
@@ -150,9 +147,11 @@ async function handleSaveApproval() {
   approvalError.value = null;
   approvalSaved.value = false;
   try {
+    const threshold = Number(approvalThreshold.value);
+    const timeoutDays = Number(approvalTimeoutDays.value);
     await updateApprovalMutation.mutate({
-      approvalThreshold: approvalThreshold.value || undefined,
-      approvalTimeoutDays: approvalTimeoutDays.value || undefined,
+      approvalThreshold: Number.isFinite(threshold) ? threshold : 0,
+      approvalTimeoutDays: Number.isFinite(timeoutDays) ? timeoutDays : 0,
       requireApproval: requireApproval.value,
       bypass: import.meta.dev,
     });
@@ -178,11 +177,15 @@ async function handleSaveBudgetPeriod() {
   budgetPeriodError.value = null;
   budgetPeriodSaved.value = false;
   try {
-    await updateBudgetPeriodMutation.mutate({
+    const payload: { budgetPeriodType: string; budgetPeriodStartDay?: number; bypass: boolean } = {
       budgetPeriodType: budgetPeriodType.value,
-      budgetPeriodStartDay: budgetPeriodType.value === "calendar_month" ? budgetPeriodStartDay.value : undefined,
       bypass: import.meta.dev,
-    });
+    };
+    if (budgetPeriodType.value === "calendar_month") {
+      const startDay = Number(budgetPeriodStartDay.value);
+      payload.budgetPeriodStartDay = Number.isFinite(startDay) ? startDay : 1;
+    }
+    await updateBudgetPeriodMutation.mutate(payload);
     budgetPeriodSaved.value = true;
     setTimeout(() => { budgetPeriodSaved.value = false; }, 2000);
   } catch (e: unknown) {
@@ -624,314 +627,348 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 
     <AppTabs v-model="activeSettingsTab" :tabs="settingsTabs" aria-label="Settings categories" />
 
-    <div class="settings-panel" role="tabpanel">
+    <div class="hhb-setting" role="tabpanel">
       <!-- Household -->
-      <section v-if="activeSettingsTab === 'household'" class="settings-section">
-        <h2 class="settings-section__title">Household</h2>
-        <div class="hhb-field">
-          <label class="hhb-label" for="household-name">Household name</label>
-          <div class="settings-row">
-            <input
-              id="household-name"
-              v-model="orgName"
-              class="hhb-input"
-              type="text"
-              maxlength="100"
-              :disabled="savingName"
-              @keyup.enter="handleRename"
-            >
-            <button
-              class="hhb-btn hhb-btn--primary settings-save-btn"
-              :disabled="savingName || !orgName.trim()"
-              @click="handleRename"
-            >
-              {{ savingName ? "Saving..." : "Save" }}
-            </button>
+      <section v-if="activeSettingsTab === 'household'" class="hhb-setting-section">
+        <h2 class="hhb-setting-section__title">Household</h2>
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
+            <span>Household name</span>
+            <span class="hhb-setting-row__desc">Shown at the top of your dashboard and in notifications.</span>
           </div>
-          <p v-if="nameSaved" class="settings-saved">Saved!</p>
-          <p v-if="nameError" class="settings-error">{{ nameError }}</p>
+          <div class="hhb-setting-row__control">
+            <div class="settings-row">
+              <input
+                id="household-name"
+                v-model="orgName"
+                class="hhb-input"
+                type="text"
+                maxlength="100"
+                :disabled="savingName"
+                @keyup.enter="handleRename"
+              >
+              <button
+                type="button"
+                class="hhb-btn hhb-btn--primary settings-save-btn"
+                :disabled="savingName || !orgName.trim()"
+                @click="handleRename"
+              >
+                {{ savingName ? "Saving..." : "Save" }}
+              </button>
+            </div>
+            <p v-if="nameSaved" class="settings-saved">Saved!</p>
+            <p v-if="nameError" class="settings-error">{{ nameError }}</p>
+          </div>
+        </div>
+
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
+            <span>Household currency</span>
+            <span class="hhb-setting-row__desc">All amounts are displayed in this currency. Both partners see the same currency.</span>
+          </div>
+          <div class="hhb-setting-row__control">
+            <select
+              id="currency-select"
+              :value="currentCurrency"
+              class="hhb-input settings-select"
+              @change="handleCurrencyChange(($event.target as HTMLSelectElement).value)"
+            >
+              <optgroup label="Suggested">
+                <option v-for="cur in suggestedCurrencies" :key="'s-' + cur" :value="cur">
+                  {{ cur }} {{ currencyMeta[cur]?.name }}
+                </option>
+              </optgroup>
+              <optgroup label="All currencies">
+                <option v-for="cur in otherCurrencies" :key="'a-' + cur" :value="cur">
+                  {{ cur }} {{ currencyMeta[cur]?.name }}
+                </option>
+              </optgroup>
+            </select>
+          </div>
+        </div>
+
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
+            <span>Date display format</span>
+            <span class="hhb-setting-row__desc">How dates are displayed throughout the app.</span>
+          </div>
+          <div class="hhb-setting-row__control">
+            <select
+              id="date-format-select"
+              v-model="dateFormat"
+              class="hhb-input settings-select"
+              @change="setFormat(dateFormat)"
+            >
+              <option v-for="fmt in availableFormats" :key="fmt" :value="fmt">{{ formatLabels[fmt] }}</option>
+            </select>
+          </div>
         </div>
       </section>
 
       <!-- Email Verification -->
-      <section v-if="activeSettingsTab === 'account'" class="settings-section">
-        <h2 class="settings-section__title">Email Verification</h2>
-        <div v-if="emailVerified" class="settings-field">
-          <div class="settings-field__label">
+      <section v-if="activeSettingsTab === 'account'" class="hhb-setting-section">
+        <h2 class="hhb-setting-section__title">Email Verification</h2>
+        <div v-if="emailVerified" class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
             <span>Email verified</span>
-            <span class="settings-field__desc">Your email has been verified.</span>
+            <span class="hhb-setting-row__desc">Your email has been verified.</span>
           </div>
+          <div class="hhb-setting-row__control">
             <span class="verify-badge verify-badge--ok"><Icon name="check" :size="12" /> Verified</span>
-        </div>
-        <div v-else class="verify-section">
-          <p class="settings-field__desc">Verify your email to secure your account.</p>
-          <button
-            type="button"
-            class="hhb-btn hhb-btn--primary hhb-btn--sm"
-            :disabled="verifyResendLoading"
-            @click="handleResendVerifyCode"
-          >
-            {{ verifyResendLoading ? "Sending..." : verifyResendSent ? "Email Sent" : "Send Verification Email" }}
-          </button>
-          <p v-if="verifyResendError" class="settings-error">{{ verifyResendError }}</p>
-          <div v-if="verifyLinkSent" class="verify-sent-msg">
-            <span class="verify-sent-msg__icon" aria-hidden="true"><Icon name="mail" :size="20" /></span>
-            <p>We sent a verification link to your email. Click the link to verify your account.</p>
           </div>
         </div>
-      </section>
-
-      <!-- Currency -->
-      <section v-if="activeSettingsTab === 'household'" class="settings-section">
-        <h2 class="settings-section__title">Currency</h2>
-        <div class="hhb-field">
-          <label class="hhb-label" for="currency-select">Household currency</label>
-          <select
-            id="currency-select"
-            :value="currentCurrency"
-            class="hhb-input settings-select"
-            @change="handleCurrencyChange(($event.target as HTMLSelectElement).value)"
-          >
-            <optgroup label="Suggested">
-              <option v-for="cur in suggestedCurrencies" :key="'s-' + cur" :value="cur">
-                {{ cur }} {{ currencyMeta[cur]?.name }}
-              </option>
-            </optgroup>
-            <optgroup label="All currencies">
-              <option v-for="cur in otherCurrencies" :key="'a-' + cur" :value="cur">
-                {{ cur }} {{ currencyMeta[cur]?.name }}
-              </option>
-            </optgroup>
-          </select>
-          <p class="hhb-hint">
-            All amounts are displayed in this currency. Both partners see the same currency.
-          </p>
-        </div>
-      </section>
-
-      <!-- Date Format -->
-      <section v-if="activeSettingsTab === 'household'" class="settings-section">
-        <h2 class="settings-section__title">Date Format</h2>
-        <div class="hhb-field">
-          <label class="hhb-label" for="date-format-select">Date display format</label>
-          <select
-            id="date-format-select"
-            v-model="dateFormat"
-            class="hhb-input settings-select"
-            @change="setFormat(dateFormat)"
-          >
-            <option v-for="fmt in availableFormats" :key="fmt" :value="fmt">{{ formatLabels[fmt] }}</option>
-          </select>
-          <p class="hhb-hint">
-            How dates are displayed throughout the app.
-          </p>
+        <div v-else class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
+            <span>Verify your email</span>
+            <span class="hhb-setting-row__desc">Verify your email to secure your account.</span>
+          </div>
+          <div class="hhb-setting-row__control">
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--primary hhb-btn--sm"
+              :disabled="verifyResendLoading"
+              @click="handleResendVerifyCode"
+            >
+              {{ verifyResendLoading ? "Sending..." : verifyResendSent ? "Email Sent" : "Send Verification Email" }}
+            </button>
+            <p v-if="verifyResendError" class="settings-error">{{ verifyResendError }}</p>
+            <div v-if="verifyLinkSent" class="verify-sent-msg">
+              <span class="verify-sent-msg__icon" aria-hidden="true"><Icon name="mail" :size="20" /></span>
+              <p>We sent a verification link to your email. Click the link to verify your account.</p>
+            </div>
+          </div>
         </div>
       </section>
 
       <!-- Preferences -->
-      <section v-if="activeSettingsTab === 'preferences'" class="settings-section">
-        <h2 class="settings-section__title">Preferences</h2>
-        <div class="settings-field">
-          <div class="settings-field__label">
+      <section v-if="activeSettingsTab === 'preferences'" class="hhb-setting-section">
+        <h2 class="hhb-setting-section__title">Preferences</h2>
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
             <span>Default split</span>
-            <span class="settings-field__desc">{{ splitLabel }}</span>
+            <span class="hhb-setting-row__desc">{{ splitLabel }}</span>
           </div>
-          <input
-            v-model.number="defaultSplit"
-            class="settings-slider"
-            type="range"
-            min="0"
-            max="100"
-            step="1"
-            :aria-label="'Your share of the default split'"
-          >
-        </div>
-        <template v-if="isHouseholdAdmin">
-          <div class="settings-split-actions">
-            <button
-              type="button"
-              class="hhb-btn hhb-btn--primary settings-save-btn"
-              :disabled="savingSplit"
-              @click="handleSaveSplit"
-            >
-              {{ savingSplit ? "Saving..." : "Save Split" }}
-            </button>
-            <p v-if="splitSaved" class="settings-saved">Saved!</p>
-          </div>
-        </template>
-        <p v-else class="settings-field__desc">Only the household admin can change the default split.</p>
-        <p v-if="splitError" class="settings-error" role="alert">{{ splitError }}</p>
-        <div class="settings-field">
-          <div class="settings-field__label">
-            <span>Auto-categorise from receipt</span>
-            <span class="settings-field__desc">AI suggests a category when you upload a receipt</span>
-          </div>
-          <label class="settings-toggle">
+          <div class="hhb-setting-row__control">
             <input
-              :checked="autoCategorise"
-              type="checkbox"
-              class="settings-toggle__input"
-              :disabled="savingAutoCategorise"
-              aria-label="Auto-categorise from receipt"
-              @change="handleAutoCategorise(($event.target as HTMLInputElement).checked)"
+              v-model.number="defaultSplit"
+              class="settings-slider"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              aria-label="Your share of the default split"
             >
-            <span class="settings-toggle__track" />
-          </label>
-        </div>
-        <p v-if="autoCategoriseError" class="settings-error" role="alert">{{ autoCategoriseError }}</p>
-        <div class="settings-field">
-          <div class="settings-field__label">
-            <span>Receipt storage</span>
-            <span class="settings-field__desc">{{ storageUsedLabel }}</span>
-          </div>
-          <div class="settings-storage-meter">
-            <div class="settings-storage-bar">
-              <div
-                class="settings-storage-bar__fill"
-                :class="{ 'settings-storage-bar__fill--warning': storagePercent >= 80, 'settings-storage-bar__fill--full': storagePercent >= 100 }"
-                :style="{ width: `${Math.min(storagePercent, 100)}%` }"
-              />
-            </div>
-            <div class="settings-storage-actions">
+            <div v-if="isHouseholdAdmin" class="settings-inline">
               <button
                 type="button"
-                class="hhb-btn hhb-btn--secondary settings-storage-btn"
-                :disabled="downloadingAll"
-                @click="handleDownloadAll"
+                class="hhb-btn hhb-btn--primary settings-save-btn"
+                :disabled="savingSplit"
+                @click="handleSaveSplit"
               >
-                {{ downloadingAll ? "Preparing…" : "Download all" }}
+                {{ savingSplit ? "Saving..." : "Save Split" }}
               </button>
-              <p v-if="storagePercent >= 80" class="settings-storage-warn" role="alert">
-                {{ storagePercent >= 100 ? "Storage full — delete receipts or " : "Storage almost full — consider downloading or deleting receipts, or " }}
-                <NuxtLink to="/billing" class="settings-storage-warn__link">upgrade your plan</NuxtLink>.
-              </p>
+              <span v-if="splitSaved" class="settings-saved">Saved!</span>
             </div>
+            <p v-else class="hhb-setting-row__desc">Only the household admin can change the default split.</p>
+            <p v-if="splitError" class="settings-error" role="alert">{{ splitError }}</p>
           </div>
         </div>
-        <p v-if="storageError" class="settings-error" role="alert">{{ storageError }}</p>
+
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
+            <span>Auto-categorise from receipt</span>
+            <span class="hhb-setting-row__desc">AI suggests a category when you upload a receipt.</span>
+          </div>
+          <div class="hhb-setting-row__control">
+            <label class="settings-toggle">
+              <input
+                :checked="autoCategorise"
+                type="checkbox"
+                class="settings-toggle__input"
+                :disabled="savingAutoCategorise"
+                aria-label="Auto-categorise from receipt"
+                @change="handleAutoCategorise(($event.target as HTMLInputElement).checked)"
+              >
+              <span class="settings-toggle__track" />
+            </label>
+            <p v-if="autoCategoriseError" class="settings-error" role="alert">{{ autoCategoriseError }}</p>
+          </div>
+        </div>
+
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
+            <span>Receipt storage</span>
+            <span class="hhb-setting-row__desc">{{ storageUsedLabel }}</span>
+          </div>
+          <div class="hhb-setting-row__control">
+            <div class="settings-storage-meter">
+              <div class="settings-storage-bar">
+                <div
+                  class="settings-storage-bar__fill"
+                  :class="{ 'settings-storage-bar__fill--warning': storagePercent >= 80, 'settings-storage-bar__fill--full': storagePercent >= 100 }"
+                  :style="{ width: `${Math.min(storagePercent, 100)}%` }"
+                />
+              </div>
+              <div class="settings-inline">
+                <button
+                  type="button"
+                  class="hhb-btn hhb-btn--secondary"
+                  :disabled="downloadingAll"
+                  @click="handleDownloadAll"
+                >
+                  {{ downloadingAll ? "Preparing…" : "Download all" }}
+                </button>
+              </div>
+            </div>
+            <p v-if="storagePercent >= 80" class="settings-storage-warn" role="alert">
+              {{ storagePercent >= 100 ? "Storage full — delete receipts or " : "Storage almost full — consider downloading or deleting receipts, or " }}
+              <NuxtLink to="/billing" class="settings-storage-warn__link">upgrade your plan</NuxtLink>.
+            </p>
+            <p v-if="storageError" class="settings-error" role="alert">{{ storageError }}</p>
+          </div>
+        </div>
       </section>
 
       <!-- Notifications -->
-      <section v-if="activeSettingsTab === 'preferences'" class="settings-section">
-        <h2 class="settings-section__title">Notifications</h2>
-        <div class="settings-field">
-          <div class="settings-field__label">
+      <section v-if="activeSettingsTab === 'preferences'" class="hhb-setting-section">
+        <h2 class="hhb-setting-section__title">Notifications</h2>
+        <p class="hhb-setting-section__desc">Choose which emails you would like to receive about household activity.</p>
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
             <span>New expenses</span>
-            <span class="settings-field__desc">When your partner adds a new expense</span>
+            <span class="hhb-setting-row__desc">When your partner adds a new expense</span>
           </div>
-          <label class="settings-toggle">
-            <input v-model="notifPrefs.newExpenses" type="checkbox" class="settings-toggle__input">
-            <span class="settings-toggle__track" />
-          </label>
+          <div class="hhb-setting-row__control">
+            <label class="settings-toggle">
+              <input v-model="notifPrefs.newExpenses" type="checkbox" class="settings-toggle__input" aria-label="New expenses">
+              <span class="settings-toggle__track" />
+            </label>
+          </div>
         </div>
-        <div class="settings-field">
-          <div class="settings-field__label">
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
             <span>Pending approvals</span>
-            <span class="settings-field__desc">When an expense needs your approval</span>
+            <span class="hhb-setting-row__desc">When an expense needs your approval</span>
           </div>
-          <label class="settings-toggle">
-            <input v-model="notifPrefs.pendingApprovals" type="checkbox" class="settings-toggle__input">
-            <span class="settings-toggle__track" />
-          </label>
+          <div class="hhb-setting-row__control">
+            <label class="settings-toggle">
+              <input v-model="notifPrefs.pendingApprovals" type="checkbox" class="settings-toggle__input" aria-label="Pending approvals">
+              <span class="settings-toggle__track" />
+            </label>
+          </div>
         </div>
-        <div class="settings-field">
-          <div class="settings-field__label">
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
             <span>Settle up reminders</span>
-            <span class="settings-field__desc">Periodic reminder to settle your balance</span>
+            <span class="hhb-setting-row__desc">Periodic reminder to settle your balance</span>
           </div>
-          <label class="settings-toggle">
-            <input v-model="notifPrefs.settleUpReminders" type="checkbox" class="settings-toggle__input">
-            <span class="settings-toggle__track" />
-          </label>
+          <div class="hhb-setting-row__control">
+            <label class="settings-toggle">
+              <input v-model="notifPrefs.settleUpReminders" type="checkbox" class="settings-toggle__input" aria-label="Settle up reminders">
+              <span class="settings-toggle__track" />
+            </label>
+          </div>
         </div>
-        <div class="settings-field">
-          <div class="settings-field__label">
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
             <span>Weekly summary</span>
-            <span class="settings-field__desc">A weekly spending summary email</span>
+            <span class="hhb-setting-row__desc">A weekly spending summary email</span>
           </div>
-          <label class="settings-toggle">
-            <input v-model="notifPrefs.weeklySummary" type="checkbox" class="settings-toggle__input">
-            <span class="settings-toggle__track" />
-          </label>
+          <div class="hhb-setting-row__control">
+            <label class="settings-toggle">
+              <input v-model="notifPrefs.weeklySummary" type="checkbox" class="settings-toggle__input" aria-label="Weekly summary">
+              <span class="settings-toggle__track" />
+            </label>
+          </div>
         </div>
-        <button class="hhb-btn hhb-btn--primary" @click="handleNotifSave">
-          Save notification preferences
-        </button>
-        <p v-if="notifSaved" class="settings-saved">Saved!</p>
+        <div class="hhb-setting-actions">
+          <button type="button" class="hhb-btn hhb-btn--primary" @click="handleNotifSave">
+            Save notification preferences
+          </button>
+          <p v-if="notifSaved" class="settings-saved">Saved!</p>
+        </div>
       </section>
 
-      <!-- Approval Thresholds -->
-      <section v-if="activeSettingsTab === 'rules'" class="settings-section">
-        <h2 class="settings-section__title">Approval Rules</h2>
-        <p class="settings-field__desc">
+      <!-- Approval Rules -->
+      <section v-if="activeSettingsTab === 'rules'" class="hhb-setting-section">
+        <h2 class="hhb-setting-section__title">Approval Rules</h2>
+        <p class="hhb-setting-section__desc">
           Reduce friction by auto-approving small expenses. Your partner can still review them later.
         </p>
 
-        <div class="settings-field">
-          <div class="settings-field__label">
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
             <span>Require approval</span>
-            <span class="settings-field__desc">
+            <span class="hhb-setting-row__desc">
               When enabled, expenses need partner approval before they count. Disable for high-trust households where all expenses are auto-approved.
             </span>
           </div>
-          <label v-if="isHouseholdAdmin" class="hhb-toggle">
-            <input v-model="requireApproval" type="checkbox" class="hhb-toggle__input" aria-label="Require approval">
-            <span class="hhb-toggle__track"><span class="hhb-toggle__thumb" /></span>
-            <span class="hhb-toggle__label">{{ requireApproval ? "On" : "Off" }}</span>
-          </label>
-          <span v-else class="approval-threshold__readonly">{{ requireApproval ? "On" : "Off" }}</span>
-        </div>
-
-        <div v-if="requireApproval">
-        <div class="settings-field">
-          <div class="settings-field__label">
-            <span>Auto-approve under</span>
-            <span class="settings-field__desc">
-              Expenses below this amount are approved automatically. Set to 0 to require approval on everything.
-            </span>
-          </div>
-          <div class="approval-threshold-row">
-            <span class="approval-threshold__currency">{{ orgCurrency }}</span>
-            <input
-              v-if="isHouseholdAdmin"
-              v-model.number="approvalThreshold"
-              type="number"
-              class="hhb-input approval-threshold__input"
-              min="0"
-              step="1"
-              inputmode="decimal"
-              placeholder="0"
-            >
-            <span v-else class="approval-threshold__readonly">{{ approvalThreshold }}</span>
+          <div class="hhb-setting-row__control">
+            <label v-if="isHouseholdAdmin" class="settings-toggle settings-toggle--labelled">
+              <input v-model="requireApproval" type="checkbox" class="settings-toggle__input" aria-label="Require approval">
+              <span class="settings-toggle__track" />
+              <span class="settings-toggle__label">{{ requireApproval ? "On" : "Off" }}</span>
+            </label>
+            <span v-else class="settings-readonly">{{ requireApproval ? "On" : "Off" }}</span>
           </div>
         </div>
 
-        <div class="settings-field">
-          <div class="settings-field__label">
-            <span>Auto-approve after</span>
-            <span class="settings-field__desc">
-              Pending expenses are auto-approved after this many days of no response. Set to 0 to never auto-approve.
-            </span>
+        <template v-if="requireApproval">
+          <div class="hhb-setting-row">
+            <div class="hhb-setting-row__label">
+              <span>Auto-approve under</span>
+              <span class="hhb-setting-row__desc">
+                Expenses below this amount are approved automatically. Set to 0 to require approval on everything.
+              </span>
+            </div>
+            <div class="hhb-setting-row__control">
+              <div class="settings-input-group">
+                <span class="settings-input-group__addon">{{ orgCurrency }}</span>
+                <input
+                  v-if="isHouseholdAdmin"
+                  v-model.number="approvalThreshold"
+                  type="number"
+                  class="hhb-input settings-input-group__input"
+                  min="0"
+                  step="1"
+                  inputmode="decimal"
+                  placeholder="0"
+                  aria-label="Auto-approve under amount"
+                >
+                <span v-else class="settings-readonly">{{ approvalThreshold }}</span>
+              </div>
+            </div>
           </div>
-          <div class="approval-threshold-row">
-            <input
-              v-if="isHouseholdAdmin"
-              v-model.number="approvalTimeoutDays"
-              type="number"
-              class="hhb-input approval-threshold__input"
-              min="0"
-              max="90"
-              step="1"
-              inputmode="decimal"
-              placeholder="0"
-            >
-            <span v-else class="approval-threshold__readonly">{{ approvalTimeoutDays }}</span>
-            <span class="approval-threshold__unit">days</span>
-          </div>
-        </div>
-        </div>
 
-        <template v-if="isHouseholdAdmin">
+          <div class="hhb-setting-row">
+            <div class="hhb-setting-row__label">
+              <span>Auto-approve after</span>
+              <span class="hhb-setting-row__desc">
+                Pending expenses are auto-approved after this many days of no response. Set to 0 to never auto-approve.
+              </span>
+            </div>
+            <div class="hhb-setting-row__control">
+              <div class="settings-input-group">
+                <input
+                  v-if="isHouseholdAdmin"
+                  v-model.number="approvalTimeoutDays"
+                  type="number"
+                  class="hhb-input settings-input-group__input"
+                  min="0"
+                  max="90"
+                  step="1"
+                  inputmode="decimal"
+                  placeholder="0"
+                  aria-label="Auto-approve after days"
+                >
+                <span v-else class="settings-readonly">{{ approvalTimeoutDays }}</span>
+                <span class="settings-input-group__addon">days</span>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <div v-if="isHouseholdAdmin" class="hhb-setting-actions">
           <button
             type="button"
             class="hhb-btn hhb-btn--primary"
@@ -941,64 +978,68 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
             {{ savingApproval ? "Saving..." : "Save Rules" }}
           </button>
           <p v-if="approvalSaved" class="settings-saved">Saved!</p>
-        </template>
-        <p v-else class="settings-field__desc">Only the household admin can change these rules.</p>
+        </div>
+        <p v-else class="hhb-setting-section__desc">Only the household admin can change these rules.</p>
         <p v-if="approvalError" class="settings-error" role="alert">{{ approvalError }}</p>
       </section>
 
       <!-- Budget Period -->
-      <section v-if="activeSettingsTab === 'rules'" class="settings-section">
-        <h2 class="settings-section__title">Budget Period</h2>
-        <p class="settings-field__desc">
+      <section v-if="activeSettingsTab === 'rules'" class="hhb-setting-section">
+        <h2 class="hhb-setting-section__title">Budget Period</h2>
+        <p class="hhb-setting-section__desc">
           Controls how spending limits and budget goals are calculated. Calendar month is the default for most households.
         </p>
 
-        <div class="settings-field">
-          <div class="settings-field__label">
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
             <span>Period type</span>
-            <span class="settings-field__desc">
+            <span class="hhb-setting-row__desc">
               Calendar month resets on the 1st (or a custom day). Rolling 30 days tracks the last 30 days from today. Infinite has no period cap.
             </span>
           </div>
-          <select
-            v-if="isHouseholdAdmin"
-            v-model="budgetPeriodType"
-            class="hhb-input"
-            aria-label="Period type"
-          >
-            <option value="calendar_month">Calendar month</option>
-            <option value="rolling_30">Rolling 30 days</option>
-            <option value="infinite">Infinite (no period cap)</option>
-          </select>
-          <span v-else class="approval-threshold__readonly">
-            {{ budgetPeriodType === "rolling_30" ? "Rolling 30 days" : budgetPeriodType === "infinite" ? "Infinite" : "Calendar month" }}
-          </span>
+          <div class="hhb-setting-row__control">
+            <select
+              v-if="isHouseholdAdmin"
+              v-model="budgetPeriodType"
+              class="hhb-input settings-select"
+              aria-label="Period type"
+            >
+              <option value="calendar_month">Calendar month</option>
+              <option value="rolling_30">Rolling 30 days</option>
+              <option value="infinite">Infinite (no period cap)</option>
+            </select>
+            <span v-else class="settings-readonly">
+              {{ budgetPeriodType === "rolling_30" ? "Rolling 30 days" : budgetPeriodType === "infinite" ? "Infinite" : "Calendar month" }}
+            </span>
+          </div>
         </div>
 
-        <div v-if="budgetPeriodType === 'calendar_month' && isHouseholdAdmin" class="settings-field">
-          <div class="settings-field__label">
+        <div v-if="budgetPeriodType === 'calendar_month' && isHouseholdAdmin" class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
             <span>Period start day</span>
-            <span class="settings-field__desc">
+            <span class="hhb-setting-row__desc">
               Day of the month the budget resets (1-28). Use 1 for standard calendar months.
             </span>
           </div>
-          <div class="approval-threshold-row">
-            <input
-              v-model.number="budgetPeriodStartDay"
-              type="number"
-              class="hhb-input approval-threshold__input"
-              min="1"
-              max="28"
-              step="1"
-              inputmode="decimal"
-              placeholder="1"
-              aria-label="Period start day"
-            >
-            <span class="approval-threshold__unit">of month</span>
+          <div class="hhb-setting-row__control">
+            <div class="settings-input-group">
+              <input
+                v-model.number="budgetPeriodStartDay"
+                type="number"
+                class="hhb-input settings-input-group__input"
+                min="1"
+                max="28"
+                step="1"
+                inputmode="decimal"
+                placeholder="1"
+                aria-label="Period start day"
+              >
+              <span class="settings-input-group__addon">of month</span>
+            </div>
           </div>
         </div>
 
-        <template v-if="isHouseholdAdmin">
+        <div v-if="isHouseholdAdmin" class="hhb-setting-actions">
           <button
             type="button"
             class="hhb-btn hhb-btn--primary"
@@ -1008,99 +1049,125 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
             {{ savingBudgetPeriod ? "Saving..." : "Save Period" }}
           </button>
           <p v-if="budgetPeriodSaved" class="settings-saved">Saved!</p>
-        </template>
-        <p v-else class="settings-field__desc">Only the household admin can change the budget period.</p>
+        </div>
+        <p v-else class="hhb-setting-section__desc">Only the household admin can change the budget period.</p>
         <p v-if="budgetPeriodError" class="settings-error" role="alert">{{ budgetPeriodError }}</p>
       </section>
 
-      <!-- Change Password -->
-      <section v-if="activeSettingsTab === 'account'" class="settings-section">
-        <h2 class="settings-section__title">Password</h2>
+      <!-- Password -->
+      <section v-if="activeSettingsTab === 'account'" class="hhb-setting-section">
+        <h2 class="hhb-setting-section__title">Password</h2>
         <p v-if="passwordChanged" class="settings-saved" role="status">Password changed successfully. All other sessions have been signed out.</p>
-        <div v-if="!showPasswordChange" class="settings-field">
-          <div class="settings-field__label">
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
             <span>Change password</span>
-            <span class="settings-field__desc">Update your password. All other devices will be signed out.</span>
+            <span class="hhb-setting-row__desc">Update your password. All other devices will be signed out.</span>
           </div>
-          <button class="hhb-btn hhb-btn--secondary" @click="showPasswordChange = true">Change Password</button>
-        </div>
-        <div v-else class="settings-password-form">
-          <div v-if="passwordError" class="settings-error" role="alert">{{ passwordError }}</div>
-          <div class="hhb-field">
-            <label class="hhb-label" for="current-password">Current password</label>
-            <div class="password-input-row">
-              <input
-                id="current-password"
-                v-model="currentPassword"
-                :type="showCurrentPassword ? 'text' : 'password'"
-                class="hhb-input"
-                autocomplete="current-password"
-                required
-              >
-              <button
-                type="button"
-                class="password-toggle"
-                :aria-label="showCurrentPassword ? 'Hide password' : 'Show password'"
-                @click="showCurrentPassword = !showCurrentPassword"
-              >{{ showCurrentPassword ? "Hide" : "Show" }}</button>
-            </div>
-          </div>
-          <div class="hhb-field">
-            <label class="hhb-label" for="new-password">New password</label>
-            <div class="password-input-row">
-              <input
-                id="new-password"
-                v-model="newPassword"
-                :type="showNewPassword ? 'text' : 'password'"
-                class="hhb-input"
-                autocomplete="new-password"
-                required
-              >
-              <button
-                type="button"
-                class="password-toggle"
-                :aria-label="showNewPassword ? 'Hide password' : 'Show password'"
-                @click="showNewPassword = !showNewPassword"
-              >{{ showNewPassword ? "Hide" : "Show" }}</button>
-            </div>
-          </div>
-          <div class="hhb-field">
-            <label class="hhb-label" for="confirm-password">Confirm new password</label>
-            <input
-              id="confirm-password"
-              v-model="confirmPassword"
-              type="password"
-              class="hhb-input"
-              autocomplete="new-password"
-              required
+          <div class="hhb-setting-row__control">
+            <button
+              v-if="!showPasswordChange"
+              type="button"
+              class="hhb-btn hhb-btn--secondary"
+              @click="showPasswordChange = true"
             >
-          </div>
-          <div class="settings-password-actions">
-            <button class="hhb-btn hhb-btn--secondary" :disabled="changingPassword" @click="showPasswordChange = false; resetPasswordForm()">Cancel</button>
-            <button class="hhb-btn hhb-btn--primary" :disabled="changingPassword || !currentPassword || !newPassword || !confirmPassword" @click="handleChangePassword">
-              {{ changingPassword ? "Changing..." : "Change Password" }}
+              Change Password
             </button>
+            <div v-else class="settings-password-form">
+              <div v-if="passwordError" class="settings-error" role="alert">{{ passwordError }}</div>
+              <div class="hhb-field">
+                <label class="hhb-label" for="current-password">Current password</label>
+                <div class="password-input-row">
+                  <input
+                    id="current-password"
+                    v-model="currentPassword"
+                    :type="showCurrentPassword ? 'text' : 'password'"
+                    class="hhb-input"
+                    autocomplete="current-password"
+                    required
+                  >
+                  <button
+                    type="button"
+                    class="hhb-btn hhb-btn--secondary settings-password-toggle"
+                    :aria-label="showCurrentPassword ? 'Hide password' : 'Show password'"
+                    @click="showCurrentPassword = !showCurrentPassword"
+                  >{{ showCurrentPassword ? "Hide" : "Show" }}</button>
+                </div>
+              </div>
+              <div class="hhb-field">
+                <label class="hhb-label" for="new-password">New password</label>
+                <div class="password-input-row">
+                  <input
+                    id="new-password"
+                    v-model="newPassword"
+                    :type="showNewPassword ? 'text' : 'password'"
+                    class="hhb-input"
+                    autocomplete="new-password"
+                    required
+                  >
+                  <button
+                    type="button"
+                    class="hhb-btn hhb-btn--secondary settings-password-toggle"
+                    :aria-label="showNewPassword ? 'Hide password' : 'Show password'"
+                    @click="showNewPassword = !showNewPassword"
+                  >{{ showNewPassword ? "Hide" : "Show" }}</button>
+                </div>
+              </div>
+              <div class="hhb-field">
+                <label class="hhb-label" for="confirm-password">Confirm new password</label>
+                <input
+                  id="confirm-password"
+                  v-model="confirmPassword"
+                  type="password"
+                  class="hhb-input"
+                  autocomplete="new-password"
+                  required
+                >
+              </div>
+              <div class="settings-password-actions">
+                <button
+                  type="button"
+                  class="hhb-btn hhb-btn--secondary"
+                  :disabled="changingPassword"
+                  @click="showPasswordChange = false; resetPasswordForm()"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="hhb-btn hhb-btn--primary"
+                  :disabled="changingPassword || !currentPassword || !newPassword || !confirmPassword"
+                  @click="handleChangePassword"
+                >
+                  {{ changingPassword ? "Changing..." : "Change Password" }}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
       <!-- Export Data -->
-      <section v-if="activeSettingsTab === 'data'" class="settings-section">
-        <h2 class="settings-section__title">Export Data</h2>
-        <p class="hhb-hint">
+      <section v-if="activeSettingsTab === 'data'" class="hhb-setting-section">
+        <h2 class="hhb-setting-section__title">Export Data</h2>
+        <p class="hhb-setting-section__desc">
           Download all your expenses and settlements. Useful for backups or importing into other tools.
         </p>
-        <p v-if="!isExportUnlocked" class="hhb-hint" role="alert">
+        <p v-if="!isExportUnlocked" class="hhb-setting-section__desc" role="alert">
           For security, exports require email verification. Click "Send Code" to receive a verification code at your email address.
         </p>
-        <div v-if="exportError" class="settings-error" role="alert">{{ exportError }}</div>
-        <div v-if="!isExportUnlocked && !exportCodeRequested" class="settings-export-row">
-          <button class="hhb-btn hhb-btn--secondary" :disabled="exportCodeSending" @click="handleRequestExportCode">
+        <p v-if="exportError" class="settings-error" role="alert">{{ exportError }}</p>
+        <div v-if="!isExportUnlocked && !exportCodeRequested" class="hhb-setting-actions">
+          <button
+            type="button"
+            class="hhb-btn hhb-btn--primary"
+            :disabled="exportCodeSending"
+            @click="handleRequestExportCode"
+          >
             {{ exportCodeSending ? "Sending..." : "Send Code" }}
           </button>
         </div>
         <div v-if="!isExportUnlocked && exportCodeRequested" class="settings-export-verify">
-          <p class="hhb-hint">Enter the 6-digit code sent to your email:</p>
+          <p class="hhb-setting-section__desc">Enter the 6-digit code sent to your email:</p>
           <div class="settings-export-verify-row">
             <input
               v-model="exportCodeInput"
@@ -1109,37 +1176,57 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
               pattern="[0-9]{6}"
               maxlength="6"
               placeholder="123456"
-              class="settings-export-code-input"
+              class="hhb-input settings-export-code-input"
               aria-label="Export verification code"
             >
-            <button class="hhb-btn hhb-btn--primary" :disabled="exportCodeVerifying || !exportCodeInput.trim()" @click="handleVerifyExportCode">
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--primary"
+              :disabled="exportCodeVerifying || !exportCodeInput.trim()"
+              @click="handleVerifyExportCode"
+            >
               {{ exportCodeVerifying ? "Verifying..." : "Verify" }}
             </button>
-            <button class="hhb-btn hhb-btn--secondary" :disabled="exportCodeSending" @click="handleRequestExportCode">
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--secondary"
+              :disabled="exportCodeSending"
+              @click="handleRequestExportCode"
+            >
               Resend
             </button>
           </div>
         </div>
-        <div v-if="isExportUnlocked" class="settings-export-row">
-          <button class="hhb-btn hhb-btn--secondary settings-export-btn" :disabled="exporting" @click="handleExport('csv')">
+        <div v-if="isExportUnlocked" class="hhb-setting-actions">
+          <button
+            type="button"
+            class="hhb-btn hhb-btn--secondary"
+            :disabled="exporting"
+            @click="handleExport('csv')"
+          >
             {{ exporting ? "Exporting..." : "Export as CSV" }}
           </button>
-          <button class="hhb-btn hhb-btn--secondary settings-export-btn" :disabled="exporting" @click="handleExport('json')">
+          <button
+            type="button"
+            class="hhb-btn hhb-btn--secondary"
+            :disabled="exporting"
+            @click="handleExport('json')"
+          >
             {{ exporting ? "Exporting..." : "Export as JSON" }}
           </button>
-          <p class="hhb-hint">Export unlocked for 15 minutes.</p>
+          <span class="hhb-hint">Export unlocked for 15 minutes.</span>
         </div>
       </section>
 
       <!-- Import from another app -->
-      <section v-if="activeSettingsTab === 'data'" class="settings-section">
-        <h2 class="settings-section__title">Import from another app</h2>
-        <p class="hhb-hint">
-          Switching from Splitwise? Export your data from Splitwise (Settings &rarr; Export Data),
+      <section v-if="activeSettingsTab === 'data'" class="hhb-setting-section">
+        <h2 class="hhb-setting-section__title">Import from another app</h2>
+        <p class="hhb-setting-section__desc">
+          Switching from Splitwise? Export your data from Splitwise (Settings → Export Data),
           then import it here. Your expenses, categories, and splits carry over.
         </p>
-        <div class="settings-export-row">
-          <button class="hhb-btn hhb-btn--secondary settings-export-btn" @click="showImportModal = true">
+        <div class="hhb-setting-actions">
+          <button type="button" class="hhb-btn hhb-btn--secondary" @click="showImportModal = true">
             Import from Splitwise
           </button>
         </div>
@@ -1152,50 +1239,54 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Audit Log (admin only) -->
-      <section v-if="isHouseholdAdmin && activeSettingsTab === 'data'" class="settings-section">
-        <h2 class="settings-section__title">Audit Log</h2>
-        <p class="settings-field__desc">
+      <section v-if="isHouseholdAdmin && activeSettingsTab === 'data'" class="hhb-setting-section">
+        <h2 class="hhb-setting-section__title">Audit Log</h2>
+        <p class="hhb-setting-section__desc">
           Recent administrative actions in your household.
         </p>
         <div v-if="(auditLogs as Array<Record<string, unknown>>).length === 0" class="audit-empty">
           No audit log entries yet.
         </div>
-        <table v-else class="audit-table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Action</th>
-              <th>User</th>
-              <th>Resource</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(log, idx) in (auditLogs as Array<Record<string, unknown>>)"
-              :key="idx"
-            >
-              <td class="audit-table__date">{{ formatAuditTimestamp(log.createdAt) }}</td>
-              <td class="audit-table__action">{{ formatAuditAction(log.action) }}</td>
-              <td class="audit-table__user">{{ log.userId }}</td>
-              <td class="audit-table__resource">{{ log.resource ?? '—' }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div v-else class="audit-table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Action</th>
+                <th>User</th>
+                <th>Resource</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(log, idx) in (auditLogs as Array<Record<string, unknown>>)"
+                :key="idx"
+              >
+                <td class="audit-table__date">{{ formatAuditTimestamp(log.createdAt) }}</td>
+                <td class="audit-table__action">{{ formatAuditAction(log.action) }}</td>
+                <td class="audit-table__user">{{ log.userId }}</td>
+                <td class="audit-table__resource">{{ log.resource ?? '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
-      <!-- Danger Zone -->
-      <section v-if="activeSettingsTab === 'danger'" class="settings-section settings-section--danger">
-        <h2 class="settings-section__title settings-section__title--danger">Danger Zone</h2>
-        <div v-if="!showDeleteConfirm" class="settings-field">
-          <div class="settings-field__label">
+      <!-- Danger Zone (Account tab, bottom) -->
+      <section v-if="activeSettingsTab === 'account'" class="hhb-setting-section">
+        <h2 class="hhb-setting-section__title hhb-setting-section__title--danger">Danger Zone</h2>
+        <div v-if="!showDeleteConfirm" class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
             <span>Delete account</span>
-            <span class="settings-field__desc">
+            <span class="hhb-setting-row__desc">
               Permanently delete your household, all expenses, settlements, and receipt images.
             </span>
           </div>
-          <button class="hhb-btn hhb-btn--danger" @click="showDeleteConfirm = true">
-            Delete Account
-          </button>
+          <div class="hhb-setting-row__control">
+            <button type="button" class="hhb-btn hhb-btn--danger" @click="showDeleteConfirm = true">
+              Delete Account
+            </button>
+          </div>
         </div>
         <div v-else class="delete-confirm">
           <p class="delete-confirm__warning">
@@ -1212,10 +1303,20 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
           </div>
           <p v-if="deleteError" class="settings-error">{{ deleteError }}</p>
           <div class="delete-confirm__actions">
-            <button class="hhb-btn hhb-btn--secondary" :disabled="deleting" @click="showDeleteConfirm = false; deleteConfirmText = ''">
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--secondary"
+              :disabled="deleting"
+              @click="showDeleteConfirm = false; deleteConfirmText = ''"
+            >
               Cancel
             </button>
-            <button class="hhb-btn hhb-btn--danger settings-delete-btn" :disabled="!canDelete || deleting" @click="handleDeleteAccount">
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--danger settings-delete-btn"
+              :disabled="!canDelete || deleting"
+              @click="handleDeleteAccount"
+            >
               {{ deleting ? "Deleting..." : "Permanently Delete" }}
             </button>
           </div>
@@ -1223,15 +1324,15 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Transfer Ownership (admin only) -->
-      <section v-if="isHouseholdAdmin && activeSettingsTab === 'danger'" class="settings-section settings-section--danger">
-        <h2 class="settings-section__title settings-section__title--danger">Transfer Ownership</h2>
-        <p class="settings-field__desc">
+      <section v-if="isHouseholdAdmin && activeSettingsTab === 'account'" class="hhb-setting-section">
+        <h2 class="hhb-setting-section__title hhb-setting-section__title--danger">Transfer Ownership</h2>
+        <p class="hhb-setting-section__desc">
           Transfer household ownership to another active member. This is rate-limited for security.
         </p>
-        <div v-if="transferableMembers.length === 0" class="settings-field__desc">
+        <div v-if="transferableMembers.length === 0" class="hhb-setting-section__desc">
           No other active members are available to receive ownership.
         </div>
-        <div v-else class="transfer-ownership">
+        <div v-else class="settings-form">
           <div class="hhb-field">
             <label class="hhb-label" for="transfer-target">Transfer to</label>
             <select
@@ -1264,14 +1365,16 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
               <option value="member-only">Member-only — transfer paying subscription only</option>
             </select>
           </div>
-          <button
-            type="button"
-            class="hhb-btn hhb-btn--danger"
-            :disabled="transferring || !transferTargetUserId"
-            @click="handleTransferOwnership"
-          >
-            {{ transferring ? "Transferring..." : "Transfer Ownership" }}
-          </button>
+          <div class="hhb-setting-actions">
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--danger"
+              :disabled="transferring || !transferTargetUserId"
+              @click="handleTransferOwnership"
+            >
+              {{ transferring ? "Transferring..." : "Transfer Ownership" }}
+            </button>
+          </div>
           <p v-if="transferError" class="settings-error" role="alert">{{ transferError }}</p>
         </div>
       </section>
@@ -1290,78 +1393,160 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 </template>
 
 <style scoped>
-.settings-panel {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.settings-section {
-  padding-bottom: var(--hhb-space-6);
-}
-
-.settings-section + .settings-section {
-  border-top: 1px solid var(--hhb-color-border);
-  padding-top: var(--hhb-space-6);
-}
-
-.settings-section:last-child {
-  padding-bottom: 0;
-}
-
-.settings-section__title {
-  font-size: var(--hhb-text-lg);
-  font-weight: var(--hhb-font-semibold);
-  letter-spacing: var(--hhb-letter-tight);
-  margin: 0 0 var(--hhb-space-3);
-}
-
-.settings-section__title--danger {
-  color: var(--hhb-color-error);
-}
-
 .settings-row {
   display: flex;
-  gap: var(--hhb-space-2);
   align-items: center;
+  gap: var(--hhb-space-2);
 }
 
 .settings-row .hhb-input {
   flex: 1;
+  min-width: 0;
+}
+
+.settings-row .hhb-btn {
+  flex-shrink: 0;
+}
+
+.settings-save-btn {
+  min-width: 5.5rem;
 }
 
 .settings-select {
   width: 100%;
   appearance: none;
   -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M2 4l4 4 4-4'/%3E%3C/svg%3E");
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236B6560' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.75rem center;
-  padding-right: 2rem;
+  background-size: 1rem;
 }
 
 .settings-saved {
+  margin: 0;
   font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
   color: var(--hhb-color-success);
-  margin-top: var(--hhb-space-1);
+}
+
+.settings-error {
+  margin: 0;
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-error);
+}
+
+.settings-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hhb-space-3);
+}
+
+.settings-slider {
+  width: 100%;
+  accent-color: var(--hhb-color-primary);
+  cursor: pointer;
+}
+
+.settings-readonly {
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-bg-sunken);
+  color: var(--hhb-color-text);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+}
+
+.settings-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  align-self: flex-end;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.settings-toggle--labelled {
+  min-width: 6rem;
+  justify-content: flex-end;
+}
+
+.settings-toggle__input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.settings-toggle__track {
+  position: relative;
+  width: 2.5rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-border-strong);
+  transition: background var(--hhb-transition);
+}
+
+.settings-toggle__track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: var(--hhb-color-primary-contrast);
+  transition: transform var(--hhb-transition);
+}
+
+.settings-toggle__input:checked + .settings-toggle__track {
+  background: var(--hhb-color-primary);
+}
+
+.settings-toggle__input:checked + .settings-toggle__track::after {
+  transform: translateX(1.125rem);
+}
+
+.settings-toggle__input:focus-visible + .settings-toggle__track {
+  outline: 2px solid var(--hhb-color-primary);
+  outline-offset: 2px;
+}
+
+.settings-toggle__input:disabled + .settings-toggle__track {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.settings-toggle__label {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-text);
 }
 
 .settings-storage-meter {
-  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
 }
 
 .settings-storage-bar {
   width: 100%;
-  height: 8px;
-  background: var(--hhb-color-bg-sunken);
-  border-radius: var(--hhb-radius-full);
+  height: 0.5rem;
   overflow: hidden;
+  border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-border);
 }
 
 .settings-storage-bar__fill {
   height: 100%;
-  background: var(--hhb-color-primary);
   border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-primary);
   transition: width var(--hhb-transition-slow);
 }
 
@@ -1373,52 +1558,32 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   background: var(--hhb-color-error);
 }
 
-.settings-storage-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--hhb-space-3);
-  margin-top: var(--hhb-space-2);
-  flex-wrap: wrap;
-}
-
-.settings-storage-btn {
-  min-width: 7rem;
-}
-
 .settings-storage-warn {
+  margin: 0;
   font-size: var(--hhb-text-sm);
   color: var(--hhb-color-warning);
-  margin: 0;
+  line-height: var(--hhb-leading-normal);
 }
 
 .settings-storage-warn__link {
   color: var(--hhb-color-primary);
-  font-weight: var(--hhb-font-semibold);
-  text-decoration: underline;
-}
-
-.settings-storage-warn__link:hover {
-  color: var(--hhb-color-primary-hover);
+  font-weight: var(--hhb-font-medium);
 }
 
 .verify-badge {
   display: inline-flex;
   align-items: center;
   gap: var(--hhb-space-1);
-  padding: 2px 10px;
+  align-self: flex-end;
+  padding: 0.2rem 0.65rem;
   border-radius: var(--hhb-radius-full);
   font-size: var(--hhb-text-xs);
   font-weight: var(--hhb-font-medium);
 }
+
 .verify-badge--ok {
   background: var(--hhb-color-success-subtle);
   color: var(--hhb-color-success);
-}
-
-.verify-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--hhb-space-3);
 }
 
 .verify-sent-msg {
@@ -1426,441 +1591,46 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   align-items: flex-start;
   gap: var(--hhb-space-2);
   padding: var(--hhb-space-3);
-  background: var(--hhb-color-warning-subtle);
-  border: 1px solid var(--hhb-color-warning);
   border-radius: var(--hhb-radius);
+  background: var(--hhb-color-info-subtle);
+  color: var(--hhb-color-info);
+  font-size: var(--hhb-text-sm);
+  line-height: var(--hhb-leading-normal);
+}
+
+.verify-sent-msg p {
+  margin: 0;
 }
 
 .verify-sent-msg__icon {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
   flex-shrink: 0;
 }
 
-.verify-sent-msg p {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-secondary);
-  margin: 0;
-  line-height: var(--hhb-leading-normal);
-}
-
-/* Approval threshold */
-.approval-threshold-row {
+.settings-input-group {
   display: flex;
   align-items: center;
   gap: var(--hhb-space-2);
+  align-self: flex-end;
 }
 
-.approval-threshold__currency {
+.settings-input-group__addon {
   font-size: var(--hhb-text-sm);
   font-weight: var(--hhb-font-medium);
   color: var(--hhb-color-text-secondary);
   white-space: nowrap;
 }
 
-.approval-threshold__input {
-  width: 6rem;
+.settings-input-group__input {
+  width: 7rem;
   text-align: center;
-}
-
-.approval-threshold__readonly {
-  display: inline-block;
-  width: 6rem;
-  text-align: center;
-  font-size: var(--hhb-text-sm);
-  font-weight: var(--hhb-font-semibold);
-  color: var(--hhb-color-text);
-  padding: var(--hhb-space-2);
-  background: var(--hhb-color-bg-sunken);
-  border-radius: var(--hhb-radius-sm);
-}
-
-.approval-threshold__unit {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-muted);
-}
-
-.hhb-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--hhb-space-2);
-  cursor: pointer;
-}
-.hhb-toggle__input {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-.hhb-toggle__track {
-  position: relative;
-  width: 2.5rem;
-  height: 1.4rem;
-  border-radius: 0.7rem;
-  background: var(--hhb-color-border);
-  transition: background var(--hhb-transition);
-}
-.hhb-toggle__input:checked + .hhb-toggle__track {
-  background: var(--hhb-color-primary);
-}
-.hhb-toggle__thumb {
-  position: absolute;
-  top: 0.2rem;
-  left: 0.2rem;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  background: white;
-  transition: transform var(--hhb-transition);
-}
-.hhb-toggle__input:checked + .hhb-toggle__track .hhb-toggle__thumb {
-  transform: translateX(1.1rem);
-}
-.hhb-toggle__label {
-  font-size: var(--hhb-text-sm);
-  font-weight: var(--hhb-font-medium);
-  color: var(--hhb-color-text);
-}
-@media (prefers-reduced-motion: reduce) {
-  .hhb-toggle__track,
-  .hhb-toggle__thumb {
-    transition: none;
-  }
-}
-
-.settings-error {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-error);
-  margin-top: var(--hhb-space-1);
-}
-
-.settings-field {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--hhb-space-4);
-  padding: var(--hhb-space-4) 0;
-  border-bottom: 1px solid var(--hhb-color-border);
-}
-
-.settings-field:last-of-type {
-  border-bottom: none;
-}
-
-.settings-field__label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: var(--hhb-text-sm);
-  font-weight: var(--hhb-font-medium);
-}
-
-.settings-field__desc {
-  font-size: var(--hhb-text-sm);
-  font-weight: var(--hhb-font-normal);
-  color: var(--hhb-color-text-secondary);
-  line-height: var(--hhb-leading-normal);
-}
-
-.settings-slider {
-  width: 12rem;
-  flex-shrink: 0;
-  accent-color: var(--hhb-color-primary);
-  cursor: pointer;
-}
-
-/* Toggle switch */
-.settings-toggle {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  cursor: pointer;
-  position: relative;
-}
-
-.settings-toggle__input {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.settings-toggle__track {
-  width: 2.5rem;
-  height: 1.375rem;
-  background: var(--hhb-color-bg-sunken);
-  border-radius: var(--hhb-radius-full);
-  position: relative;
-  transition: background var(--hhb-transition);
   flex-shrink: 0;
 }
-
-.settings-toggle__track::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: calc(1.375rem - 4px);
-  height: calc(1.375rem - 4px);
-  background: white;
-  border-radius: 50%;
-  transition: transform var(--hhb-transition);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-}
-
-.settings-toggle__input:checked + .settings-toggle__track {
-  background: var(--hhb-color-primary);
-}
-
-.settings-toggle__input:checked + .settings-toggle__track::after {
-  transform: translateX calc(2.5rem - 1.375rem);
-}
-
-/* Partner */
-.partner-info {
-  display: flex;
-  flex-direction: column;
-  gap: var(--hhb-space-2);
-}
-
-.partner-info__row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: var(--hhb-space-2) 0;
-  border-bottom: 1px solid var(--hhb-color-border);
-}
-
-.partner-info__label {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-secondary);
-}
-
-.partner-info__value {
-  font-size: var(--hhb-text-sm);
-  font-weight: var(--hhb-font-medium);
-}
-
-.partner-active {
-  color: var(--hhb-color-success);
-}
-
-.partner-pending {
-  color: var(--hhb-color-warning);
-}
-
-.partner-info__pending,
-.partner-info__none {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-secondary);
-  margin: 0;
-}
-
-.partner-info__status-msg {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-muted);
-  margin: var(--hhb-space-2) 0 0;
-}
-
-/* Partner invite form */
-.partner-invite-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--hhb-space-3);
-}
-
-.partner-invite-form__desc {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-secondary);
-  margin: 0;
-  line-height: var(--hhb-leading-normal);
-}
-
-.partner-invite-form__row {
-  display: flex;
-  gap: var(--hhb-space-2);
-}
-
-.partner-invite-form__row .hhb-input {
-  flex: 1;
-}
-
-.partner-invite-form__error {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-error);
-  margin: 0;
-}
-
-.partner-invite-form__success {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-success);
-  margin: 0;
-  padding: var(--hhb-space-2) var(--hhb-space-3);
-  background: var(--hhb-color-success-subtle);
-  border-radius: var(--hhb-radius-sm);
-}
-
-/* Partner invite status (when sent) */
-.partner-invite-status {
-  display: flex;
-  flex-direction: column;
-  gap: var(--hhb-space-3);
-}
-
-.partner-invite-status__header {
-  display: flex;
-  align-items: center;
-  gap: var(--hhb-space-2);
-  font-size: var(--hhb-text-sm);
-}
-
-.partner-invite-status__icon {
-  font-size: 1.25rem;
-}
-
-.partner-invite-status__msg {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-muted);
-  margin: 0;
-  line-height: var(--hhb-leading-normal);
-}
-
-.partner-invite-status__resent {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-success);
-  margin: 0;
-}
-
-.partner-invite-status__error {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-error);
-  margin: 0;
-}
-
-.partner-invite-actions {
-  display: flex;
-  gap: var(--hhb-space-2);
-}
-
-/* Export */
-.settings-export-row {
-  display: flex;
-  gap: var(--hhb-space-3);
-}
-.settings-export-btn {
-  min-width: 8.5rem;
-}
-
-/* Delete */
-.delete-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: var(--hhb-space-3);
-}
-
-.delete-confirm__warning {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-error);
-  margin: 0;
-  font-weight: var(--hhb-font-medium);
-}
-
-.delete-confirm__input {
-  margin-bottom: var(--hhb-space-1);
-}
-
-.settings-save-btn {
-  min-width: 5.5rem;
-}
-
-.settings-split-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--hhb-space-3);
-  margin-top: var(--hhb-space-2);
-}
-
-.delete-confirm__actions {
-  display: flex;
-  gap: var(--hhb-space-3);
-}
-.settings-delete-btn {
-  min-width: 9rem;
-}
-
-@media (max-width: 640px) {
-  .settings-section {
-    padding-bottom: var(--hhb-space-4);
-  }
-  .settings-section + .settings-section {
-    padding-top: var(--hhb-space-4);
-  }
-  .settings-field {
-    flex-direction: column;
-    gap: var(--hhb-space-2);
-  }
-  .settings-field__label {
-    width: 100%;
-  }
-  .settings-slider {
-    width: 100%;
-  }
-  .settings-export-row {
-    flex-direction: column;
-  }
-  .settings-export-btn {
-    width: 100%;
-  }
-  .delete-confirm__actions {
-    flex-direction: column;
-  }
-  .settings-delete-btn {
-    width: 100%;
-  }
-}
-
-.settings-export-verify {
-  margin-top: var(--hhb-space-3);
-}
-
-.settings-export-verify-row {
-  display: flex;
-  align-items: center;
-  gap: var(--hhb-space-2);
-  flex-wrap: wrap;
-}
-
-.settings-export-code-input {
-  width: 8rem;
-  padding: var(--hhb-space-2) var(--hhb-space-3);
-  border: 1px solid var(--hhb-color-border);
-  border-radius: var(--hhb-radius-md);
-  font-size: var(--hhb-text-lg);
-  letter-spacing: 0.2em;
-  text-align: center;
-}
-
-.settings-export-code-input:focus {
-  outline: 2px solid var(--hhb-color-primary);
-  outline-offset: 1px;
-}
-
-@media (max-width: 640px) {
-  .settings-export-verify-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-   .settings-export-code-input {
-     width: 100%;
-   }
- }
 
 .settings-password-form {
   display: flex;
   flex-direction: column;
   gap: var(--hhb-space-3);
-  margin-top: var(--hhb-space-2);
 }
 
 .password-input-row {
@@ -1871,68 +1641,109 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 
 .password-input-row .hhb-input {
   flex: 1;
+  min-width: 0;
 }
 
-.password-toggle {
-  padding: var(--hhb-space-2) var(--hhb-space-3);
-  border: 1px solid var(--hhb-color-border);
-  border-radius: var(--hhb-radius-md);
-  background: var(--hhb-color-bg-elevated);
-  color: var(--hhb-color-text-muted);
-  font-size: var(--hhb-text-sm);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.password-toggle:hover {
-  background: var(--hhb-color-bg-hover);
+.settings-password-toggle {
+  flex-shrink: 0;
+  padding-inline: var(--hhb-space-3);
 }
 
 .settings-password-actions {
   display: flex;
-  gap: var(--hhb-space-2);
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: var(--hhb-space-2);
 }
 
-@media (max-width: 640px) {
-  .settings-password-actions {
-    flex-direction: column;
-  }
-  .password-input-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
+.settings-export-verify {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
 }
 
-/* Audit log */
-.audit-empty {
+.settings-export-verify-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hhb-space-2);
+}
+
+.settings-export-code-input {
+  width: 10rem;
+  letter-spacing: 0.1em;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-4);
+  max-width: 22rem;
+}
+
+.delete-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-3);
+  max-width: 28rem;
+  padding: var(--hhb-space-4);
+  border: 1px solid var(--hhb-color-error);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-error-subtle);
+}
+
+.delete-confirm__warning {
+  margin: 0;
   font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-muted);
-  padding: var(--hhb-space-3);
-  text-align: center;
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-error);
+  line-height: var(--hhb-leading-normal);
+}
+
+.delete-confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hhb-space-2);
+}
+
+.settings-delete-btn {
+  min-width: 9rem;
+}
+
+.audit-empty {
+  padding: var(--hhb-space-4) 0;
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+}
+
+.audit-table-wrap {
+  overflow-x: auto;
 }
 
 .audit-table {
   width: 100%;
   border-collapse: collapse;
-  margin-top: var(--hhb-space-3);
+  font-size: var(--hhb-text-sm);
 }
 
 .audit-table th {
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  border-bottom: 1px solid var(--hhb-color-border-strong);
   text-align: left;
   font-size: var(--hhb-text-xs);
-  font-weight: var(--hhb-font-medium);
-  color: var(--hhb-color-text-muted);
+  font-weight: var(--hhb-font-semibold);
+  letter-spacing: var(--hhb-letter-wide);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: var(--hhb-space-2) var(--hhb-space-3);
-  border-bottom: 1px solid var(--hhb-color-border);
+  color: var(--hhb-color-text-secondary);
+  white-space: nowrap;
 }
 
 .audit-table td {
-  font-size: var(--hhb-text-sm);
-  padding: var(--hhb-space-2) var(--hhb-space-3);
+  padding: var(--hhb-space-3);
   border-bottom: 1px solid var(--hhb-color-border);
+  color: var(--hhb-color-text);
+  vertical-align: top;
 }
 
 .audit-table__date {
@@ -1940,32 +1751,31 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   color: var(--hhb-color-text-secondary);
 }
 
-.audit-table__action {
-  font-weight: var(--hhb-font-medium);
-}
-
 .audit-table__user {
   color: var(--hhb-color-text-secondary);
+  font-family: var(--hhb-font-mono);
+  font-size: var(--hhb-text-xs);
 }
 
-.audit-table__resource {
-  color: var(--hhb-color-text-muted);
-}
-
-/* Transfer ownership */
-.transfer-ownership {
-  display: flex;
-  flex-direction: column;
-  gap: var(--hhb-space-3);
-}
-
-@media (max-width: 640px) {
-  .audit-table {
-    font-size: var(--hhb-text-xs);
+@media (max-width: 720px) {
+  .settings-toggle,
+  .settings-readonly,
+  .verify-badge,
+  .settings-input-group {
+    align-self: flex-start;
   }
-  .audit-table th,
-  .audit-table td {
-    padding: var(--hhb-space-1) var(--hhb-space-2);
+
+  .settings-form,
+  .delete-confirm {
+    max-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-toggle__track,
+  .settings-toggle__track::after,
+  .settings-storage-bar__fill {
+    transition: none;
   }
 }
 </style>
