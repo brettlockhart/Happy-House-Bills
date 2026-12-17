@@ -1,5 +1,5 @@
 ---
-status: Draft
+status: Complete
 package: frontend
 priority: high
 created: 17-December-2026
@@ -10,15 +10,15 @@ tags: [frontend, design-system, styling, components, tokens, ui, tabs, settings]
 # Design Guide: UI Conventions and Component Patterns
 
 **Date:** 17-December-2026
-**Status:** Draft
+**Status:** Complete
 **Audience:** Frontend engineers, UI designer
 
 ## 1. Purpose
 
 Document the implemented UI conventions for the Happy House Bills Nuxt 4 app so that new
-screens stay consistent with the existing design language. It complements the foundational
-visual tokens in `tech-specs/frontend/ui-spec.md` by recording the current token values,
-shared component patterns, and the rules for adding new UI without introducing one-off
+screens stay consistent with the existing design language. It supersedes the token values in
+the earlier `tech-specs/frontend/ui-spec.md` where they differ (D15), recording the current
+token values, shared component patterns, and the rules for adding new UI without one-off
 styles. The guide is periodically compared against the third-party Linear DesignKit
 reference; differences in density and radius are deliberate, with the rationale recorded in
 the Key Decisions table below.
@@ -27,7 +27,7 @@ the Key Decisions table below.
 
 | Property | Value |
 |----------|-------|
-| Font | Inter (body and UI), Space Grotesk (brand and display), JetBrains Mono (technical) |
+| Font | Inter (body and UI), Space Grotesk (brand and display), JetBrains Mono fallback stack (technical) |
 | Base size | 16 px body; 14 px UI labels; 13 px minimum |
 | Control height | 44 px minimum (36 px compact `hhb-btn--sm`) |
 | Radius | 8 px buttons, tabs, inputs and sidebar links; 12 px cards; 20 px modals; pill utilities |
@@ -69,10 +69,11 @@ the Key Decisions table below.
 | D7 | One toggle pattern (`settings-toggle`) with a track, thumb, and optional label; no second toggle implementation | Consistent affordance and motion; avoids broken thumb transitions | `app/pages/settings.vue` |
 | D8 | Keep 16 px body copy, 44 px controls and 8 px button radius instead of the Linear reference's 13 px, 32 px and pill controls | Consumer readability, touch accessibility and the sidebar-matched radius take precedence over copying a compact pro-tool density | Design comparison, 17-December-2026 |
 | D9 | Flat-first elevation: shadows only for floating overlays (menus, dropdowns, toasts, modals); static surfaces and controls use borders and surface contrast | Reduces visual noise and matches the reference direction while keeping hierarchy clear | `app/assets/css/base.css` |
-| D10 | Chart series colours use `--hhb-chart-1` … `--hhb-chart-5` tokens | Theme-aware, consistent data visualisation with no hardcoded hex in chart components | `app/assets/css/tokens.css`, `app/components/SplitPie.vue` |
+| D10 | Chart series colours use `--hhb-chart-1` … `--hhb-chart-5` tokens | Theme-aware, consistent data visualisation with no hardcoded hex in chart components | `app/assets/css/tokens.css`, `app/pages/partner.vue` |
 | D11 | Adopt Linear-informed layout discipline: explicit page archetypes, a 900 px content column, bottom-hairline page headers, constrained control columns and a documented breakpoint scale | Predictable alignment and navigation without bespoke page grids | Design comparison (Linear reference), `app/assets/css/base.css` |
-| D12 | Motion is fast and restrained: 100/150/250 ms durations with standard easing; transitions limited to colour, opacity and transform; no bounce; reduced motion disables all | Feels instant and professional; avoids distracting or inaccessible animation | `app/assets/css/tokens.css` |
+| D12 | Motion is fast and restrained: 100/150/250 ms durations with standard easing; transitions limited to colour, opacity, box-shadow, transform and layout-size changes such as sidebar width; no bounce; reduced motion disables all | Feels instant and professional; avoids distracting or inaccessible animation | `app/assets/css/tokens.css` |
 | D13 | Floating flyouts share one surface, geometry and keyboard contract: elevated bordered panel, 4 px gap, right-of-trigger default with below-flip, Escape/outside dismissal and focus return | Consistent menus across the switcher, action menus, notifications and user menu | `app/components/HouseholdSwitcher.vue`, `app/components/ActionMenu.vue` |
+| D15 | Where the earlier `ui-spec.md` differs from the implementation (palette, typography, radii, theme switching and token names), this guide and `app/assets/css/tokens.css` are authoritative | The implementation standardised on indigo, Inter and Space Grotesk, explicit themes and 8 px radii; the older spec values are stale | Design comparison, `tech-specs/frontend/ui-spec.md` |
 
 ## 4. Open Questions
 
@@ -82,13 +83,13 @@ the Key Decisions table below.
 
 ## 5. Cross-References
 
-- `tech-specs/frontend/ui-spec.md` — foundational design tokens and visual design system
+- `tech-specs/frontend/ui-spec.md` — original design intent; token values superseded by this guide (D15)
 - `tech-specs/frontend/mobile-compat.md` — responsive breakpoints and mobile layout rules
 - `spec-gaps.md` — open questions register
 
 ## 6. Implementation Dependencies
 
-- **Depends on:** `tech-specs/frontend/ui-spec.md` (token names and palette intent)
+- **Depends on:** `tech-specs/frontend/ui-spec.md` (historical design intent; token values superseded by this guide)
 - **Blocks:** none
 - **Consumer integration:** `app/assets/css/tokens.css`, `app/assets/css/base.css`,
   `app/components/AppTabs.vue`, `app/components/Icon.vue`, `app/pages/settings.vue`
@@ -133,7 +134,7 @@ Rules:
 |-------|-------|-------------|
 | `--hhb-font-sans` | Inter, system stack | Body and UI |
 | `--hhb-font-display` | Space Grotesk, Inter fallback | Brand wordmark and display headings |
-| `--hhb-font-mono` | JetBrains Mono, monospace | Technical identifiers (audit log user IDs) |
+| `--hhb-font-mono` | JetBrains Mono, system monospace fallback | Technical identifiers (audit-log user IDs); JetBrains Mono is not currently loaded from Google Fonts |
 | `--hhb-text-xs` | 0.8125 rem (13 px) | Badges, captions, compact buttons |
 | `--hhb-text-sm` | 0.875 rem (14 px) | UI labels, descriptions, tabs, buttons |
 | `--hhb-text-base` | 1 rem (16 px) | Body copy and form inputs |
@@ -221,12 +222,28 @@ in media queries, so use these literal values:
 
 | Name | Max width | Behaviour |
 |------|-----------|-----------|
-| Compact | 480 px | Tightest spacing, stacked action groups, single-column stat grid |
-| Mobile | 640 px | Main padding drops to 16 px, compact page headers, wrapping banners |
+| Compact | 480 px | Tightest spacing, stacked action groups |
+| Mobile | 640 px | Main padding drops to 16 px, compact page headers, wrapping banners, stat grid collapses to one column |
 | Narrow | 720 px | Settings rows collapse to one column, controls full width |
 | Drawer | 768 px | Sidebar becomes an off-canvas drawer; header shows the menu toggle |
 
+### 7.7 Themes
+
+- Light is the default and is defined on `:root`. Dark mode overrides colour and shadow
+  tokens on `:root[data-theme="dark"]`; `color-scheme` follows the active theme.
+- The active theme is stored in `localStorage` under `hhb-theme` (`light` or `dark`) and is
+  applied to `document.documentElement[data-theme]` by an inline script in `nuxt.config.ts`
+  before hydration, so there is no light flash on reload. The header user menu toggles it in
+  `default.vue`.
+- Theme choice is explicit: the `prefers-color-scheme` block only sets `color-scheme` and
+  does not switch token values. A user without a saved choice starts in light.
+- Add new theme-sensitive tokens to both `:root` and `:root[data-theme="dark"]`, and keep
+  components free of theme conditionals by using semantic tokens.
+- Verify both themes before completing a change, checking contrast, borders and scrims.
+
 ## 8. Layout and Page Shell
+
+### 8.1 Content area
 
 - `.hhb-app-main` owns the outer content padding (`--hhb-space-6` desktop, `--hhb-space-4`
   mobile). `.hhb-content` caps the content at 900 px and centres it.
@@ -234,10 +251,44 @@ in media queries, so use these literal values:
 - `.hhb-page-header` has bottom padding only, a bottom hairline, and a `--hhb-space-6`
   bottom margin so the title aligns with the content below and the gap under the header is
   consistent on every page. Page titles use `--hhb-text-2xl` at weight 700.
-- The sidebar is sticky to the viewport below the 56 px header and has its own scroll area,
-  so the footer (settings link) stays visible on long pages.
 - Tabbed pages place `AppTabs` directly under the page header; the tab bar uses
   `--hhb-space-6` bottom margin, matching the header gap.
+
+### 8.2 App chrome
+
+- **Skip link:** `.hhb-skip-link` is the first focusable element, positioned off-screen above
+  the header (`top: -100px`) and revealed at `top: 0` on focus. It targets
+  `#hhb-main-content` (`<main tabindex="-1">`) and uses `--hhb-z-popover`.
+- **Header (56 px):** `.hhb-app-header` is sticky at the top with height
+  `var(--hhb-header-height)`, `--hhb-z-header`, an elevated background, a bottom hairline and
+  `--hhb-space-4` inline padding. Left side: the mobile menu toggle (hidden above 768 px) and
+  the brand (32 px gradient mark with the `brand` icon plus the Space Grotesk wordmark).
+  Right side: notification bell and the user menu.
+- **User menu:** initials avatar, display name and chevron trigger a dropdown containing the
+  light/dark theme toggle and sign out. The trigger exposes `aria-expanded` and
+  `aria-haspopup="menu"`.
+
+### 8.3 Sidebar
+
+- Width 275 px expanded, 60 px collapsed (`is-collapsed`); sticky below the header with
+  height `calc(100dvh - var(--hhb-header-height))` and its own vertical scroll. The footer is
+  pinned to the bottom of the rail with `margin-top: auto` (the rail scrolls when content
+  overflows). Background `bg-elevated`, right hairline, `--hhb-space-3`/`--hhb-space-2`
+  padding and width transition `--hhb-transition-slow`.
+- Structure: the household switcher group at the top separated by a bottom hairline
+  (`.hhb-sidebar-section--switcher`), the primary nav links (Dashboard, Analytics, Partner,
+  Billing), then a footer pinned with `margin-top: auto` containing the collapse toggle
+  (right-aligned above a divider) and the Settings link.
+- Nav links are 14 px with `--hhb-radius`; hover uses `bg-alt`, active uses
+  `primary-subtle` background with primary text and semibold weight.
+- Collapsed rail: labels are hidden (zero width, no gap) and icons are centred; the switcher
+  hides its text and chevron and shows only the household type icon with `aria-label`/`title`;
+  the collapse toggle chevron flips. The state is persisted in `localStorage` under
+  `hhb-sidebar-collapsed`.
+- Mobile (≤768 px): the sidebar becomes a fixed off-canvas drawer (240 px wide, below the
+  header, `--hhb-z-drawer`) that slides in via `translateX` over `--hhb-transition`; a scrim
+  at `--hhb-z-overlay` closes it. The collapse toggle is hidden and the collapsed class is
+  visually neutralised so labels and switcher text remain visible.
 
 Layout archetypes, grids, breakpoints and loading states are covered in §10.
 
@@ -280,16 +331,23 @@ tab roles, roving `tabindex`, and Arrow/Home/End keyboard navigation.
 - Icons are decorative by default (`aria-hidden="true"`); interactive icon-only controls
   need an accessible label on the control.
 - Add new glyphs to the path map in `Icon.vue`. Do not use emoji or HTML entities as icons.
+- The map holds 57 glyphs on a 24 × 24 viewBox (with `more-horizontal` as the unknown-name
+  fallback). Common sizes in use: 12–14 (inline metadata
+  and badges), 16 (buttons and inline actions), 18–20 (navigation and controls), 22–24
+  (prominent controls), 32 (empty/feature icons), 40–48 (large status/empty icons). Pick the
+  smallest size that stays legible and pass `size` explicitly.
+- In tests assert the resolved icon with the `data-icon` attribute rather than glyph text.
 
 ### 9.4 Forms and controls
 
-- Inputs and selects use `.hhb-input` (min-height 44 px, 16 px text, `--hhb-radius`).
-- Fields use `.hhb-field` with `.hhb-label` and optional `.hhb-hint`.
-- Selects use `.settings-select` for the chevron indicator.
-- Toggles use one pattern: `.settings-toggle` with `.settings-toggle__input`,
-  `.settings-toggle__track`, and an optional `.settings-toggle__label`. Always attach an
-  `aria-label` or visible label. Checked state uses `--hhb-color-primary`.
-- State messages: `.settings-saved` (success) and `.settings-error` (error) in 14 px.
+- Shared form primitives live in `base.css`: `.hhb-field`, `.hhb-label`, `.hhb-hint` and
+  `.hhb-input` (min-height 44 px, 16 px text, `--hhb-radius`).
+- Settings-specific helpers live in the scoped styles of `app/pages/settings.vue`:
+  `.settings-select` (chevron indicator), the `.settings-toggle` pattern with
+  `.settings-toggle__input`, `.settings-toggle__track` and an optional
+  `.settings-toggle__label`, plus `.settings-saved` and `.settings-error` (14 px). Attach an
+  `aria-label` or visible label to every toggle; checked state uses `--hhb-color-primary`.
+  Promote these helpers to `base.css` if another surface needs them.
 - Validation: add `.hhb-field--error` to `.hhb-field` (or `.hhb-input--error` /
   `.hhb-select--error` / `.hhb-textarea--error` on the control) for an error border and focus
   ring; render a `.hhb-field__error` message in 14 px error colour beneath the control. Keep
@@ -341,7 +399,7 @@ Use `<AppTabs>` only for category navigation; inside a category use sections and
 ### 9.6 Cards, stat surfaces and empty states
 
 - `.hhb-card` — bordered, elevated surface with `--hhb-radius-card`; flat (no shadow).
-- `.hhb-stat` — stat tile with `__label` (14 px secondary), `__value` (24 px semibold) and
+- `.hhb-stat` — stat tile with `__label` (14 px secondary), `__value` (24 px bold) and
   `__hint` (13 px muted); flat with a border.
 - `.hhb-empty` — centred empty state with 14 px secondary hint text.
 - Actions within cards use `.hhb-btn`; do not add shadows to static cards.
@@ -357,13 +415,17 @@ backgrounds. Do not invent new badge colours; add a token modifier instead.
 
 ### 9.8 Dropdown flyout spec
 
-All floating menus and flyouts (`.hhb-user-menu`, `ActionMenu.vue`, `NotificationBell.vue`,
-the household switcher dropdown) share one surface, geometry and interaction contract.
+Floating menus and flyouts (`.hhb-user-menu`, `ActionMenu.vue`, `NotificationBell.vue` and
+the household switcher dropdown) follow one target surface, geometry and interaction contract.
+The existing implementations are bespoke and vary in shadow, radius and keyboard support;
+new flyouts must follow this contract and existing ones should converge on it.
 
-**Surface:** `bg-elevated`, 1 px border (`--hhb-color-border`), `--hhb-radius`, padding
-`--hhb-space-1` around the list, and shadow `--hhb-shadow-md` for in-context menus or
-`--hhb-shadow-xl` for teleported dropdowns. Typical width 12–20 rem (`min-width: 12rem`),
-capped at 90 vw on mobile.
+**Surface:** `bg-elevated`, 1 px border, `--hhb-radius` (the notification panel uses
+`--hhb-radius-xl`; the household switcher uses `--hhb-color-primary` borders for contrast),
+`--hhb-space-1`/`--hhb-space-2` padding and a floating shadow: `--hhb-shadow-md` for action
+and user menus, `--hhb-shadow-lg` for the notification panel, `--hhb-shadow-xl` for the
+household switcher dropdown. Typical width 12–20 rem (`min-width: 12rem`), capped at 90 vw on
+mobile.
 
 **Geometry:** 4 px (`--hhb-space-1`) gap from the trigger.
 - Sidebar flyouts open to the **right** of the trigger, top-aligned, over the content area.
@@ -372,31 +434,38 @@ capped at 90 vw on mobile.
   below the trigger and clamp the left edge within the 8 px viewport margin.
 - Cap height at 70 vh (or the remaining viewport height) with vertical scrolling.
 
-**Trigger:** `aria-expanded` plus `aria-haspopup="menu"` (or `"listbox"`) and an accessible
-name; show an open state (active border/colour) and rotate the chevron 180°.
+**Trigger target contract:** `aria-expanded`, `aria-haspopup="menu"` (or `"listbox"`) and an
+accessible name; show an open state (active border/colour) and rotate the chevron 180°.
+Current flyouts expose `aria-expanded`; add the remaining attributes and menu semantics as
+they are touched.
 
 **Items:** 14 px labels, `--hhb-space-2` × `--hhb-space-3` padding, `--hhb-radius-sm`, hover
 `bg-sunken`; optional 16 px leading icon and a trailing keyboard-shortcut hint in 13 px
 secondary text. Destructive items use `--hhb-color-error`; selected items use
 `--hhb-color-primary-subtle`.
 
-**Keyboard and dismissal:** Enter, Space or ArrowDown opens and focuses the first item;
-ArrowUp/ArrowDown move; Home/End jump; Escape closes and returns focus to the trigger; Tab
-closes; clicking outside closes; sidebar flyouts may render a scrim at `--hhb-z-overlay`.
-Use `role="menu"` / `role="menuitem"` with a roving `tabindex`. Avoid nested submenus; if one
-is unavoidable, open right and flip left near the edge.
+**Keyboard and dismissal target contract:** Enter, Space or ArrowDown opens and focuses the
+first item; ArrowUp/ArrowDown move; Home/End jump; Escape closes and returns focus to the
+trigger; Tab closes; clicking outside closes; sidebar flyouts may render a scrim at
+`--hhb-z-overlay`. Use `role="menu"` / `role="menuitem"` with a roving `tabindex`. Avoid
+nested submenus; if one is unavoidable, open right and flip left near the edge. None of the
+existing flyouts fully implement this model yet; the household switcher handles Escape and
+outside clicks via its backdrop.
 
 **Motion:** fade in with a 2–4 px vertical offset over `--hhb-duration-fast`; reduced motion
-is honoured (motion rules in §11). Existing implementations are `HouseholdSwitcher.vue`,
-`ActionMenu.vue`, `NotificationBell.vue` and the user menu in `default.vue`; extract a shared
-component if a fourth variant is added.
+is honoured (motion rules in §11). Four bespoke implementations exist
+(`HouseholdSwitcher.vue`, `ActionMenu.vue`, `NotificationBell.vue` and the user menu in
+`default.vue`); extract a shared flyout component to converge them.
 
 ### 9.9 Dialogs and modals
 
 `Modal.vue`, `ConfirmDialog.vue` and `NotificationPreferencesModal.vue` share the overlay
 pattern: `.hhb-modal-overlay` scrim plus `.hhb-modal` with `bg-elevated`, a border,
 `--hhb-radius-2xl` and `--hhb-shadow-xl`. Titles use `.hhb-modal-title` (20 px semibold).
-Modals trap focus, close on Escape and restore focus to the trigger. Destructive actions
+The shared `Modal.vue` pattern traps focus, closes on Escape and restores focus to the
+trigger; components that render `.hhb-modal` directly (such as `AddExpenseModal.vue`,
+`SettleUpModal.vue`, `CategoryPicker.vue` and `ImportModal.vue`) must apply the same
+behaviour. Destructive actions
 (delete account, transfer ownership, cancel subscription) must open a confirmation dialog
 that names the consequence; irreversible deletions require typed confirmation. The confirm
 button uses `hhb-btn--danger`; the safe action uses `hhb-btn--secondary`.
@@ -452,8 +521,8 @@ content column, clear hierarchy) while keeping our larger controls (D8).
 ### 10.3 Grids and widths
 
 - `.hhb-content` caps the column at 900 px and centres it inside `.hhb-app-main`.
-- `.hhb-stat-grid` uses 4 columns at 768 px and above, 2 columns on mobile, and 1 column at
-  the compact breakpoint, with `--hhb-space-4` gaps.
+- `.hhb-stat-grid` uses 4 columns at 768 px and above, 2 columns between 641–767 px, and 1
+  column at 640 px and below, with `--hhb-space-4` gaps.
 - Lists and tables span the content column; numeric columns align right.
 - Controls inside settings rows are capped at 20 rem; other inputs are constrained by their
   container and never span the full page unless it is a single-field form.
@@ -494,13 +563,14 @@ the default, and 250 ms for sidebar width, drawer slides and progress fills. Eas
 | Active/pressed | Stronger background or border | Optional 1 px translate; never scale text |
 | Focus-visible | 2 px `--hhb-color-primary` outline, 2 px offset, or `--hhb-ring` on inputs | Never remove; keyboard only |
 | Selected | Primary fill with contrast text, or `primary-subtle` with primary text | Pair with `aria-selected` / `aria-current` |
-| Disabled | Opacity 0.5, `cursor: not-allowed`, no hover feedback | Keep the control readable |
+| Disabled | Opacity 0.55 for buttons (0.5 for toggles), `cursor: not-allowed`, no hover feedback | Keep the control readable |
 | Loading | Disable the control and swap its label ("Saving...") | No spinners inside buttons for short waits |
 
 ### 11.3 Feedback rules
 
 - Inline confirmation: `.settings-saved` or status text appears after a successful mutation
-  and clears after about 2 s; use `role="status"`.
+  and clears after a short delay (2–5 s); mark status messages with `role="status"` (the
+  password-change message currently sets it; add it to others as they are touched).
 - Errors: `.hhb-field__error` beneath the control with `.hhb-field--error`; use
   `role="alert"` for asynchronous errors.
 - Toasts are for background or non-local outcomes; never make a toast the only feedback for
@@ -517,8 +587,8 @@ the default, and 250 ms for sidebar width, drawer slides and progress fills. Eas
 - Chevrons rotate 180° over `--hhb-transition` on an inline-flex wrapper.
 - Flyouts and dropdowns fade with a 2–4 px offset over `--hhb-duration-fast` (§9.8).
 - Sidebar width and drawer transforms use `--hhb-transition-slow` / `--hhb-transition`.
-- Progress and storage bars animate width over `--hhb-transition-slow`; the skeleton pulse is
-  the only continuous animation.
+- Progress and storage bars animate width over `--hhb-transition-slow`; the skeleton pulse and
+  full-page loading spinners are the only continuous animations.
 
 ### 11.5 Reduced motion
 
@@ -540,7 +610,30 @@ immediately.
   `--hhb-color-text-secondary` for supporting copy, and `--hhb-color-text-muted` only for
   non-essential metadata.
 
-## 13. Contribution Rules
+## 13. CSS Naming and Architecture
+
+- **Prefixes and structure:** shared/global classes use the `hhb-` prefix with a BEM-like
+  pattern: block (`hhb-btn`, `hhb-setting-row`), element `__`
+  (`hhb-setting-row__control`), modifier `--` (`hhb-btn--primary`,
+  `hhb-setting-section__title--danger`) and state `is-` (`is-active`, `is-open`,
+  `is-collapsed`, `is-selected`, `is-locked`).
+- **Tokens:** custom properties are named `--hhb-<category>-<name>` using the categories
+  `color-*`, `text-*`, `space-*`, `radius-*`, `shadow-*`, `duration-*`, `ease-*`,
+  `transition-*`, `z-*`, `chart-*`, `font-*`, `leading-*`, `letter-*`, plus the standalone
+  `--hhb-ring`, `--hhb-container` and `--hhb-header-height` layout tokens.
+- **Shared vs scoped:** reusable visual rules live in `tokens.css`, `base.css` or shared
+  components (`AppTabs.vue`, `Icon.vue`). Component `<style scoped>` is for component-specific
+  layout and states only. Never redefine shared classes (such as `.hhb-btn`, `.hhb-input` or
+  `.hhb-tabs__tab`) in scoped CSS; pass props (for example, `collapsed`) instead of using
+  `:deep()`.
+- **Inline styles:** keep them for dynamic values only (percentages/widths, chart colour
+  variables, computed positions). Static styling belongs in CSS.
+- **Media queries:** use the literal breakpoints from §7.6; CSS custom properties are not
+  evaluated inside media queries.
+- **Linting:** follow the repository ESLint rules (`npm run lint`) and the existing attribute
+  ordering enforced for Vue templates.
+
+## 14. Contribution Rules
 
 1. Use existing tokens and shared classes first; add a new token only when no semantic
    token fits, and update this guide when you do.
@@ -554,3 +647,6 @@ immediately.
 6. Check light and dark themes before finishing.
 7. Run `npm run lint`, `npm test`, `npm run docs:lint`, and `npx tsx docs/scripts/docs-audit.ts`
    before completing a change.
+8. When you change shared component markup, buttons or selectors, update the affected
+   component tests: assert icons with `data-icon` and use the shared `.hhb-*` classes for
+   buttons and tabs.

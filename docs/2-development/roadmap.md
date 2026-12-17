@@ -215,6 +215,16 @@ receipt detection warns on duplicates. Deploy from clean repo to production in u
 
 ---
 
+## Future Improvements
+
+- **CSS token prefix rename (TallyDuo):** The `--hhb-*` custom-property prefix (and the
+  matching `hhb-` class prefix) predates the TallyDuo name and comes from an earlier project
+  name. Consider renaming it to something relevant such as `--td-*` / `td-*` in a dedicated
+  mechanical refactor across `tokens.css`, `base.css`, component styles and tests, updating
+  the design guide at the same time.
+
+---
+
 ## Slice Cycle Time Tracking
 
 Track time from `01-draft` → `04-implemented` per slice to optimise process.

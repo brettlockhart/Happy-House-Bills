@@ -58,6 +58,7 @@ Define how the Happy House Bills Nuxt 4 application delivers an optimised mobile
 ## 5. Cross-References
 
 - `tech-specs/frontend/ui-spec.md` — D4/D5 touch targets and responsive layout, D6 motion preference
+- `tech-specs/frontend/design-guide.md` — implemented layout, chrome, motion and accessibility conventions
 - `tech-specs/frontend/ocr-pipeline.md` — D7 lazy worker loading
 - `domains/05-receipts/receipt-upload.md` — photo capture flow
 - `spec-gaps.md` — gap tracking

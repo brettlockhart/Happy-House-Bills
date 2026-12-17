@@ -3,7 +3,7 @@ status: Draft
 package: frontend
 priority: high
 created: 25-October-2026
-updated: 25-October-2026
+updated: 17-December-2026
 tags: [frontend, design-system, styling, components, tokens, ui]
 ---
 
@@ -12,6 +12,11 @@ tags: [frontend, design-system, styling, components, tokens, ui]
 **Date:** 25-October-2026
 **Status:** Draft
 **Audience:** Frontend engineers, UI designer
+
+> **Note (17-December-2026):** Implemented token values and component conventions are
+> documented in `tech-specs/frontend/design-guide.md`. Where this spec differs (palette,
+> typography, radii, theme switching and token names), `tokens.css` and the design guide are
+> authoritative.
 
 ## 1. Purpose
 
