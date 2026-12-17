@@ -32,6 +32,7 @@
   --hhb-btn-danger-gradient: linear-gradient(180deg, var(--hhb-color-error-subtle), color-mix(in srgb, var(--hhb-color-error) 8%, var(--hhb-color-bg-elevated)));
   --hhb-btn-danger-gradient-hover: linear-gradient(180deg, color-mix(in srgb, var(--hhb-color-error) 88%, var(--hhb-color-primary-contrast)), var(--hhb-color-error));
   --hhb-btn-danger-outline-gradient: linear-gradient(180deg, transparent, color-mix(in srgb, var(--hhb-color-error-subtle) 40%, transparent));
+  --hhb-btn-border-sweep: #FF8FA0;
 
   /* Sidebar */
   --hhb-color-sidebar-text: var(--hhb-color-text-secondary);
@@ -175,6 +176,7 @@
   --hhb-btn-primary-gradient: linear-gradient(180deg, var(--hhb-color-primary), var(--hhb-color-primary-dark));
   --hhb-btn-primary-gradient-hover: linear-gradient(180deg, var(--hhb-color-primary-dark), var(--hhb-color-primary-darker));
   --hhb-btn-danger-gradient: linear-gradient(180deg, color-mix(in srgb, var(--hhb-color-error) 10%, var(--hhb-color-bg-elevated)), color-mix(in srgb, var(--hhb-color-error) 18%, var(--hhb-color-bg-elevated)));
+  --hhb-btn-border-sweep: currentColor;
 
   --hhb-color-sidebar-text: #FFFFFF;
   --hhb-color-sidebar-strong: #FFFFFF;

@@ -241,7 +241,7 @@ img { max-width: 100%; display: block; }
   inset: -1px;
   border-radius: inherit;
   padding: 1px;
-  background: linear-gradient(115deg, transparent 20%, currentColor 50%, transparent 80%);
+  background: linear-gradient(115deg, transparent 20%, var(--hhb-btn-border-sweep) 50%, transparent 80%);
   background-size: 250% 100%;
   background-position: 200% 0;
   -webkit-mask: linear-gradient(var(--hhb-color-primary-contrast) 0 0) content-box,
@@ -256,7 +256,7 @@ img { max-width: 100%; display: block; }
 }
 .hhb-btn:hover:not(:disabled)::before {
   opacity: 1;
-  animation: hhb-btn-border-sweep 1.8s linear infinite;
+  animation: hhb-btn-border-sweep 1.2s ease-out 1;
 }
 @keyframes hhb-btn-border-sweep {
   from { background-position: 200% 0; }
