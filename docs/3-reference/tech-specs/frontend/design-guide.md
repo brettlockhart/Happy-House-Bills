@@ -35,7 +35,7 @@ the Key Decisions table below.
 | Elevation | Flat-first — shadows only for floating overlays |
 | Motion | Fast and subtle (100–250 ms), standard easing; reduced motion honoured |
 | Breakpoints | 480 px compact, 640 px mobile, 720 px narrow content, 768 px sidebar drawer |
-| Accent | Indigo (`#4F46E5` light / `#6366F1` dark), monochrome surfaces |
+| Accent | Watermelon (`#C82F4B` light / `#D63A54` dark), monochrome surfaces |
 | Themes | Light (default) and dark |
 | Feel | Calm, readable consumer-finance tool |
 
@@ -73,7 +73,7 @@ the Key Decisions table below.
 | D11 | Adopt Linear-informed layout discipline: explicit page archetypes, a 900 px content column, bottom-hairline page headers, constrained control columns and a documented breakpoint scale | Predictable alignment and navigation without bespoke page grids | Design comparison (Linear reference), `app/assets/css/base.css` |
 | D12 | Motion is fast and restrained: 100/150/250 ms durations with standard easing; transitions limited to colour, opacity, box-shadow, transform and layout-size changes such as sidebar width; no bounce; reduced motion disables all | Feels instant and professional; avoids distracting or inaccessible animation | `app/assets/css/tokens.css` |
 | D13 | Floating flyouts share one surface, geometry and keyboard contract: elevated bordered panel, 4 px gap, right-of-trigger default with below-flip, Escape/outside dismissal and focus return | Consistent menus across the switcher, action menus, notifications and user menu | `app/components/HouseholdSwitcher.vue`, `app/components/ActionMenu.vue` |
-| D15 | Where the earlier `ui-spec.md` differs from the implementation (palette, typography, radii, theme switching and token names), this guide and `app/assets/css/tokens.css` are authoritative | The implementation standardised on indigo, Inter and Space Grotesk, explicit themes and 8 px radii; the older spec values are stale | Design comparison, `tech-specs/frontend/ui-spec.md` |
+| D15 | Where the earlier `ui-spec.md` differs from the implementation (palette, typography, radii, theme switching and token names), this guide and `app/assets/css/tokens.css` are authoritative | The implementation standardised on a watermelon accent, Inter and Space Grotesk, explicit themes and 8 px radii; the older spec values are stale | Design comparison, `tech-specs/frontend/ui-spec.md` |
 | D16 | Displayed UI data comes from reactive Convex queries (`useConvexQuery` or domain composables), not one-off mount snapshots; derived text/lists use `computed` and local selection state reconciles with `watch` | Mutations anywhere (for example renaming a household) update the sidebar and other views automatically without a refresh | `app/components/HouseholdSwitcher.vue`, `app/composables/useExpenses.ts` |
 
 ## 4. Open Questions
@@ -117,6 +117,8 @@ overrides colours and shadows on `:root[data-theme="dark"]`.
 | `--hhb-color-primary-contrast` | Text on primary backgrounds |
 | `--hhb-color-error`, `--hhb-color-warning`, `--hhb-color-success`, `--hhb-color-info` | Semantic states and their `-subtle` backgrounds |
 | `--hhb-chart-1` … `--hhb-chart-5` | Ordered chart series colours (theme-aware) |
+| `--hhb-btn-*` | Button background gradients for rest and hover states per variant |
+| `--hhb-color-sidebar-*` | Sidebar text, strong, icon, accent-icon and active colours (white in dark mode) |
 | `--hhb-color-scrim`, `--hhb-color-scrim-strong` | Modal/overlay scrims (standard and strong photo-viewer backdrop) |
 
 Rules:
@@ -281,7 +283,9 @@ in media queries, so use these literal values:
   Billing), then a footer pinned with `margin-top: auto` containing the collapse toggle
   (right-aligned above a divider) and the Settings link.
 - Nav links are 14 px with `--hhb-radius`; hover uses `bg-alt`, active uses
-  `primary-subtle` background with primary text and semibold weight.
+  `primary-subtle` background with primary text and semibold weight. In dark mode all sidebar
+  text, icons and the switcher foreground use the white `--hhb-color-sidebar-*` tokens for
+  stronger contrast.
 - Collapsed rail: labels are hidden (zero width, no gap) and icons are centred; the switcher
   hides its text and chevron and shows only the household type icon with `aria-label`/`title`;
   the collapse toggle chevron flips. The state is persisted in `localStorage` under
@@ -310,6 +314,12 @@ Use `.hhb-btn` with one style modifier. Never recreate button styling in scoped 
 
 Buttons include an inline `Icon` plus a text label where helpful; icon-only buttons require
 an `aria-label`.
+
+Buttons use a subtle vertical gradient background from the `--hhb-btn-*` gradient tokens, a
+solid 1 px border and `--hhb-radius`. On hover (and focus/hover rollover) a slow, subtle light
+sweep travels around the border via the `::before` masked ring (`hhb-btn-border-sweep`
+animation); the base solid border remains visible when animation is disabled by reduced-motion
+preferences.
 
 ### 9.2 Tabs (`AppTabs`)
 
@@ -626,8 +636,8 @@ immediately.
   `is-collapsed`, `is-selected`, `is-locked`).
 - **Tokens:** custom properties are named `--hhb-<category>-<name>` using the categories
   `color-*`, `text-*`, `space-*`, `radius-*`, `shadow-*`, `duration-*`, `ease-*`,
-  `transition-*`, `z-*`, `chart-*`, `font-*`, `leading-*`, `letter-*`, plus the standalone
-  `--hhb-ring`, `--hhb-container` and `--hhb-header-height` layout tokens.
+  `transition-*`, `z-*`, `chart-*`, `font-*`, `leading-*`, `letter-*`, `btn-*`, plus the
+  standalone `--hhb-ring`, `--hhb-container` and `--hhb-header-height` layout tokens.
 - **Shared vs scoped:** reusable visual rules live in `tokens.css`, `base.css` or shared
   components (`AppTabs.vue`, `Icon.vue`). Component `<style scoped>` is for component-specific
   layout and states only. Never redefine shared classes (such as `.hhb-btn`, `.hhb-input` or
