@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from "vue";
+import { ref, computed, onMounted, onUnmounted, nextTick } from "vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import Icon from "~/components/Icon.vue";
@@ -14,17 +14,43 @@ const convexClient = useConvexClient();
 const isOpen = ref(false);
 const btnRef = ref<HTMLElement | null>(null);
 const dropdownStyle = ref<Record<string, string>>({});
+const DROPDOWN_WIDTH = 260;
+const DROPDOWN_GAP = 4;
+const VIEWPORT_MARGIN = 8;
+
+function positionDropdown() {
+  if (!btnRef.value || typeof window === "undefined") return;
+  const rect = btnRef.value.getBoundingClientRect();
+  const spaceRight = window.innerWidth - rect.right;
+  if (spaceRight >= DROPDOWN_WIDTH + DROPDOWN_GAP + VIEWPORT_MARGIN) {
+    dropdownStyle.value = {
+      top: `${rect.top}px`,
+      left: `${rect.right + DROPDOWN_GAP}px`,
+    };
+    return;
+  }
+  const maxLeft = Math.max(VIEWPORT_MARGIN, window.innerWidth - DROPDOWN_WIDTH - VIEWPORT_MARGIN);
+  dropdownStyle.value = {
+    top: `${rect.bottom + DROPDOWN_GAP}px`,
+    left: `${Math.min(Math.max(rect.left, VIEWPORT_MARGIN), maxLeft)}px`,
+  };
+}
 
 watch(isOpen, async (open) => {
   if (open) {
     await nextTick();
-    if (btnRef.value) {
-      const rect = btnRef.value.getBoundingClientRect();
-      dropdownStyle.value = {
-        top: `${rect.bottom + 4}px`,
-        left: `${rect.left}px`,
-      };
+    positionDropdown();
+    if (typeof window !== "undefined") {
+      window.addEventListener("resize", positionDropdown);
     }
+  } else if (typeof window !== "undefined") {
+    window.removeEventListener("resize", positionDropdown);
+  }
+});
+
+onUnmounted(() => {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("resize", positionDropdown);
   }
 });
 const households = ref<Array<{
