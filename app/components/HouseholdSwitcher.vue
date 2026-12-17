@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, nextTick } from "vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
+import Icon from "~/components/Icon.vue";
 
 const convexClient = useConvexClient();
 const isOpen = ref(false);
@@ -42,12 +43,12 @@ const activeHouseholdId = ref<string | null>(
 );
 
 const householdTypes: Array<{ value: string; label: string; icon: string }> = [
-  { value: "couples", label: "Couple", icon: "💑" },
-  { value: "coparenting", label: "Co-parenting", icon: "👨‍👧" },
-  { value: "flatmates", label: "Flatmates", icon: "🏠" },
-  { value: "family", label: "Family", icon: "👨‍👩‍👧‍👦" },
-  { value: "business", label: "Business Partners", icon: "💼" },
-  { value: "custom", label: "Custom", icon: "⚙️" },
+  { value: "couples", label: "Couple", icon: "heart" },
+  { value: "coparenting", label: "Co-parenting", icon: "users" },
+  { value: "flatmates", label: "Flatmates", icon: "home" },
+  { value: "family", label: "Family", icon: "users" },
+  { value: "business", label: "Business Partners", icon: "briefcase" },
+  { value: "custom", label: "Custom", icon: "settings" },
 ];
 
 function householdTypeLabel(type: string): string {
@@ -55,7 +56,7 @@ function householdTypeLabel(type: string): string {
 }
 
 function householdTypeIcon(type: string): string {
-  return householdTypes.find((t) => t.value === type)?.icon || "⚙️";
+  return householdTypes.find((t) => t.value === type)?.icon || "settings";
 }
 
 async function loadHouseholds() {
@@ -129,12 +130,12 @@ onMounted(loadHouseholds);
       :aria-expanded="isOpen"
       @click="isOpen = !isOpen"
     >
-      <span class="household-switcher__icon">{{ householdTypeIcon(activeHousehold?.householdType || "custom") }}</span>
+      <span class="household-switcher__icon"><Icon :name="householdTypeIcon(activeHousehold?.householdType || 'custom')" :size="20" /></span>
       <div class="household-switcher__info">
         <span class="household-switcher__name">{{ activeHousehold?.name || "Select household" }}</span>
         <span class="household-switcher__type">{{ householdTypeLabel(activeHousehold?.householdType || "custom") }}</span>
       </div>
-      <span class="household-switcher__chevron" :class="{ 'is-open': isOpen }" aria-hidden="true">&#9662;</span>
+      <span class="household-switcher__chevron" :class="{ 'is-open': isOpen }" aria-hidden="true"><Icon name="chevron-down" :size="12" /></span>
     </button>
 
     <!-- Dropdown — teleported to body to escape sidebar overflow -->
@@ -149,12 +150,12 @@ onMounted(loadHouseholds);
             :class="{ 'is-active': household._id === activeHouseholdId }"
             @click="switchHousehold(household._id)"
           >
-            <span class="household-switcher__item-icon">{{ householdTypeIcon(household.householdType) }}</span>
+            <span class="household-switcher__item-icon"><Icon :name="householdTypeIcon(household.householdType)" :size="18" /></span>
             <div class="household-switcher__item-info">
               <span class="household-switcher__item-name">{{ household.name }}</span>
               <span v-if="household.householdDescription" class="household-switcher__item-desc">{{ household.householdDescription }}</span>
             </div>
-            <span v-if="household._id === activeHouseholdId" class="household-switcher__item-check" aria-hidden="true">&#10003;</span>
+            <span v-if="household._id === activeHouseholdId" class="household-switcher__item-check" aria-hidden="true"><Icon name="check" :size="16" /></span>
           </li>
         </ul>
 
@@ -164,7 +165,7 @@ onMounted(loadHouseholds);
         class="household-switcher__create-btn"
         @click="showCreateForm = true"
       >
-        + Create new household
+        <Icon name="plus" :size="16" /> Create new household
       </button>
 
       <div v-else class="household-switcher__create-form">
@@ -183,7 +184,7 @@ onMounted(loadHouseholds);
           <label class="household-switcher__label">Type</label>
           <select v-model="newHouseholdType" class="hhb-input">
             <option v-for="t in householdTypes" :key="t.value" :value="t.value">
-              {{ t.icon }} {{ t.label }}
+              {{ t.label }}
             </option>
           </select>
         </div>
@@ -359,6 +360,10 @@ onMounted(loadHouseholds);
 }
 
 .household-switcher__create-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--hhb-space-1);
   width: 100%;
   margin-top: var(--hhb-space-2);
   padding: var(--hhb-space-2);

@@ -10,6 +10,7 @@ import EntryList from "~/components/EntryList.vue";
 import SettleUpModal from "~/components/SettleUpModal.vue";
 import AIReviewModal from "~/components/AIReviewModal.vue";
 import NotificationPreferencesModal from "~/components/NotificationPreferencesModal.vue";
+import Icon from "~/components/Icon.vue";
 import { formatCurrencyAmount } from "~/composables/useCurrency";
 import type { Id } from "~/convex/_generated/dataModel";
 
@@ -239,14 +240,14 @@ async function handleAIReviewDismiss(id: string) {
 
 <template>
   <div class="hhb-page">
-    <header class="hhb-header">
+    <header class="hhb-page-header hhb-page-header--dashboard">
       <!-- Email verification nag banner -->
       <div v-if="showVerifyNag" class="verify-nag" role="status">
-        <span class="verify-nag__icon" aria-hidden="true">&#9993;</span>
+        <span class="verify-nag__icon" aria-hidden="true"><Icon name="mail" :size="16" /></span>
         <span class="verify-nag__text">Please verify your email to secure your account.</span>
         <button
           type="button"
-          class="verify-nag__resend"
+          class="hhb-btn hhb-btn--secondary hhb-btn--sm verify-nag__resend"
           :disabled="resendingCode"
           @click="handleResendCode"
         >
@@ -258,16 +259,16 @@ async function handleAIReviewDismiss(id: string) {
           aria-label="Dismiss verification reminder"
           @click="verifyDismissed = true"
         >
-          &#10005;
+          <Icon name="x" :size="16" />
         </button>
       </div>
 
-      <div class="flex items-center justify-between">
+      <div class="hhb-page-header__nav">
         <h1>{{ householdName }}</h1>
       </div>
       <div v-if="balanceText" class="hhb-balance-banner" :class="balanceClass">
         <span class="hhb-balance-banner__text">{{ balanceText }}</span>
-        <button v-if="Math.abs(balance) > 0.01" class="hhb-balance-banner__btn" @click="isSettleModalOpen = true">
+        <button v-if="Math.abs(balance) > 0.01" class="hhb-btn hhb-btn--primary hhb-btn--sm" @click="isSettleModalOpen = true">
           Settle Up
         </button>
       </div>
@@ -276,19 +277,19 @@ async function handleAIReviewDismiss(id: string) {
           class="hhb-btn hhb-btn--primary"
           @click="isAddModalOpen = true"
         >
-          Add Expense
+          <Icon name="plus" :size="16" /> Add Expense
         </button>
       </div>
     </header>
 
     <div v-if="pendingApprovalCount > 0" class="hhb-pending-banner" role="status">
-      <span class="hhb-pending-banner__icon" aria-hidden="true">&#9203;</span>
+      <span class="hhb-pending-banner__icon" aria-hidden="true"><Icon name="hourglass" :size="16" /></span>
       <span class="hhb-pending-banner__text">
         {{ pendingApprovalCount }} expense{{ pendingApprovalCount > 1 ? "s" : "" }} awaiting your approval
       </span>
       <button
         type="button"
-        class="hhb-pending-banner__btn"
+        class="hhb-btn hhb-btn--primary hhb-btn--sm"
         @click="focusPendingApprovals"
       >
         Review pending
@@ -345,15 +346,52 @@ async function handleAIReviewDismiss(id: string) {
 </template>
 
 <style scoped>
-.hhb-page {
-  width: 100%;
-  padding: var(--hhb-space-4);
+.hhb-page-header--dashboard {
+  display: block;
 }
 
-.hhb-header {
-  padding: var(--hhb-space-4);
-  border-bottom: 1px solid var(--hhb-color-border);
+.verify-nag {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-3);
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  margin-bottom: var(--hhb-space-3);
+  background: var(--hhb-color-warning-subtle);
+  border: 1px solid var(--hhb-color-warning);
+  border-radius: var(--hhb-radius);
+  font-size: var(--hhb-text-sm);
 }
+
+.verify-nag__icon {
+  display: inline-flex;
+  color: var(--hhb-color-warning);
+  flex-shrink: 0;
+}
+
+.verify-nag__text {
+  flex: 1;
+  color: var(--hhb-color-text);
+}
+
+.verify-nag__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--hhb-color-text-muted);
+  cursor: pointer;
+  padding: var(--hhb-space-1);
+  min-height: 32px;
+  min-width: 32px;
+  border-radius: var(--hhb-radius-sm);
+  transition: color var(--hhb-transition);
+}
+
+.verify-nag__close:hover {
+  color: var(--hhb-color-text);
+}
+
 .hhb-balance-banner {
   display: flex;
   align-items: center;
@@ -367,27 +405,12 @@ async function handleAIReviewDismiss(id: string) {
   font-size: var(--hhb-text-base);
   font-weight: var(--hhb-font-medium);
 }
-.hhb-balance-banner__btn {
-  padding: var(--hhb-space-2) var(--hhb-space-4);
-  background: var(--hhb-color-primary);
-  color: white;
-  border: none;
-  border-radius: var(--hhb-radius);
-  font-size: var(--hhb-text-sm);
-  font-weight: var(--hhb-font-medium);
-  font-family: var(--hhb-font-sans);
-  cursor: pointer;
-  transition: background var(--hhb-transition);
-}
-.hhb-balance-banner__btn:hover {
-  background: var(--hhb-color-primary-dark);
-}
 .hhb-balance-banner--owe {
-  background: rgba(239, 68, 68, 0.1);
+  background: var(--hhb-color-error-subtle);
   color: var(--hhb-color-error);
 }
 .hhb-balance-banner--owed {
-  background: rgba(34, 197, 94, 0.1);
+  background: var(--hhb-color-success-subtle);
   color: var(--hhb-color-success);
 }
 .hhb-balance-banner--settled {
@@ -401,30 +424,6 @@ async function handleAIReviewDismiss(id: string) {
   margin-top: var(--hhb-space-4);
   align-items: center;
   flex-wrap: wrap;
-}
-.hhb-date-format-selector {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-.hhb-date-format-icon { font-size: var(--hhb-text-base); }
-.hhb-date-format-select {
-  width: auto;
-  min-width: 7rem;
-  font-size: var(--hhb-text-sm);
-  padding: 4px 8px;
-}
-.hhb-currency-selector {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.hhb-currency-select {
-  width: auto;
-  min-width: 6rem;
-  font-size: var(--hhb-text-sm);
-  padding: 4px 8px;
 }
 
 .hhb-entry-list-container {
@@ -442,105 +441,29 @@ async function handleAIReviewDismiss(id: string) {
   border-radius: var(--hhb-radius);
 }
 .hhb-pending-banner__icon {
-  font-size: 1rem;
+  display: inline-flex;
   color: var(--hhb-color-warning);
+  flex-shrink: 0;
 }
 .hhb-pending-banner__text {
   flex: 1;
   font-size: var(--hhb-text-sm);
   color: var(--hhb-color-text);
 }
-.hhb-pending-banner__btn {
-  padding: var(--hhb-space-2) var(--hhb-space-4);
-  background: var(--hhb-color-primary);
-  color: white;
-  border: none;
-  border-radius: var(--hhb-radius);
-  font-size: var(--hhb-text-sm);
-  font-weight: var(--hhb-font-medium);
-  font-family: var(--hhb-font-sans);
-  cursor: pointer;
-  transition: background var(--hhb-transition);
-}
-.hhb-pending-banner__btn:hover {
-  background: var(--hhb-color-primary-dark);
-}
 
 @media (max-width: 640px) {
   .hhb-page {
     padding: var(--hhb-space-3);
   }
-.verify-nag {
-  display: flex;
-  align-items: center;
-  gap: var(--hhb-space-3);
-  padding: var(--hhb-space-2) var(--hhb-space-3);
-  margin-bottom: var(--hhb-space-3);
-  background: var(--hhb-color-warning-subtle);
-  border: 1px solid var(--hhb-color-warning);
-  border-radius: var(--hhb-radius);
-  font-size: var(--hhb-text-sm);
-}
-
-.verify-nag__icon {
-  font-size: 1rem;
-  color: var(--hhb-color-warning);
-}
-
-.verify-nag__text {
-  flex: 1;
-  color: var(--hhb-color-text);
-}
-
-.verify-nag__resend {
-  padding: var(--hhb-space-1) var(--hhb-space-3);
-  background: var(--hhb-color-primary);
-  color: var(--hhb-color-primary-contrast);
-  border: none;
-  border-radius: var(--hhb-radius-sm);
-  font-size: var(--hhb-text-xs);
-  font-weight: var(--hhb-font-medium);
-  font-family: var(--hhb-font-sans);
-  cursor: pointer;
-  min-height: 32px;
-  white-space: nowrap;
-}
-
-.verify-nag__resend:hover:not(:disabled) {
-  background: var(--hhb-color-primary-dark);
-}
-
-.verify-nag__resend:disabled {
-  opacity: 0.6;
-}
-
-.verify-nag__close {
-  background: none;
-  border: none;
-  color: var(--hhb-color-text-muted);
-  cursor: pointer;
-  font-size: 1rem;
-  padding: 0.25rem;
-  min-height: 32px;
-  min-width: 32px;
-}
-
-.verify-nag__close:hover {
-  color: var(--hhb-color-text);
-}
-
-@media (max-width: 640px) {
+  .hhb-page-header--dashboard {
+    padding: var(--hhb-space-3);
+  }
   .verify-nag {
     flex-wrap: wrap;
     gap: var(--hhb-space-1);
   }
   .verify-nag__text {
     width: 100%;
-  }
-}
-
-.hhb-header {
-    padding: var(--hhb-space-3);
   }
   .hhb-balance-banner {
     padding: var(--hhb-space-2) var(--hhb-space-3);

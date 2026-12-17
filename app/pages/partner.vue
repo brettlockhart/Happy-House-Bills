@@ -10,6 +10,7 @@ import { useCategories } from "~/composables/useAdvancedFeatures";
 import { formatCurrencyAmount } from "~/composables/useCurrency";
 import SplitPie from "~/components/SplitPie.vue";
 import ConfirmDialog from "~/components/ConfirmDialog.vue";
+import Icon from "~/components/Icon.vue";
 
 const { userId } = useAuth();
 const { data: members } = useMembers();
@@ -261,14 +262,16 @@ const myTotalAmount = computed(() => {
 </script>
 
 <template>
-  <div class="partner-page">
-    <header class="partner-header">
-      <h1>Partner</h1>
+  <div class="hhb-page">
+    <header class="hhb-page-header">
+      <div class="hhb-page-header__nav">
+        <h1>Partner</h1>
+      </div>
     </header>
 
     <!-- No partner, no invite — show invite form -->
     <div v-if="!partner && !activeInvite" class="partner-empty">
-      <div class="partner-empty__icon" aria-hidden="true">&#128106;</div>
+      <div class="partner-empty__icon" aria-hidden="true"><Icon name="users" :size="48" /></div>
       <h2>Invite your partner</h2>
       <p class="partner-empty__desc">
         Share expenses together. Your partner will receive an email
@@ -327,7 +330,7 @@ const myTotalAmount = computed(() => {
 
     <!-- Invite sent, waiting for acceptance -->
     <div v-else-if="!partner && activeInvite" class="partner-pending">
-      <div class="partner-pending__icon" aria-hidden="true">&#9993;</div>
+      <div class="partner-pending__icon" aria-hidden="true"><Icon name="mail" :size="48" /></div>
       <h2>Invitation Sent</h2>
       <p class="partner-pending__text">
         We sent an invitation to <strong>{{ activeInvite.email }}</strong>.
@@ -381,7 +384,7 @@ const myTotalAmount = computed(() => {
     <div v-else class="partner-connected">
       <!-- Partner info card -->
       <section class="partner-card">
-        <div class="partner-card__avatar" aria-hidden="true">&#128100;</div>
+        <div class="partner-card__avatar" aria-hidden="true"><Icon name="user" :size="24" /></div>
         <div class="partner-card__info">
           <span class="partner-card__name">{{ partner.userId }}</span>
           <span class="partner-card__status">
@@ -533,22 +536,6 @@ const myTotalAmount = computed(() => {
 </template>
 
 <style scoped>
-.partner-page {
-  width: 100%;
-  padding: var(--hhb-space-4);
-}
-
-.partner-header {
-  margin-bottom: var(--hhb-space-6);
-}
-
-.partner-header h1 {
-  font-size: var(--hhb-text-2xl);
-  font-weight: var(--hhb-font-bold);
-  margin: 0;
-}
-
-/* Empty state */
 .partner-empty {
   display: flex;
   flex-direction: column;
@@ -559,8 +546,11 @@ const myTotalAmount = computed(() => {
 }
 
 .partner-empty__icon {
-  font-size: 3rem;
-  opacity: 0.5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--hhb-color-text-muted);
+  opacity: 0.6;
 }
 
 .partner-empty h2 {
@@ -612,7 +602,9 @@ const myTotalAmount = computed(() => {
 }
 
 .partner-pending__icon {
-  font-size: 3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--hhb-color-warning);
 }
 
@@ -648,14 +640,14 @@ const myTotalAmount = computed(() => {
 }
 
 .partner-card__avatar {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 3rem;
   height: 3rem;
   border-radius: var(--hhb-radius-full);
   background: var(--hhb-color-primary-subtle);
-  font-size: 1.5rem;
+  color: var(--hhb-color-primary);
 }
 
 .partner-card__info {

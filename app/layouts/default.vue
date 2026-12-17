@@ -2,6 +2,7 @@
 import { useAuth } from "~/composables/useAuth";
 import NotificationBell from "~/components/NotificationBell.vue";
 import HouseholdSwitcher from "~/components/HouseholdSwitcher.vue";
+import Icon from "~/components/Icon.vue";
 
 const { user, signOut } = useAuth();
 const isNotificationsOpen = ref(false);
@@ -106,10 +107,10 @@ if (typeof document !== "undefined") {
           aria-expanded="false"
           @click="isMobileNavOpen = !isMobileNavOpen"
         >
-          <span aria-hidden="true">&#9776;</span>
+          <Icon name="menu" :size="22" />
         </button>
         <NuxtLink to="/" class="hhb-brand" aria-label="TallyDuo home">
-          <span class="hhb-brand__mark" aria-hidden="true">&#8962;</span>
+          <span class="hhb-brand__mark" aria-hidden="true"><Icon name="home" :size="18" /></span>
           <span class="hhb-brand__text">TallyDuo</span>
         </NuxtLink>
       </div>
@@ -130,18 +131,18 @@ if (typeof document !== "undefined") {
           >
             <span class="hhb-user__avatar" aria-hidden="true">{{ initials.toUpperCase() }}</span>
             <span class="hhb-user__name">{{ displayName }}</span>
-            <span class="hhb-user__chevron" :class="{ 'is-open': isUserMenuOpen }" aria-hidden="true">&#9662;</span>
+            <span class="hhb-user__chevron" :class="{ 'is-open': isUserMenuOpen }" aria-hidden="true"><Icon name="chevron-down" :size="10" /></span>
           </button>
 
           <div v-if="isUserMenuOpen" class="hhb-user-menu" role="menu" @click.stop>
             <button class="hhb-user-menu__item" role="menuitem" @click="toggleTheme(); closeUserMenu()">
-              <span v-if="theme === 'light'" aria-hidden="true">&#9790;</span>
-              <span v-else aria-hidden="true">&#9728;</span>
+              <Icon v-if="theme === 'light'" name="moon" :size="16" />
+              <Icon v-else name="sun" :size="16" />
               {{ theme === 'light' ? 'Dark mode' : 'Light mode' }}
             </button>
             <div class="hhb-user-menu__divider" />
             <button class="hhb-user-menu__item hhb-user-menu__item--danger" role="menuitem" @click="handleSignOut">
-              <span aria-hidden="true">&#8634;</span>
+              <Icon name="log-out" :size="16" />
               Sign Out
             </button>
           </div>
@@ -156,75 +157,43 @@ if (typeof document !== "undefined") {
         class="hhb-sidebar"
         :class="{ 'is-open': isMobileNavOpen, 'is-collapsed': isSidebarCollapsed }"
       >
-        <!-- Collapse toggle -->
-        <button
-          class="hhb-sidebar-toggle"
-          :aria-label="isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-          :aria-expanded="!isSidebarCollapsed"
-          @click="toggleSidebar"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path v-if="isSidebarCollapsed" d="M9 18l6-6-6-6" />
-            <path v-else d="M15 18l-6-6 6-6" />
-          </svg>
-        </button>
-
-        <!-- Household switcher at the top -->
-        <div class="hhb-sidebar-section">
+        <!-- Household switcher — distinct group at the top -->
+        <div class="hhb-sidebar-section hhb-sidebar-section--switcher">
           <HouseholdSwitcher />
         </div>
 
         <nav class="hhb-sidebar-nav" aria-label="Primary">
           <NuxtLink to="/" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Dashboard' : ''" @click="closeMobileNav">
-            <span class="hhb-sidebar-link__icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="3" width="7" height="7" rx="1" />
-                <rect x="14" y="3" width="7" height="7" rx="1" />
-                <rect x="14" y="14" width="7" height="7" rx="1" />
-                <rect x="3" y="14" width="7" height="7" rx="1" />
-              </svg>
-            </span>
+            <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="layout-grid" :size="18" /></span>
             <span class="hhb-sidebar-link__text">Dashboard</span>
           </NuxtLink>
           <NuxtLink to="/analytics" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Analytics' : ''" @click="closeMobileNav">
-            <span class="hhb-sidebar-link__icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 3v18h18" />
-                <path d="M7 14l4-4 3 3 5-5" />
-              </svg>
-            </span>
+            <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="trending-up" :size="18" /></span>
             <span class="hhb-sidebar-link__text">Analytics</span>
           </NuxtLink>
           <NuxtLink to="/partner" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Partner' : ''" @click="closeMobileNav">
-            <span class="hhb-sidebar-link__icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-              </svg>
-            </span>
+            <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="users" :size="18" /></span>
             <span class="hhb-sidebar-link__text">Partner</span>
           </NuxtLink>
           <NuxtLink to="/billing" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Billing' : ''" @click="closeMobileNav">
-            <span class="hhb-sidebar-link__icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="1" y="4" width="22" height="16" rx="2" />
-                <path d="M1 10h22" />
-              </svg>
-            </span>
+            <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="credit-card" :size="18" /></span>
             <span class="hhb-sidebar-link__text">Billing</span>
           </NuxtLink>
         </nav>
 
         <div class="hhb-sidebar-footer">
-          <NuxtLink to="/settings" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Settings' : ''" @click="closeMobileNav">
-            <span class="hhb-sidebar-link__icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-              </svg>
-            </span>
+          <div class="hhb-sidebar-footer__toggle-row">
+            <button
+              class="hhb-sidebar-toggle"
+              :aria-label="isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+              :aria-expanded="!isSidebarCollapsed"
+              @click="toggleSidebar"
+            >
+              <Icon :name="isSidebarCollapsed ? 'chevron-right' : 'chevron-left'" :size="16" />
+            </button>
+          </div>
+          <NuxtLink to="/settings" class="hhb-sidebar-link hhb-sidebar-footer__link" active-class="is-active" :title="isSidebarCollapsed ? 'Settings' : ''" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="settings" :size="18" /></span>
             <span class="hhb-sidebar-link__text">Settings</span>
           </NuxtLink>
         </div>
@@ -350,25 +319,31 @@ if (typeof document !== "undefined") {
   margin-bottom: var(--hhb-space-2);
 }
 
+.hhb-sidebar-section--switcher {
+  padding-bottom: var(--hhb-space-3);
+  margin-bottom: var(--hhb-space-3);
+  border-bottom: 1px solid var(--hhb-color-border);
+}
+
 .hhb-sidebar-toggle {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
   padding: var(--hhb-space-1);
-  border: none;
+  border: 1px solid var(--hhb-color-border);
   border-radius: var(--hhb-radius-sm);
-  background: transparent;
+  background: var(--hhb-color-bg-elevated);
   color: var(--hhb-color-text-muted);
   cursor: pointer;
-  min-height: 36px;
-  margin-bottom: var(--hhb-space-2);
-  transition: background var(--hhb-transition), color var(--hhb-transition);
+  min-height: 32px;
+  min-width: 32px;
+  transition: background var(--hhb-transition), color var(--hhb-transition), border-color var(--hhb-transition);
 }
 
 .hhb-sidebar-toggle:hover {
   background: var(--hhb-color-bg-sunken);
   color: var(--hhb-color-text);
+  border-color: var(--hhb-color-border-strong);
 }
 
 .hhb-sidebar-nav {
@@ -425,10 +400,30 @@ if (typeof document !== "undefined") {
   padding: var(--hhb-space-2);
 }
 
+.is-collapsed .hhb-sidebar-footer__toggle-row {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.is-collapsed .hhb-sidebar-section--switcher {
+  border-bottom-color: transparent;
+}
+
 .hhb-sidebar-footer {
   margin-top: auto;
-  padding-top: var(--hhb-space-3);
+  padding-top: var(--hhb-space-2);
+}
+
+.hhb-sidebar-footer__toggle-row {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 var(--hhb-space-1) var(--hhb-space-2);
+}
+
+.hhb-sidebar-footer__link {
   border-top: 1px solid var(--hhb-color-border);
+  padding-top: var(--hhb-space-3);
+  margin-top: var(--hhb-space-1);
 }
 
 /* Main content — centered, max-width 900px */

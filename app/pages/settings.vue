@@ -8,6 +8,7 @@ import { useAuth } from "~/composables/useAuth";
 import { useMembers, useAuditLogs } from "~/composables/useTeams";
 import ImportModal from "~/components/ImportModal.vue";
 import ConfirmDialog from "~/components/ConfirmDialog.vue";
+import Icon from "~/components/Icon.vue";
 import { sanitizeCsvCell } from "~/utils/splitwiseImport";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
@@ -647,7 +648,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
             <span>Email verified</span>
             <span class="settings-field__desc">Your email has been verified.</span>
           </div>
-          <span class="verify-badge verify-badge--ok">&#10003; Verified</span>
+            <span class="verify-badge verify-badge--ok"><Icon name="check" :size="12" /> Verified</span>
         </div>
         <div v-else class="verify-section">
           <p class="settings-field__desc">Verify your email to secure your account.</p>
@@ -661,7 +662,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
           </button>
           <p v-if="verifyResendError" class="settings-error">{{ verifyResendError }}</p>
           <div v-if="verifyLinkSent" class="verify-sent-msg">
-            <span class="verify-sent-msg__icon" aria-hidden="true">&#9993;</span>
+            <span class="verify-sent-msg__icon" aria-hidden="true"><Icon name="mail" :size="20" /></span>
             <p>We sent a verification link to your email. Click the link to verify your account.</p>
           </div>
         </div>
@@ -1276,38 +1277,6 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 </template>
 
 <style scoped>
-.hhb-page {
-  width: 100%;
-  padding: var(--hhb-space-4);
-}
-
-.hhb-page-header {
-  padding: var(--hhb-space-4);
-  border-bottom: 1px solid var(--hhb-color-border);
-  margin-bottom: var(--hhb-space-6);
-}
-
-.hhb-page-header__nav {
-  display: flex;
-  align-items: center;
-  gap: var(--hhb-space-4);
-}
-
-.hhb-page-header__nav h1 {
-  margin: 0;
-}
-
-.hhb-back-link {
-  font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-secondary);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.hhb-back-link:hover {
-  color: var(--hhb-color-primary);
-}
-
 .settings-sections {
   display: flex;
   flex-direction: column;
@@ -1322,8 +1291,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 }
 
 .settings-section--danger {
-  border-color: var(--hhb-color-error);
-  border-color: rgba(220, 38, 38, 0.3);
+  border-color: color-mix(in srgb, var(--hhb-color-error) 30%, transparent);
 }
 
 .settings-section__title {
@@ -1369,24 +1337,24 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 .settings-storage-bar {
   width: 100%;
   height: 8px;
-  background: var(--hhb-color-border, #e2e8f0);
-  border-radius: 4px;
+  background: var(--hhb-color-bg-sunken);
+  border-radius: var(--hhb-radius-full);
   overflow: hidden;
 }
 
 .settings-storage-bar__fill {
   height: 100%;
-  background: var(--hhb-accent, #F97316);
-  border-radius: 4px;
-  transition: width 0.3s ease;
+  background: var(--hhb-color-primary);
+  border-radius: var(--hhb-radius-full);
+  transition: width var(--hhb-transition-slow);
 }
 
 .settings-storage-bar__fill--warning {
-  background: #f59e0b;
+  background: var(--hhb-color-warning);
 }
 
 .settings-storage-bar__fill--full {
-  background: #ef4444;
+  background: var(--hhb-color-error);
 }
 
 .settings-storage-actions {
@@ -1403,7 +1371,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 
 .settings-storage-warn {
   font-size: var(--hhb-text-sm);
-  color: #f59e0b;
+  color: var(--hhb-color-warning);
   margin: 0;
 }
 
@@ -1418,7 +1386,9 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 }
 
 .verify-badge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hhb-space-1);
   padding: 2px 10px;
   border-radius: var(--hhb-radius-full);
   font-size: var(--hhb-text-xs);
@@ -1446,7 +1416,9 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 }
 
 .verify-sent-msg__icon {
-  font-size: 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
@@ -1798,22 +1770,6 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 }
 .settings-delete-btn {
   min-width: 9rem;
-}
-
-.hhb-btn--danger {
-  color: var(--hhb-color-error);
-  border-color: var(--hhb-color-error);
-  background: var(--hhb-color-bg-elevated);
-}
-
-.hhb-btn--danger:hover {
-  background: var(--hhb-color-error);
-  color: white;
-}
-
-.hhb-btn--danger:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 @media (max-width: 640px) {

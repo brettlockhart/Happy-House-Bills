@@ -10,6 +10,7 @@ import ActionMenu from "~/components/ActionMenu.vue";
 import OcrGrantModal from "~/components/OcrGrantModal.vue";
 import Badge from "~/components/Badge.vue";
 import ToastContainer from "~/components/ToastContainer.vue";
+import Icon from "~/components/Icon.vue";
 
 interface SystemHealth {
   status: "healthy" | "degraded";
@@ -770,9 +771,9 @@ const ocrAbuseAlertsEnriched = computed(() => {
               class="admin-health-badge"
               :class="{ 'admin-health-badge--healthy': systemHealth.status === 'healthy', 'admin-health-badge--degraded': systemHealth.status === 'degraded' }"
             >
-              {{ systemHealth.status === "healthy" ? "\u2713 Healthy" : "\u26A0 Degraded" }}
+              <Icon :name="systemHealth.status === 'healthy' ? 'check' : 'alert-triangle'" :size="14" />
+              {{ systemHealth.status === "healthy" ? "Healthy" : "Degraded" }}
             </span>
-            <button class="hhb-btn hhb-btn--secondary hhb-btn--sm" @click="activeTab = 'health'">View details &rarr;</button>
           </div>
         </section>
 
@@ -800,7 +801,6 @@ const ocrAbuseAlertsEnriched = computed(() => {
               <span class="admin-stat__value">{{ securityStats.rateLimited }}</span>
             </div>
           </div>
-          <button class="hhb-btn hhb-btn--secondary hhb-btn--sm admin-refresh-btn" @click="activeTab = 'security'">View security details &rarr;</button>
         </section>
 
         <!-- Invitations on overview -->
@@ -1245,7 +1245,8 @@ const ocrAbuseAlertsEnriched = computed(() => {
                 class="admin-health-badge"
                 :class="{ 'admin-health-badge--healthy': systemHealth.status === 'healthy', 'admin-health-badge--degraded': systemHealth.status === 'degraded' }"
               >
-                {{ systemHealth.status === "healthy" ? "\u2713 Healthy" : "\u26A0 Degraded" }}
+                <Icon :name="systemHealth.status === 'healthy' ? 'check' : 'alert-triangle'" :size="14" />
+                {{ systemHealth.status === "healthy" ? "Healthy" : "Degraded" }}
               </span>
               <span class="admin-health-time">
                 Checked {{ new Date(systemHealth.timestamp).toLocaleTimeString() }}

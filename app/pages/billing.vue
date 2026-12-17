@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { useSubscription } from "~/composables/useSubscription";
 import { useAuth } from "~/composables/useAuth";
 import ConfirmDialog from "~/components/ConfirmDialog.vue";
+import Icon from "~/components/Icon.vue";
 import { useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 
@@ -63,11 +64,11 @@ const periodEndLabel = computed(() => {
 });
 
 const proFeatures = [
-  { icon: "\u{1F4BE}", title: "10 GB receipt storage", desc: "10x more space than the free plan" },
-  { icon: "\u267B\uFE0F", title: "Unlimited expenses", desc: "No monthly cap on expense entries" },
-  { icon: "\u{1F4F7}", title: "Unlimited OCR scans", desc: "No daily limit on AI receipt scanning" },
-  { icon: "\u{1F4CA}", title: "Group spending analytics", desc: "Breakdown by role, share efficiency, member balances" },
-  { icon: "\u26A1", title: "Priority support", desc: "Faster response times" },
+  { icon: "hard-drive", title: "10 GB receipt storage", desc: "10x more space than the free plan" },
+  { icon: "infinity", title: "Unlimited expenses", desc: "No monthly cap on expense entries" },
+  { icon: "camera", title: "Unlimited OCR scans", desc: "No daily limit on AI receipt scanning" },
+  { icon: "bar-chart", title: "Group spending analytics", desc: "Breakdown by role, share efficiency, member balances" },
+  { icon: "zap", title: "Priority support", desc: "Faster response times" },
 ];
 
 async function handleUpgrade() {
@@ -117,9 +118,14 @@ async function handleCancel() {
 </script>
 
 <template>
-  <div class="billing-page">
-    <h1 class="billing-title">Billing</h1>
+  <div class="hhb-page">
+    <header class="hhb-page-header">
+      <div class="hhb-page-header__nav">
+        <h1>Billing</h1>
+      </div>
+    </header>
 
+    <div class="billing-content">
     <p v-if="loading && !subscription" class="billing-loading">Loading your subscription...</p>
     <p v-if="error" class="billing-error" role="alert">{{ error }}</p>
 
@@ -162,7 +168,7 @@ async function handleCancel() {
 
       <div class="billing-features">
         <div v-for="feat in proFeatures" :key="feat.title" class="billing-feature">
-          <span class="billing-feature__icon" aria-hidden="true">{{ feat.icon }}</span>
+          <span class="billing-feature__icon" aria-hidden="true"><Icon :name="feat.icon" :size="22" /></span>
           <div>
             <p class="billing-feature__title">{{ feat.title }}</p>
             <p class="billing-feature__desc">{{ feat.desc }}</p>
@@ -208,6 +214,7 @@ async function handleCancel() {
       <p v-if="portalError" class="billing-error" role="alert">{{ portalError }}</p>
       <p v-if="cancelError" class="billing-error" role="alert">{{ cancelError }}</p>
     </section>
+    </div>
 
     <ConfirmDialog
       :is-open="showCancelConfirm"
@@ -222,16 +229,9 @@ async function handleCancel() {
 </template>
 
 <style scoped>
-.billing-page {
+.billing-content {
   max-width: 600px;
-  margin: 0 auto;
-}
-
-.billing-title {
-  font-size: var(--hhb-text-2xl);
-  font-weight: var(--hhb-font-bold);
-  margin: 0 0 var(--hhb-space-6);
-  color: var(--hhb-color-text);
+  margin-inline: auto;
 }
 
 .billing-section {
@@ -358,8 +358,15 @@ async function handleCancel() {
 }
 
 .billing-feature__icon {
-  font-size: 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
   flex-shrink: 0;
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-primary-subtle);
+  color: var(--hhb-color-primary);
 }
 
 .billing-feature__title {
@@ -412,61 +419,6 @@ async function handleCancel() {
 .billing-loading {
   color: var(--hhb-color-text-secondary);
   font-size: var(--hhb-text-sm);
-}
-
-.hhb-btn {
-  min-height: 44px;
-  padding: var(--hhb-space-2) var(--hhb-space-4);
-  border-radius: var(--hhb-radius);
-  font-size: var(--hhb-text-sm);
-  font-weight: var(--hhb-font-semibold);
-  font-family: var(--hhb-font-sans);
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: all var(--hhb-transition);
-}
-
-.hhb-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.hhb-btn--primary {
-  background: var(--hhb-color-primary);
-  color: var(--hhb-color-primary-contrast);
-}
-
-.hhb-btn--primary:hover:not(:disabled) {
-  background: var(--hhb-color-primary-hover);
-}
-
-.hhb-btn--secondary {
-  background: var(--hhb-color-bg-alt);
-  color: var(--hhb-color-text);
-  border-color: var(--hhb-color-border);
-}
-
-.hhb-btn--secondary:hover:not(:disabled) {
-  background: var(--hhb-color-bg-sunken);
-}
-
-.hhb-btn--danger {
-  background: var(--hhb-color-error);
-  color: white;
-}
-
-.hhb-btn--danger:hover:not(:disabled) {
-  background: var(--hhb-color-error-dark, #dc2626);
-}
-
-.hhb-btn--danger-outline {
-  background: transparent;
-  color: var(--hhb-color-error);
-  border-color: var(--hhb-color-error);
-}
-
-.hhb-btn--danger-outline:hover:not(:disabled) {
-  background: var(--hhb-color-error-subtle);
 }
 
 @media (max-width: 480px) {
