@@ -3,7 +3,7 @@ status: Implemented
 package: app
 priority: high
 created: 11-November-2026
-updated: 15-November-2026
+updated: 17-December-2026
 tags: [expenses, categories, ui, phase2]
 lifecycle: 04-implemented
 ---
@@ -47,7 +47,7 @@ Expand the hardcoded three-category system (groceries, utilities, other) to a fl
 | D2 | Seed defaults on org creation | Zero-config for new users; customisable later | UX principle |
 | D3 | Sub-categories as nested array in category doc | Simple hierarchy; avoids separate table | Convex schema |
 | D4 | Budget per category (monthly) | Core budgeting feature; aligns with analytics | D15 analytics |
-| D5 | Icons from Lucide/heroicons set | Lightweight, consistent, tree-shakeable | Frontend convention |
+| D5 | Icons from the shared inline-SVG Icon component (Lucide-style paths) | Lightweight, consistent, no external icon font dependency | Frontend convention, `app/components/Icon.vue` |
 | D6 | Colours from design token palette | Consistent with UI theming; supports dark mode | assets/scss/ |
 
 ## 4. Open Questions
@@ -56,7 +56,7 @@ Expand the hardcoded three-category system (groceries, utilities, other) to a fl
 |----|----------|--------|-------|
 | ~~CAT-Q1~~ | How many default categories? (8 proposed) | Resolved | 8 default categories: Groceries, Utilities, Housing, Transport, Dining, Health, Entertainment, Other; users can add custom. |
 | ~~CAT-Q2~~ | Allow users to create unlimited categories? | Resolved | No cap implemented; unlimited categories per org (Phase 2, 2026-11-15); documented in `docs/2-development/supporting-docs/reviews/d20-expense-categories-enhancement-review.md` |
-| ~~CAT-Q3~~ | Category icons: emoji or icon font? | Resolved | Icon font (Lucide) for consistent, professional look across all categories. |
+| ~~CAT-Q3~~ | Category icons: emoji or icon font? | Resolved | Shared inline-SVG Icon component (Lucide-style paths) — no external icon font dependency; category icons store Lucide icon names. |
 | ~~CAT-Q4~~ | Budget period: calendar month or rolling 30 days? | Resolved | Calendar month default; admin can change to rolling 30 days or infinite (no period cap). |
 
 ## 5. Cross-References

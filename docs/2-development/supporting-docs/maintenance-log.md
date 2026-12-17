@@ -2,13 +2,49 @@
 description: Maintenance log for cross-cutting fixes, dead code removal, and standardisation work
 status: Active
 created: 13-December-2026
-updated: 13-December-2026
+updated: 17-December-2026
 tags: [maintenance, test-fixes, dead-code-removal, standardisation]
 ---
 
 # Maintenance Log
 
 Records cross-cutting maintenance work that does not belong to a single implementation slice.
+
+---
+
+## 17-December-2026 — UI standardisation and Icon component migration
+
+### Summary
+
+Standardised the UI across the app (layout, headers, buttons, design tokens, icons) and replaced emoji/HTML-entity glyphs with a shared local inline-SVG `Icon` component (Lucide-style paths, no external icon font dependency). Sidebar: the households dropdown is now separated from the nav by a divider, and the collapse toggle moved to the bottom-right above the settings divider.
+
+### Commits
+
+| Commit | Message | Files | Lines |
+|--------|---------|-------|-------|
+| `ac31a75` | `feat(ui): standardise layout, buttons, tokens, and icons` | 11 | +332/-412 |
+| `2b6b350` | `fix(ci): allow Icon.vue in eslint overrides and update billing title test selector` | 2 | +8/-2 |
+| `de2aa25` | `refactor(ui): migrate components and auth pages to shared Icon component` | 18 | +122/-92 |
+| `2314613` | `fix(ui): centre collapsed sidebar, refine switcher and brand` | 6 | +61/-17 |
+
+### Changes
+
+- Added `app/components/Icon.vue` — local inline-SVG Lucide-style path set (~55 icons), `currentColor`-driven, `data-icon` attribute for tests; ESLint overrides allow `vue/multi-word-component-names` and `vue/no-v-html` for this static component only.
+- Sidebar: households dropdown separated with a divider; collapse toggle moved to the bottom-right above the settings divider.
+- Layout: global `.hhb-page`, `.hhb-page-header` and `.hhb-page-header__nav` patterns in `app/assets/css/base.css`; removed per-page redefinitions.
+- Buttons: `--hhb-btn--secondary` standardised to neutral; added `--hhb-btn--danger-outline`; removed scoped `.hhb-btn` redefinitions in billing/settings; token-driven danger hover.
+- Tokens: added `--hhb-radius-md`, `--hhb-radius-xl`, `--hhb-color-bg-hover`, `--hhb-color-error-dark`; fixed `--hhb-space-12`; replaced hardcoded colours with tokens.
+- Icons: migrated emoji/HTML entities across shell, pages, 13 components and 3 auth pages; restructured reset-password checks to structured objects; fixed CategoryPicker button modifier classes.
+- Follow-up (`2314613`): centred collapsed sidebar icons (zeroed flex gap), hid household switcher text when collapsed, raised switcher/dropdown contrast with primary borders and shadow, loaded Space Grotesk for the brand wordmark and added a custom brand mark icon.
+
+### Verification
+
+| Check | Result |
+|-------|--------|
+| `npm run lint` | 0 problems |
+| `npm test` | 1,328 passed (82 files) |
+| `npx vue-tsc --noEmit` | 30 pre-existing errors, unchanged from baseline |
+| Deployment | Convex functions pushed to live deployment; Cloudflare Pages production (commit `de2aa25`) |
 
 ---
 
