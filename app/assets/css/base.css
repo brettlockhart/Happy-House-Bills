@@ -124,6 +124,7 @@ img { max-width: 100%; display: block; }
   display: inline-flex;
   align-items: center;
   gap: var(--hhb-space-2);
+  font-family: var(--hhb-font-display);
   font-weight: var(--hhb-font-bold);
   font-size: var(--hhb-text-lg);
   color: var(--hhb-color-text);
@@ -137,6 +138,7 @@ img { max-width: 100%; display: block; }
   justify-content: center;
   width: 2rem;
   height: 2rem;
+  flex-shrink: 0;
   border-radius: var(--hhb-radius-lg);
   background: linear-gradient(135deg, var(--hhb-color-primary), var(--hhb-color-primary-dark));
   color: var(--hhb-color-primary-contrast);

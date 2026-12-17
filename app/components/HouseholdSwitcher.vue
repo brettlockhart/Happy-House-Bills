@@ -4,6 +4,12 @@ import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import Icon from "~/components/Icon.vue";
 
+const props = withDefaults(defineProps<{
+  collapsed?: boolean;
+}>(), {
+  collapsed: false,
+});
+
 const convexClient = useConvexClient();
 const isOpen = ref(false);
 const btnRef = ref<HTMLElement | null>(null);
@@ -122,12 +128,14 @@ onMounted(loadHouseholds);
 </script>
 
 <template>
-  <div class="household-switcher">
+  <div class="household-switcher" :class="{ 'is-collapsed': props.collapsed }">
     <!-- Active household button -->
     <button
       ref="btnRef"
       class="household-switcher__btn"
       :aria-expanded="isOpen"
+      :aria-label="activeHousehold?.name || 'Select household'"
+      :title="activeHousehold?.name || 'Select household'"
       @click="isOpen = !isOpen"
     >
       <span class="household-switcher__icon"><Icon :name="householdTypeIcon(activeHousehold?.householdType || 'custom')" :size="20" /></span>
@@ -228,20 +236,26 @@ onMounted(loadHouseholds);
   gap: var(--hhb-space-2);
   width: 100%;
   padding: var(--hhb-space-2) var(--hhb-space-3);
-  background: var(--hhb-color-bg-alt);
-  border: 1px solid var(--hhb-color-border);
+  background: var(--hhb-color-primary-subtle);
+  border: 1px solid var(--hhb-color-primary);
   border-radius: var(--hhb-radius);
+  box-shadow: var(--hhb-shadow-sm);
   cursor: pointer;
   text-align: left;
   font-family: var(--hhb-font-sans);
-  transition: border-color var(--hhb-transition);
+  transition: border-color var(--hhb-transition), box-shadow var(--hhb-transition);
 }
 
 .household-switcher__btn:hover {
-  border-color: var(--hhb-color-border-strong);
+  border-color: var(--hhb-color-primary-dark);
+  box-shadow: var(--hhb-shadow);
 }
 
 .household-switcher__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--hhb-color-primary);
   font-size: 1.25rem;
   flex-shrink: 0;
 }
@@ -265,12 +279,14 @@ onMounted(loadHouseholds);
 
 .household-switcher__type {
   font-size: var(--hhb-text-xs);
-  color: var(--hhb-color-text-muted);
+  color: var(--hhb-color-text-secondary);
 }
 
 .household-switcher__chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--hhb-color-primary);
   font-size: 0.625rem;
-  color: var(--hhb-color-text-muted);
   transition: transform var(--hhb-transition);
   flex-shrink: 0;
 }
@@ -293,9 +309,9 @@ onMounted(loadHouseholds);
   max-height: 70vh;
   overflow-y: auto;
   background: var(--hhb-color-bg-elevated);
-  border: 1px solid var(--hhb-color-border);
+  border: 1px solid var(--hhb-color-primary);
   border-radius: var(--hhb-radius);
-  box-shadow: var(--hhb-shadow-lg);
+  box-shadow: var(--hhb-shadow-xl);
   padding: var(--hhb-space-2);
 }
 
@@ -418,5 +434,30 @@ onMounted(loadHouseholds);
   display: flex;
   justify-content: flex-end;
   gap: var(--hhb-space-2);
+}
+
+.household-switcher.is-collapsed .household-switcher__btn {
+  justify-content: center;
+  padding: var(--hhb-space-2) var(--hhb-space-1);
+}
+
+.household-switcher.is-collapsed .household-switcher__info,
+.household-switcher.is-collapsed .household-switcher__chevron {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .household-switcher.is-collapsed .household-switcher__btn {
+    justify-content: flex-start;
+    padding: var(--hhb-space-2) var(--hhb-space-3);
+  }
+
+  .household-switcher.is-collapsed .household-switcher__info {
+    display: flex;
+  }
+
+  .household-switcher.is-collapsed .household-switcher__chevron {
+    display: inline-flex;
+  }
 }
 </style>

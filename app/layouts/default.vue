@@ -110,7 +110,7 @@ if (typeof document !== "undefined") {
           <Icon name="menu" :size="22" />
         </button>
         <NuxtLink to="/" class="hhb-brand" aria-label="TallyDuo home">
-          <span class="hhb-brand__mark" aria-hidden="true"><Icon name="home" :size="18" /></span>
+          <span class="hhb-brand__mark" aria-hidden="true"><Icon name="brand" :size="20" /></span>
           <span class="hhb-brand__text">TallyDuo</span>
         </NuxtLink>
       </div>
@@ -159,7 +159,7 @@ if (typeof document !== "undefined") {
       >
         <!-- Household switcher — distinct group at the top -->
         <div class="hhb-sidebar-section hhb-sidebar-section--switcher">
-          <HouseholdSwitcher />
+          <HouseholdSwitcher :collapsed="isSidebarCollapsed" />
         </div>
 
         <nav class="hhb-sidebar-nav" aria-label="Primary">
@@ -281,12 +281,9 @@ if (typeof document !== "undefined") {
   gap: var(--hhb-space-2);
   text-decoration: none;
   color: var(--hhb-color-primary);
+  font-family: var(--hhb-font-display);
   font-weight: var(--hhb-font-bold);
   font-size: var(--hhb-text-lg);
-}
-
-.hhb-brand__mark {
-  font-size: 1.25rem;
 }
 
 /* Body: sidebar + content */
@@ -397,6 +394,7 @@ if (typeof document !== "undefined") {
 
 .is-collapsed .hhb-sidebar-link {
   justify-content: center;
+  gap: 0;
   padding: var(--hhb-space-2);
 }
 
