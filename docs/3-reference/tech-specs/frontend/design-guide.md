@@ -74,6 +74,7 @@ the Key Decisions table below.
 | D12 | Motion is fast and restrained: 100/150/250 ms durations with standard easing; transitions limited to colour, opacity, box-shadow, transform and layout-size changes such as sidebar width; no bounce; reduced motion disables all | Feels instant and professional; avoids distracting or inaccessible animation | `app/assets/css/tokens.css` |
 | D13 | Floating flyouts share one surface, geometry and keyboard contract: elevated bordered panel, 4 px gap, right-of-trigger default with below-flip, Escape/outside dismissal and focus return | Consistent menus across the switcher, action menus, notifications and user menu | `app/components/HouseholdSwitcher.vue`, `app/components/ActionMenu.vue` |
 | D15 | Where the earlier `ui-spec.md` differs from the implementation (palette, typography, radii, theme switching and token names), this guide and `app/assets/css/tokens.css` are authoritative | The implementation standardised on indigo, Inter and Space Grotesk, explicit themes and 8 px radii; the older spec values are stale | Design comparison, `tech-specs/frontend/ui-spec.md` |
+| D16 | Displayed UI data comes from reactive Convex queries (`useConvexQuery` or domain composables), not one-off mount snapshots; derived text/lists use `computed` and local selection state reconciles with `watch` | Mutations anywhere (for example renaming a household) update the sidebar and other views automatically without a refresh | `app/components/HouseholdSwitcher.vue`, `app/composables/useExpenses.ts` |
 
 ## 4. Open Questions
 
@@ -337,6 +338,9 @@ tab roles, roving `tabindex`, and Arrow/Home/End keyboard navigation.
   (prominent controls), 32 (empty/feature icons), 40–48 (large status/empty icons). Pick the
   smallest size that stays legible and pass `size` explicitly.
 - In tests assert the resolved icon with the `data-icon` attribute rather than glyph text.
+- Directional state icons (chevrons for expand/collapse) keep one glyph and rotate via
+  `transform` over the duration of the animation they accompany rather than swapping glyph
+  names instantly (see §11.4).
 
 ### 9.4 Forms and controls
 
@@ -584,7 +588,10 @@ the default, and 250 ms for sidebar width, drawer slides and progress fills. Eas
   bounce.
 - Tabs and nav links change state instantly on click; hover changes colour only, with no
   sliding indicator animation.
-- Chevrons rotate 180° over `--hhb-transition` on an inline-flex wrapper.
+- Directional state icons keep a single glyph and rotate it via `transform` on an inline-flex
+  wrapper. Match the rotation duration to the animation it accompanies (for example
+  `--hhb-transition-slow` for the sidebar collapse toggle); never swap the glyph name
+  instantly. Reduced motion disables the rotation.
 - Flyouts and dropdowns fade with a 2–4 px offset over `--hhb-duration-fast` (§9.8).
 - Sidebar width and drawer transforms use `--hhb-transition-slow` / `--hhb-transition`.
 - Progress and storage bars animate width over `--hhb-transition-slow`; the skeleton pulse and
@@ -633,7 +640,28 @@ immediately.
 - **Linting:** follow the repository ESLint rules (`npm run lint`) and the existing attribute
   ordering enforced for Vue templates.
 
-## 14. Contribution Rules
+## 14. Reactive Data and Live UI
+
+UI text and lists must refresh automatically when the underlying data changes elsewhere in the
+app.
+
+- Read displayed data with reactive Convex queries (`useConvexQuery`, or domain composables
+  such as `useExpenses` / `useBalance`) rather than one-off `convexClient.query` calls in
+  `onMounted`. Queries are live subscriptions: a mutation in Settings that patches an org (for
+  example `renameOrg`) re-runs `getOrgs`, so the sidebar household switcher name updates
+  without a page refresh.
+- Derive display values with `computed` from the query's `data` ref and use `isPending` for
+  loading states. Do not copy query results into a long-lived `ref` snapshot.
+- Keep local UI state separate from server data (for example the active household id lives in
+  a ref backed by localStorage) and reconcile it with a `watch` when query data changes
+  (validate a stored id and fall back to the first item).
+- After a mutation, rely on query invalidation instead of manually refetching lists that are
+  already query-backed. Imperative `convexClient.mutation` / `convexClient.action` calls are
+  appropriate for writes and one-off actions (exports, notifications, password changes).
+- If a component must fetch imperatively, it should still subscribe to the underlying query
+  for display so the view stays live.
+
+## 15. Contribution Rules
 
 1. Use existing tokens and shared classes first; add a new token only when no semantic
    token fits, and update this guide when you do.
