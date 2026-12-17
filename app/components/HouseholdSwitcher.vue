@@ -248,7 +248,6 @@ async function handleCreateHousehold() {
 .household-switcher__btn {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: var(--hhb-space-2);
   width: 100%;
   padding: var(--hhb-space-2) var(--hhb-space-3);
@@ -270,7 +269,7 @@ async function handleCreateHousehold() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--hhb-color-primary);
+  color: var(--hhb-color-sidebar-icon-accent);
   flex-shrink: 0;
 }
 
@@ -289,7 +288,7 @@ async function handleCreateHousehold() {
 .household-switcher__name {
   font-size: var(--hhb-text-sm);
   font-weight: var(--hhb-font-semibold);
-  color: var(--hhb-color-text);
+  color: var(--hhb-color-sidebar-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -297,13 +296,13 @@ async function handleCreateHousehold() {
 
 .household-switcher__type {
   font-size: var(--hhb-text-xs);
-  color: var(--hhb-color-text-secondary);
+  color: var(--hhb-color-sidebar-text);
 }
 
 .household-switcher__chevron {
   display: inline-flex;
   align-items: center;
-  color: var(--hhb-color-primary);
+  color: var(--hhb-color-sidebar-icon-accent);
   max-width: 0.75rem;
   overflow: hidden;
   transition: transform var(--hhb-transition), opacity var(--hhb-transition-slow),
@@ -457,7 +456,7 @@ async function handleCreateHousehold() {
 }
 
 .household-switcher.is-collapsed .household-switcher__btn {
-  padding: var(--hhb-space-2) var(--hhb-space-2);
+  padding: var(--hhb-space-2) calc(var(--hhb-space-2) - var(--hhb-space-1) / 4);
   gap: 0;
 }
 
