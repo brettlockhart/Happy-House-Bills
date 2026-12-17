@@ -62,6 +62,7 @@ Define the visual design system for the Happy House Bills Nuxt 4 application: CS
 - `tech-specs/backend/api-contract.md` — API responses consumed by UI
 - `tech-specs/backend/data-model.md` — field types and status workflow
 - `tech-specs/frontend/ocr-pipeline.md` — receipt display and OCR feedback
+- `tech-specs/frontend/design-guide.md` — implemented design-system conventions and settings patterns
 - `domains/01-auth/onboarding-auth.md` — auth flow screens
 - `domains/02-expenses/expense-management.md` — expense entry list UI
 - `domains/04-balance/balance-calculation.md` — balance display

@@ -42,6 +42,7 @@ can filter and prioritise docs.
 | Filename | Status |
 |----------|--------|
 | `ui-spec.md` | Draft |
+| `design-guide.md` | Draft |
 | `ocr-pipeline.md` | Draft |
 | `mobile-compat.md` | Draft |
 
