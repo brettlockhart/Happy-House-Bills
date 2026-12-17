@@ -295,6 +295,10 @@ if (typeof document !== "undefined") {
 
 /* Left sidebar */
 .hhb-sidebar {
+  position: sticky;
+  top: 56px;
+  height: calc(100dvh - 56px);
+  align-self: flex-start;
   width: 275px;
   flex-shrink: 0;
   padding: var(--hhb-space-3) var(--hhb-space-2);

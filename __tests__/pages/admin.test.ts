@@ -156,7 +156,7 @@ async function mountAdmin() {
 }
 
 async function switchTab(wrapper: Awaited<ReturnType<typeof mountAdmin>>, tabLabel: string) {
-  const tabBtns = wrapper.findAll(".admin-tabs__btn");
+  const tabBtns = wrapper.findAll(".hhb-tabs__tab");
   const tabBtn = tabBtns.find((b: { text: () => string }) => b.text().trim() === tabLabel);
   if (tabBtn) {
     (tabBtn as { element: { click: () => void } }).element.click();

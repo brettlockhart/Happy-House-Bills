@@ -9,6 +9,7 @@ import { useMembers, useAuditLogs } from "~/composables/useTeams";
 import ImportModal from "~/components/ImportModal.vue";
 import ConfirmDialog from "~/components/ConfirmDialog.vue";
 import Icon from "~/components/Icon.vue";
+import AppTabs from "~/components/AppTabs.vue";
 import { sanitizeCsvCell } from "~/utils/splitwiseImport";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
@@ -18,6 +19,16 @@ const { data: auditLogs } = useAuditLogs();
 const convexClient = useConvexClient();
 
 const showImportModal = ref(false);
+
+const activeSettingsTab = ref("household");
+const settingsTabs = [
+  { id: "household", label: "Household", icon: "home" },
+  { id: "preferences", label: "Preferences", icon: "settings" },
+  { id: "rules", label: "Rules", icon: "shield-check" },
+  { id: "account", label: "Account", icon: "user" },
+  { id: "data", label: "Data", icon: "download" },
+  { id: "danger", label: "Danger", icon: "alert-triangle" },
+] as const;
 
 const isHouseholdAdmin = computed(() => {
   const me = userId.value;
@@ -611,9 +622,11 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </div>
     </header>
 
-    <div class="settings-sections">
+    <AppTabs v-model="activeSettingsTab" :tabs="settingsTabs" aria-label="Settings categories" />
+
+    <div class="settings-panel" role="tabpanel">
       <!-- Household -->
-      <section class="settings-section">
+      <section v-if="activeSettingsTab === 'household'" class="settings-section">
         <h2 class="settings-section__title">Household</h2>
         <div class="hhb-field">
           <label class="hhb-label" for="household-name">Household name</label>
@@ -641,7 +654,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Email Verification -->
-      <section class="settings-section">
+      <section v-if="activeSettingsTab === 'account'" class="settings-section">
         <h2 class="settings-section__title">Email Verification</h2>
         <div v-if="emailVerified" class="settings-field">
           <div class="settings-field__label">
@@ -669,7 +682,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Currency -->
-      <section class="settings-section">
+      <section v-if="activeSettingsTab === 'household'" class="settings-section">
         <h2 class="settings-section__title">Currency</h2>
         <div class="hhb-field">
           <label class="hhb-label" for="currency-select">Household currency</label>
@@ -697,7 +710,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Date Format -->
-      <section class="settings-section">
+      <section v-if="activeSettingsTab === 'household'" class="settings-section">
         <h2 class="settings-section__title">Date Format</h2>
         <div class="hhb-field">
           <label class="hhb-label" for="date-format-select">Date display format</label>
@@ -716,7 +729,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Preferences -->
-      <section class="settings-section">
+      <section v-if="activeSettingsTab === 'preferences'" class="settings-section">
         <h2 class="settings-section__title">Preferences</h2>
         <div class="settings-field">
           <div class="settings-field__label">
@@ -799,7 +812,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Notifications -->
-      <section class="settings-section">
+      <section v-if="activeSettingsTab === 'preferences'" class="settings-section">
         <h2 class="settings-section__title">Notifications</h2>
         <div class="settings-field">
           <div class="settings-field__label">
@@ -848,7 +861,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Approval Thresholds -->
-      <section class="settings-section">
+      <section v-if="activeSettingsTab === 'rules'" class="settings-section">
         <h2 class="settings-section__title">Approval Rules</h2>
         <p class="settings-field__desc">
           Reduce friction by auto-approving small expenses. Your partner can still review them later.
@@ -934,7 +947,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Budget Period -->
-      <section class="settings-section">
+      <section v-if="activeSettingsTab === 'rules'" class="settings-section">
         <h2 class="settings-section__title">Budget Period</h2>
         <p class="settings-field__desc">
           Controls how spending limits and budget goals are calculated. Calendar month is the default for most households.
@@ -1001,7 +1014,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Change Password -->
-      <section class="settings-section">
+      <section v-if="activeSettingsTab === 'account'" class="settings-section">
         <h2 class="settings-section__title">Password</h2>
         <p v-if="passwordChanged" class="settings-saved" role="status">Password changed successfully. All other sessions have been signed out.</p>
         <div v-if="!showPasswordChange" class="settings-field">
@@ -1072,7 +1085,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Export Data -->
-      <section class="settings-section">
+      <section v-if="activeSettingsTab === 'data'" class="settings-section">
         <h2 class="settings-section__title">Export Data</h2>
         <p class="hhb-hint">
           Download all your expenses and settlements. Useful for backups or importing into other tools.
@@ -1119,7 +1132,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Import from another app -->
-      <section class="settings-section">
+      <section v-if="activeSettingsTab === 'data'" class="settings-section">
         <h2 class="settings-section__title">Import from another app</h2>
         <p class="hhb-hint">
           Switching from Splitwise? Export your data from Splitwise (Settings &rarr; Export Data),
@@ -1139,7 +1152,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Audit Log (admin only) -->
-      <section v-if="isHouseholdAdmin" class="settings-section">
+      <section v-if="isHouseholdAdmin && activeSettingsTab === 'data'" class="settings-section">
         <h2 class="settings-section__title">Audit Log</h2>
         <p class="settings-field__desc">
           Recent administrative actions in your household.
@@ -1171,7 +1184,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Danger Zone -->
-      <section class="settings-section settings-section--danger">
+      <section v-if="activeSettingsTab === 'danger'" class="settings-section settings-section--danger">
         <h2 class="settings-section__title settings-section__title--danger">Danger Zone</h2>
         <div v-if="!showDeleteConfirm" class="settings-field">
           <div class="settings-field__label">
@@ -1210,7 +1223,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       </section>
 
       <!-- Transfer Ownership (admin only) -->
-      <section v-if="isHouseholdAdmin" class="settings-section settings-section--danger">
+      <section v-if="isHouseholdAdmin && activeSettingsTab === 'danger'" class="settings-section settings-section--danger">
         <h2 class="settings-section__title settings-section__title--danger">Transfer Ownership</h2>
         <p class="settings-field__desc">
           Transfer household ownership to another active member. This is rate-limited for security.
@@ -1277,27 +1290,30 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 </template>
 
 <style scoped>
-.settings-sections {
+.settings-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--hhb-space-6);
+  min-width: 0;
 }
 
 .settings-section {
-  padding: var(--hhb-space-5);
-  background: var(--hhb-color-bg-elevated);
-  border: 1px solid var(--hhb-color-border);
-  border-radius: var(--hhb-radius);
+  padding-bottom: var(--hhb-space-6);
 }
 
-.settings-section--danger {
-  border-color: color-mix(in srgb, var(--hhb-color-error) 30%, transparent);
+.settings-section + .settings-section {
+  border-top: 1px solid var(--hhb-color-border);
+  padding-top: var(--hhb-space-6);
+}
+
+.settings-section:last-child {
+  padding-bottom: 0;
 }
 
 .settings-section__title {
-  font-size: var(--hhb-text-lg);
+  font-size: var(--hhb-text-base);
   font-weight: var(--hhb-font-semibold);
-  margin: 0 0 var(--hhb-space-4);
+  letter-spacing: var(--hhb-letter-tight);
+  margin: 0 0 var(--hhb-space-3);
 }
 
 .settings-section__title--danger {
@@ -1543,7 +1559,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 .settings-field__desc {
   font-size: var(--hhb-text-xs);
   font-weight: var(--hhb-font-normal);
-  color: var(--hhb-color-text-muted);
+  color: var(--hhb-color-text-secondary);
 }
 
 .settings-slider {
@@ -1777,7 +1793,10 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
     padding: var(--hhb-space-3);
   }
   .settings-section {
-    padding: var(--hhb-space-4);
+    padding-bottom: var(--hhb-space-4);
+  }
+  .settings-section + .settings-section {
+    padding-top: var(--hhb-space-4);
   }
   .settings-field {
     flex-direction: column;

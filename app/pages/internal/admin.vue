@@ -11,6 +11,7 @@ import OcrGrantModal from "~/components/OcrGrantModal.vue";
 import Badge from "~/components/Badge.vue";
 import ToastContainer from "~/components/ToastContainer.vue";
 import Icon from "~/components/Icon.vue";
+import AppTabs from "~/components/AppTabs.vue";
 
 interface SystemHealth {
   status: "healthy" | "degraded";
@@ -728,19 +729,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
 
     <div v-else class="admin-content">
       <!-- Tab navigation -->
-      <nav class="admin-tabs" role="tablist">
-        <button
-          v-for="tab in tabs"
-          :key="tab.id"
-          class="admin-tabs__btn"
-          :class="{ 'admin-tabs__btn--active': activeTab === tab.id }"
-          role="tab"
-          :aria-selected="activeTab === tab.id"
-          @click="activeTab = tab.id"
-        >
-          {{ tab.label }}
-        </button>
-      </nav>
+      <AppTabs v-model="activeTab" :tabs="tabs" aria-label="Admin sections" />
 
       <!-- Overview tab -->
       <div v-if="activeTab === 'overview'" role="tabpanel" class="admin-tab-panel">
@@ -1394,42 +1383,6 @@ const ocrAbuseAlertsEnriched = computed(() => {
   display: flex;
   flex-direction: column;
   gap: var(--hhb-space-6);
-}
-
-.admin-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--hhb-space-2);
-  border-bottom: 1px solid var(--hhb-color-border);
-  padding-bottom: var(--hhb-space-3);
-}
-
-.admin-tabs__btn {
-  padding: var(--hhb-space-2) var(--hhb-space-4);
-  border: 1px solid var(--hhb-color-border);
-  border-radius: var(--hhb-radius-full);
-  background: transparent;
-  color: var(--hhb-color-text-secondary);
-  font-size: var(--hhb-text-sm);
-  font-weight: var(--hhb-font-medium);
-  font-family: var(--hhb-font-sans);
-  cursor: pointer;
-  transition: color var(--hhb-transition), background var(--hhb-transition),
-    border-color var(--hhb-transition);
-  min-height: 44px;
-}
-
-.admin-tabs__btn:hover {
-  color: var(--hhb-color-primary-contrast);
-  background: var(--hhb-color-primary);
-  border-color: var(--hhb-color-primary-light);
-}
-
-.admin-tabs__btn--active {
-  color: var(--hhb-color-primary-contrast);
-  background: var(--hhb-color-primary);
-  border-color: var(--hhb-color-primary);
-  font-weight: var(--hhb-font-semibold);
 }
 
 .admin-tab-panel {

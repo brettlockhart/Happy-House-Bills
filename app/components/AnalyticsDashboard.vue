@@ -7,6 +7,7 @@ import { useCurrency } from "~/composables/useCurrency";
 import ReportBuilderModal from "~/components/ReportBuilderModal.vue";
 import GoalCard from "~/components/GoalCard.vue";
 import Icon from "~/components/Icon.vue";
+import AppTabs from "~/components/AppTabs.vue";
 
 const {
   period,
@@ -51,12 +52,16 @@ const handleGoalDelete = (goalId: Id<"goals">) => {
   deleteGoal({ goalId });
 };
 
-const periods: Array<{ value: "week" | "month" | "quarter" | "year"; label: string }> = [
-  { value: "week", label: "Week" },
-  { value: "month", label: "Month" },
-  { value: "quarter", label: "Quarter" },
-  { value: "year", label: "Year" },
+const periods: Array<{ id: string; label: string }> = [
+  { id: "week", label: "Week" },
+  { id: "month", label: "Month" },
+  { id: "quarter", label: "Quarter" },
+  { id: "year", label: "Year" },
 ];
+
+function handlePeriodChange(value: string) {
+  setPeriod(value as "week" | "month" | "quarter" | "year");
+}
 
 const maxDaily = computed(() => {
   if (dailyTotals.value.length === 0) return 1;
@@ -146,19 +151,13 @@ const balanceRows = computed(() => {
   <section class="hhb-card analytics" aria-label="Analytics">
     <div class="hhb-card__header analytics__header">
       <h2 class="hhb-card__title">Analytics</h2>
-      <div class="hhb-segmented" role="tablist" aria-label="Period">
-        <button
-          v-for="p in periods"
-          :key="p.value"
-          class="hhb-segmented__btn"
-          :class="{ 'is-active': period === p.value }"
-          role="tab"
-          :aria-selected="period === p.value"
-          @click="setPeriod(p.value)"
-        >
-          {{ p.label }}
-        </button>
-      </div>
+      <AppTabs
+        :tabs="periods"
+        :model-value="period"
+        variant="segmented"
+        aria-label="Period"
+        @update:model-value="handlePeriodChange"
+      />
     </div>
 
     <div class="hhb-card__body">
