@@ -113,7 +113,7 @@ describe("billing.vue", () => {
     const Billing = (await import("../../app/pages/billing.vue")).default;
     const wrapper = mount(Billing);
     await flushPromises();
-    expect(wrapper.find(".billing-title").text()).toBe("Billing");
+    expect(wrapper.find(".hhb-page-header h1").text()).toBe("Billing");
   });
 
   it("renders loading message when loading and no subscription", async () => {
