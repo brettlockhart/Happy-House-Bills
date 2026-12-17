@@ -259,6 +259,7 @@ onMounted(loadHouseholds);
 .household-switcher__btn {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--hhb-space-2);
   width: 100%;
   padding: var(--hhb-space-2) var(--hhb-space-3);
@@ -268,7 +269,8 @@ onMounted(loadHouseholds);
   cursor: pointer;
   text-align: left;
   font-family: var(--hhb-font-sans);
-  transition: border-color var(--hhb-transition);
+  transition: border-color var(--hhb-transition), padding var(--hhb-transition-slow),
+    gap var(--hhb-transition-slow);
 }
 
 .household-switcher__btn:hover {
@@ -286,9 +288,14 @@ onMounted(loadHouseholds);
 .household-switcher__info {
   flex: 1;
   min-width: 0;
+  max-width: 20rem;
+  max-height: 3rem;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 0;
+  transition: opacity var(--hhb-transition-slow), max-width var(--hhb-transition-slow),
+    max-height var(--hhb-transition-slow);
 }
 
 .household-switcher__name {
@@ -309,7 +316,10 @@ onMounted(loadHouseholds);
   display: inline-flex;
   align-items: center;
   color: var(--hhb-color-primary);
-  transition: transform var(--hhb-transition);
+  max-width: 0.75rem;
+  overflow: hidden;
+  transition: transform var(--hhb-transition), opacity var(--hhb-transition-slow),
+    max-width var(--hhb-transition-slow);
   flex-shrink: 0;
 }
 
@@ -459,27 +469,35 @@ onMounted(loadHouseholds);
 }
 
 .household-switcher.is-collapsed .household-switcher__btn {
-  justify-content: center;
-  padding: var(--hhb-space-2) var(--hhb-space-1);
+  padding: var(--hhb-space-2) var(--hhb-space-2);
+  gap: 0;
 }
 
 .household-switcher.is-collapsed .household-switcher__info,
 .household-switcher.is-collapsed .household-switcher__chevron {
-  display: none;
+  opacity: 0;
+  max-width: 0;
+}
+
+.household-switcher.is-collapsed .household-switcher__info {
+  max-height: 0;
 }
 
 @media (max-width: 768px) {
   .household-switcher.is-collapsed .household-switcher__btn {
-    justify-content: flex-start;
     padding: var(--hhb-space-2) var(--hhb-space-3);
+    gap: var(--hhb-space-2);
   }
 
   .household-switcher.is-collapsed .household-switcher__info {
-    display: flex;
+    opacity: 1;
+    max-width: 20rem;
+    max-height: 3rem;
   }
 
   .household-switcher.is-collapsed .household-switcher__chevron {
-    display: inline-flex;
+    opacity: 1;
+    max-width: 0.75rem;
   }
 }
 </style>

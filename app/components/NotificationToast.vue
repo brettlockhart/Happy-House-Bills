@@ -11,8 +11,8 @@ import Icon from "~/components/Icon.vue";
 interface ToastAction {
   label: string;
   icon: string;
-  variant: "primary" | "secondary" | "destructive";
-  handler: (notification: Doc<"notifications">) => void;
+  variant: "primary" | "secondary" | "danger";
+  handler: (toast: ToastItem) => void;
 }
 
 interface ToastItem extends Doc<"notifications"> {
@@ -97,91 +97,99 @@ function buildActions(notification: Doc<"notifications">): ToastAction[] {
   switch (notification.type) {
     case "expense_pending":
       return [
-        { label: "Approve", icon: "check", variant: "primary" as const, handler: () => handleApprove(notification) },
-        { label: "Reject", icon: "x", variant: "destructive" as const, handler: () => handleReject(notification) },
+        { label: "Approve", icon: "check", variant: "primary", handler: (toast) => handleApprove(toast) },
+        { label: "Reject", icon: "x", variant: "danger", handler: (toast) => handleReject(toast) },
       ];
     case "expense_approved":
       return [
-        { label: "View", icon: "eye", variant: "secondary" as const, handler: () => handleView(notification) },
+        { label: "View", icon: "eye", variant: "secondary", handler: (toast) => handleView(toast) },
       ];
     case "expense_rejected":
       return [
-        { label: "View", icon: "eye", variant: "secondary" as const, handler: () => handleView(notification) },
+        { label: "View", icon: "eye", variant: "secondary", handler: (toast) => handleView(toast) },
       ];
     case "settlement_created":
       return [
-        { label: "View", icon: "eye", variant: "secondary" as const, handler: () => handleView(notification) },
+        { label: "View", icon: "eye", variant: "secondary", handler: (toast) => handleView(toast) },
       ];
     case "invite_sent":
       return [
-        { label: "Accept", icon: "user", variant: "primary" as const, handler: () => handleAcceptInvite(notification) },
+        { label: "Accept", icon: "user", variant: "primary", handler: (toast) => handleAcceptInvite(toast) },
       ];
     default:
       return [];
   }
 }
 
-async function handleApprove(notification: Doc<"notifications">) {
-  if (!notification.data?.expenseId) return;
-  await approveExpense.mutate({ expenseId: notification.data.expenseId });
-  if (!notification.read) markRead(notification._id);
-  dismiss(notification._id as unknown as string);
+async function handleApprove(toast: ToastItem) {
+  if (!toast.data?.expenseId) return;
+  await approveExpense.mutate({ expenseId: toast.data.expenseId });
+  if (!toast.read) markRead(toast._id);
+  dismiss(toast.id);
 }
 
-async function handleReject(notification: Doc<"notifications">) {
-  if (!notification.data?.expenseId) return;
-  await rejectExpense.mutate({ expenseId: notification.data.expenseId });
-  if (!notification.read) markRead(notification._id);
-  dismiss(notification._id as unknown as string);
+async function handleReject(toast: ToastItem) {
+  if (!toast.data?.expenseId) return;
+  await rejectExpense.mutate({ expenseId: toast.data.expenseId });
+  if (!toast.read) markRead(toast._id);
+  dismiss(toast.id);
 }
 
-function handleView(notification: Doc<"notifications">) {
-  if (notification.data?.expenseId) {
-    router.push(`/expenses/${notification.data.expenseId}`);
-  } else if (notification.data?.settlementId) {
-    router.push(`/settlements/${notification.data.settlementId}`);
+function handleView(toast: ToastItem) {
+  if (toast.data?.expenseId) {
+    router.push(`/expenses/${toast.data.expenseId}`);
+  } else if (toast.data?.settlementId) {
+    router.push(`/settlements/${toast.data.settlementId}`);
   }
-  if (!notification.read) markRead(notification._id);
-  dismiss(notification._id as unknown as string);
+  if (!toast.read) markRead(toast._id);
+  dismiss(toast.id);
 }
 
-async function handleAcceptInvite(notification: Doc<"notifications">) {
-  if (!notification.data?.inviteToken) return;
-  await acceptInvite.mutate({ token: notification.data.inviteToken });
-  if (!notification.read) markRead(notification._id);
-  dismiss(notification._id as unknown as string);
+async function handleAcceptInvite(toast: ToastItem) {
+  if (!toast.data?.inviteToken) return;
+  await acceptInvite.mutate({ token: toast.data.inviteToken });
+  if (!toast.read) markRead(toast._id);
+  dismiss(toast.id);
 }
 </script>
 
 <template>
   <Teleport to="body">
-    <TransitionGroup name="toast" tag="div" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">
+    <TransitionGroup
+      name="toast"
+      tag="div"
+      class="toast-stack"
+      aria-live="polite"
+    >
       <div
         v-for="toast in toasts"
         :key="toast.id"
-        class="pointer-events-auto bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg p-4 w-80 animate-slide-in"
+        class="toast-card"
         @click="dismiss(toast.id)"
       >
-        <div class="flex items-start gap-3">
-          <span class="mt-0.5"><Icon :name="getTypeIcon(toast.type)" :size="20" /></span>
-          <div class="flex-1 min-w-0">
-            <p class="font-medium text-gray-900 dark:text-white">{{ toast.title }}</p>
-            <p class="text-sm text-gray-600 dark:text-gray-300 mt-0.5">{{ toast.body }}</p>
+        <div class="toast-card__body">
+          <span class="toast-card__icon" aria-hidden="true">
+            <Icon :name="getTypeIcon(toast.type)" :size="20" />
+          </span>
+          <div class="toast-card__content">
+            <p class="toast-card__title">{{ toast.title }}</p>
+            <p v-if="toast.body" class="toast-card__text">{{ toast.body }}</p>
           </div>
           <button
-            class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+            type="button"
+            class="toast-card__dismiss"
             aria-label="Dismiss"
             @click.stop="dismiss(toast.id)"
           >
             <Icon name="x" :size="18" />
           </button>
         </div>
-        <div v-if="toast.actions?.length" class="flex gap-2 mt-3">
+        <div v-if="toast.actions?.length" class="toast-card__actions">
           <button
             v-for="action in toast.actions"
             :key="action.label"
             type="button"
-            :class="['hhb-btn hhb-btn--sm', `hhb-btn--${action.variant}`]"
+            :class="['hhb-btn', 'hhb-btn--sm', `hhb-btn--${action.variant}`]"
             @click.stop="action.handler(toast)"
           >
             {{ action.label }}
@@ -193,19 +201,96 @@ async function handleAcceptInvite(notification: Doc<"notifications">) {
 </template>
 
 <style scoped>
-@keyframes slideIn {
-  from {
-    opacity: 0;
-    transform: translateX(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
+.toast-stack {
+  position: fixed;
+  bottom: var(--hhb-space-4);
+  right: var(--hhb-space-4);
+  z-index: var(--hhb-z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
+  width: 20rem;
+  max-width: calc(100vw - var(--hhb-space-8));
+  pointer-events: none;
 }
 
-.animate-slide-in {
-  animation: slideIn var(--hhb-duration-slow) var(--hhb-ease-out);
+.toast-card {
+  pointer-events: auto;
+  background: var(--hhb-color-bg-elevated);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius-lg);
+  box-shadow: var(--hhb-shadow-lg);
+  padding: var(--hhb-space-4);
+  cursor: pointer;
+}
+
+.toast-card__body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--hhb-space-3);
+}
+
+.toast-card__icon {
+  display: inline-flex;
+  margin-top: 0.125rem;
+  color: var(--hhb-color-primary);
+}
+
+.toast-card__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast-card__title {
+  margin: 0;
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-semibold);
+  color: var(--hhb-color-text);
+}
+
+.toast-card__text {
+  margin: var(--hhb-space-1) 0 0;
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+  line-height: var(--hhb-leading-normal);
+}
+
+.toast-card__dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--hhb-radius-sm);
+  background: none;
+  color: var(--hhb-color-text-muted);
+  cursor: pointer;
+  transition: background var(--hhb-transition), color var(--hhb-transition);
+}
+
+.toast-card__dismiss:hover {
+  background: var(--hhb-color-bg-sunken);
+  color: var(--hhb-color-text);
+}
+
+.toast-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hhb-space-2);
+  margin-top: var(--hhb-space-3);
+}
+
+.toast-enter-active,
+.toast-leave-active {
+  transition: opacity var(--hhb-transition-slow), transform var(--hhb-transition-slow);
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateX(100%);
 }
 
 .toast-leave-active {
@@ -213,9 +298,15 @@ async function handleAcceptInvite(notification: Doc<"notifications">) {
   width: 100%;
 }
 
-.toast-leave-to {
-  opacity: 0;
-  transform: translateX(100%);
-  transition: opacity var(--hhb-transition-slow), transform var(--hhb-transition-slow);
+.toast-move {
+  transition: transform var(--hhb-transition);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter-active,
+  .toast-leave-active,
+  .toast-move {
+    transition: none;
+  }
 }
 </style>

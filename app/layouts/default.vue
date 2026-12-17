@@ -244,7 +244,7 @@ if (typeof document !== "undefined") {
   align-items: center;
   justify-content: space-between;
   padding: 0 var(--hhb-space-4);
-  height: 56px;
+  height: var(--hhb-header-height);
   background: var(--hhb-color-bg-elevated);
   border-bottom: 1px solid var(--hhb-color-border);
 }
@@ -295,8 +295,8 @@ if (typeof document !== "undefined") {
 /* Left sidebar */
 .hhb-sidebar {
   position: sticky;
-  top: 56px;
-  height: calc(100dvh - 56px);
+  top: var(--hhb-header-height);
+  height: calc(100dvh - var(--hhb-header-height));
   align-self: flex-start;
   width: 275px;
   flex-shrink: 0;
@@ -307,11 +307,12 @@ if (typeof document !== "undefined") {
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
-  transition: width var(--hhb-transition-slow);
+  transition: width var(--hhb-transition-slow), padding var(--hhb-transition-slow);
 }
 
 .hhb-sidebar.is-collapsed {
   width: 60px;
+  padding-inline: var(--hhb-space-1);
 }
 
 .hhb-sidebar-section {
@@ -323,6 +324,7 @@ if (typeof document !== "undefined") {
   padding-bottom: var(--hhb-space-3);
   margin-bottom: var(--hhb-space-3);
   border-bottom: 1px solid var(--hhb-color-border);
+  transition: border-color var(--hhb-transition-slow);
 }
 
 .hhb-sidebar-toggle {
@@ -355,6 +357,7 @@ if (typeof document !== "undefined") {
 .hhb-sidebar-link {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--hhb-space-3);
   padding: var(--hhb-space-2) var(--hhb-space-3);
   border-radius: var(--hhb-radius);
@@ -362,7 +365,8 @@ if (typeof document !== "undefined") {
   color: var(--hhb-color-text-secondary);
   font-size: var(--hhb-text-sm);
   font-weight: var(--hhb-font-medium);
-  transition: all var(--hhb-transition);
+  transition: background var(--hhb-transition), color var(--hhb-transition),
+    gap var(--hhb-transition-slow);
   white-space: nowrap;
 }
 
@@ -386,24 +390,25 @@ if (typeof document !== "undefined") {
 }
 
 .hhb-sidebar-link__text {
-  transition: opacity var(--hhb-transition);
+  flex: 1 1 0%;
+  min-width: 0;
+  max-width: 20rem;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: opacity var(--hhb-transition-slow), max-width var(--hhb-transition-slow);
 }
 
 .is-collapsed .hhb-sidebar-link__text {
   opacity: 0;
-  width: 0;
-  overflow: hidden;
+  max-width: 0;
 }
 
 .is-collapsed .hhb-sidebar-link {
-  justify-content: center;
   gap: 0;
-  padding: var(--hhb-space-2);
 }
 
 .is-collapsed .hhb-sidebar-footer__toggle-row {
-  justify-content: center;
-  padding-inline: 0;
+  padding-right: calc(var(--hhb-space-2) + var(--hhb-space-1) / 2);
 }
 
 .is-collapsed .hhb-sidebar-section--switcher {
@@ -419,6 +424,7 @@ if (typeof document !== "undefined") {
   display: flex;
   justify-content: flex-end;
   padding: 0 var(--hhb-space-1) var(--hhb-space-2);
+  transition: padding var(--hhb-transition-slow);
 }
 
 .hhb-sidebar-footer__link {
@@ -542,7 +548,7 @@ if (typeof document !== "undefined") {
 /* Mobile nav overlay */
 .hhb-sidebar-overlay {
   position: fixed;
-  inset: 56px 0 0 0;
+  inset: var(--hhb-header-height) 0 0 0;
   background: var(--hhb-color-scrim);
   z-index: var(--hhb-z-overlay);
 }
@@ -555,7 +561,7 @@ if (typeof document !== "undefined") {
 
   .hhb-sidebar {
     position: fixed;
-    top: 56px;
+    top: var(--hhb-header-height);
     left: 0;
     bottom: 0;
     width: 240px;
@@ -568,15 +574,14 @@ if (typeof document !== "undefined") {
   }
   .hhb-sidebar.is-collapsed {
     width: 240px;
+    padding-inline: var(--hhb-space-2);
   }
   .is-collapsed .hhb-sidebar-link__text {
     opacity: 1;
-    width: auto;
-    overflow: visible;
+    max-width: 20rem;
   }
   .is-collapsed .hhb-sidebar-link {
-    justify-content: flex-start;
-    padding: var(--hhb-space-2) var(--hhb-space-3);
+    gap: var(--hhb-space-3);
   }
   .hhb-sidebar-toggle {
     display: none;
@@ -586,12 +591,14 @@ if (typeof document !== "undefined") {
     display: none;
   }
 
-  .hhb-app-main {
-    padding: var(--hhb-space-4);
-  }
-
   .hhb-content {
     max-width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .hhb-app-main {
+    padding: var(--hhb-space-4);
   }
 }
 </style>
