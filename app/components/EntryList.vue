@@ -7,6 +7,7 @@ import { formatCurrency, formatRelativeDate } from "~/utils/formatting";
 import CategoryBadge from "~/components/CategoryBadge.vue";
 import CategoryPicker from "~/components/CategoryPicker.vue";
 import ReceiptViewer from "~/components/ReceiptViewer.vue";
+import Icon from "~/components/Icon.vue";
 import type { Id, Doc } from "~~/convex/_generated/dataModel";
 import { useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
@@ -325,7 +326,7 @@ async function handleQuickCategorise(category: Category) {
     </div>
 
     <div v-if="entries.length === 0" class="hhb-empty-state">
-      <span class="hhb-empty-state__icon" aria-hidden="true">🧾</span>
+      <span class="hhb-empty-state__icon" aria-hidden="true"><Icon name="receipt" :size="32" /></span>
       <p class="hhb-empty-state__title">{{ hasFilters ? "No entries match your filters" : "No expenses yet" }}</p>
       <p class="hhb-empty-state__text">{{ hasFilters ? "Try clearing the filters above." : "Add your first expense to start tracking. Upload a receipt or enter it manually." }}</p>
     </div>
@@ -403,7 +404,7 @@ async function handleQuickCategorise(category: Category) {
                 title="View receipt"
                 @click.stop="openReceiptViewer(entry)"
               >
-                &#128206;
+                <Icon name="paperclip" :size="16" />
               </button>
               <button
                 v-if="entry.type === 'expense' && entry.isMine"
@@ -413,7 +414,7 @@ async function handleQuickCategorise(category: Category) {
                 title="Edit"
                 @click.stop="handleEdit(entry)"
               >
-                &#9998;
+                <Icon name="pencil" :size="16" />
               </button>
               <template v-if="entry.isPending && entry.type === 'expense' && !entry.isMine && requireApproval">
                 <button
@@ -421,14 +422,14 @@ async function handleQuickCategorise(category: Category) {
                   aria-label="Approve expense"
                   @click="handleApprove(entry)"
                 >
-                  &#10003;
+                  <Icon name="check" :size="16" />
                 </button>
                 <button
                   class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-entry__reject"
                   aria-label="Reject expense"
                   @click="handleReject(entry)"
                 >
-                  &#10007;
+                  <Icon name="x" :size="16" />
                 </button>
               </template>
               <template v-if="entry.type === 'settlement' && entry.isPending && !entry.isMine">
@@ -438,7 +439,7 @@ async function handleQuickCategorise(category: Category) {
                   title="Confirm you received this payment"
                   @click="handleConfirmSettlement(entry)"
                 >
-                  &#10003;
+                  <Icon name="check" :size="16" />
                 </button>
                 <button
                   class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-entry__reject"
@@ -446,7 +447,7 @@ async function handleQuickCategorise(category: Category) {
                   title="Cancel this settlement"
                   @click="handleCancelSettlement(entry)"
                 >
-                  &#10007;
+                  <Icon name="x" :size="16" />
                 </button>
               </template>
               <template v-if="entry.type === 'settlement' && entry.isPending && entry.isMine">
@@ -456,7 +457,7 @@ async function handleQuickCategorise(category: Category) {
                   title="Cancel this settlement"
                   @click="handleCancelSettlement(entry)"
                 >
-                  &#10007;
+                  <Icon name="x" :size="16" />
                 </button>
               </template>
             </div>

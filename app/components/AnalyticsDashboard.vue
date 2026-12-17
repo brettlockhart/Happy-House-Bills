@@ -6,6 +6,7 @@ import type { Id } from "~~/convex/_generated/dataModel";
 import { useCurrency } from "~/composables/useCurrency";
 import ReportBuilderModal from "~/components/ReportBuilderModal.vue";
 import GoalCard from "~/components/GoalCard.vue";
+import Icon from "~/components/Icon.vue";
 
 const {
   period,
@@ -82,9 +83,9 @@ const trendClass = (pct: number): string => {
 };
 
 const trendIcon = (pct: number): string => {
-  if (pct > 5) return "\u2191";
-  if (pct < -5) return "\u2193";
-  return "\u2192";
+  if (pct > 5) return "trending-up";
+  if (pct < -5) return "trending-down";
+  return "arrow-right";
 };
 
 function sparklinePoints(prices: number[]): string {
@@ -262,7 +263,7 @@ const balanceRows = computed(() => {
                   class="trend-row__change"
                   :class="trendClass(trend.priceChangePct)"
                 >
-                  {{ trendIcon(trend.priceChangePct) }}
+                  <Icon :name="trendIcon(trend.priceChangePct)" :size="14" />
                   {{ Math.abs(trend.priceChangePct) }}%
                 </span>
               </div>
@@ -317,7 +318,7 @@ const balanceRows = computed(() => {
               :class="severityClass(insight.severity)"
             >
               <span class="hhb-insight__icon" aria-hidden="true">
-                {{ insight.severity === 'warning' ? '⚠' : 'ℹ' }}
+                <Icon :name="insight.severity === 'warning' ? 'alert-triangle' : 'info'" :size="16" />
               </span>
               <span class="hhb-insight__message">{{ insight.message }}</span>
             </div>

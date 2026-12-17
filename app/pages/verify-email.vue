@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
+import Icon from "~/components/Icon.vue";
 
 const convexClient = useConvexClient();
 const status = ref<"loading" | "success" | "error" | "expired">("loading");
@@ -52,7 +53,7 @@ onMounted(async () => {
   <div class="verify-page">
     <div class="verify-card">
       <div class="verify-brand">
-        <span class="verify-brand__icon" aria-hidden="true">&#8962;</span>
+        <span class="verify-brand__icon" aria-hidden="true"><Icon name="home" :size="20" /></span>
         <span class="verify-brand__name">TallyDuo</span>
       </div>
 
@@ -62,7 +63,7 @@ onMounted(async () => {
       </div>
 
       <div v-else-if="status === 'success'" class="verify-state verify-state--success">
-        <div class="verify-state__icon" aria-hidden="true">&#10003;</div>
+        <div class="verify-state__icon" aria-hidden="true"><Icon name="check" :size="40" /></div>
         <h2>Email Verified!</h2>
         <p v-if="email">Your email <strong>{{ email }}</strong> has been verified.</p>
         <p v-else>Your email has been verified.</p>
@@ -71,7 +72,7 @@ onMounted(async () => {
       </div>
 
       <div v-else-if="status === 'expired'" class="verify-state verify-state--error">
-        <div class="verify-state__icon" aria-hidden="true">&#9888;</div>
+        <div class="verify-state__icon" aria-hidden="true"><Icon name="alert-triangle" :size="40" /></div>
         <h2>Link Expired</h2>
         <p>This verification link has expired or was already used.</p>
         <p class="verify-state__hint">Please sign in to TallyDuo and request a new verification link from Settings.</p>
@@ -79,7 +80,7 @@ onMounted(async () => {
       </div>
 
       <div v-else class="verify-state verify-state--error">
-        <div class="verify-state__icon" aria-hidden="true">&#9888;</div>
+        <div class="verify-state__icon" aria-hidden="true"><Icon name="alert-triangle" :size="40" /></div>
         <h2>Verification Failed</h2>
         <p>Something went wrong. Please try again.</p>
         <a href="/" class="verify-state__btn">Back to TallyDuo</a>

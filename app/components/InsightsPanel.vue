@@ -15,7 +15,7 @@
         :class="severityClass(insight.severity)"
       >
         <span class="insight-icon">
-          {{ insight.severity === 'warning' ? '⚠' : 'ℹ' }}
+          <Icon :name="insight.severity === 'warning' ? 'alert-triangle' : 'info'" :size="16" />
         </span>
         <span class="insight-message">{{ insight.message }}</span>
       </div>
@@ -37,6 +37,7 @@
 import { computed, ref } from "vue";
 import { useAnalytics } from "~/composables/useAnalytics";
 import ReportBuilderModal from "~/components/ReportBuilderModal.vue";
+import Icon from "~/components/Icon.vue";
 
 const {
   isPending,

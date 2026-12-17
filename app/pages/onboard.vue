@@ -3,6 +3,7 @@ import { ref, computed } from "vue";
 import { useCurrency } from "~/composables/useCurrency";
 import { useAuth } from "~/composables/useAuth";
 import { useSeedPreferences } from "~/composables/useSeedPreferences";
+import Icon from "~/components/Icon.vue";
 
 const { currencies, currencyMeta, orgCurrency } = useCurrency();
 const { signOut } = useAuth();
@@ -89,12 +90,12 @@ const isSubmitting = ref(false);
 const errorMessage = ref("");
 
 const householdTypes: Array<{ value: string; label: string; icon: string; desc: string }> = [
-  { value: "couples", label: "Couple", icon: "💑", desc: "Married or partnered, sharing all expenses" },
-  { value: "coparenting", label: "Co-parenting", icon: "👨‍👧", desc: "Shared expenses for a child with an ex" },
-  { value: "flatmates", label: "Flatmates", icon: "🏠", desc: "Rent, utilities, groceries" },
-  { value: "family", label: "Family", icon: "👨‍👩‍👧‍👦", desc: "Parents + children sharing costs" },
-  { value: "business", label: "Business", icon: "💼", desc: "Business partners, shared project" },
-  { value: "custom", label: "Custom", icon: "⚙️", desc: "Any other shared expense arrangement" },
+  { value: "couples", label: "Couple", icon: "heart", desc: "Married or partnered, sharing all expenses" },
+  { value: "coparenting", label: "Co-parenting", icon: "users", desc: "Shared expenses for a child with an ex" },
+  { value: "flatmates", label: "Flatmates", icon: "home", desc: "Rent, utilities, groceries" },
+  { value: "family", label: "Family", icon: "users", desc: "Parents + children sharing costs" },
+  { value: "business", label: "Business", icon: "briefcase", desc: "Business partners, shared project" },
+  { value: "custom", label: "Custom", icon: "settings", desc: "Any other shared expense arrangement" },
 ];
 
 const { createOrg, invitePartner } = useOrgs();
@@ -142,7 +143,7 @@ async function handleCreateHousehold() {
   <div class="onboard-page">
     <div class="onboard-container">
       <div class="onboard-brand">
-        <span class="onboard-brand__icon" aria-hidden="true">&#8962;</span>
+        <span class="onboard-brand__icon" aria-hidden="true"><Icon name="home" :size="20" /></span>
         <span class="onboard-brand__name">TallyDuo</span>
         <button class="onboard-logout" @click="handleSignOut">Sign Out</button>
       </div>
@@ -166,7 +167,7 @@ async function handleCreateHousehold() {
                 :class="{ 'is-selected': householdType === t.value }"
                 @click="householdType = t.value"
               >
-                <span class="household-type-card__icon">{{ t.icon }}</span>
+                <span class="household-type-card__icon"><Icon :name="t.icon" :size="24" /></span>
                 <span class="household-type-card__label">{{ t.label }}</span>
                 <span class="household-type-card__desc">{{ t.desc }}</span>
               </button>

@@ -5,9 +5,9 @@
         <img :src="p.url" :alt="`Receipt section ${i + 1} of ${previews.length}`" class="photo-thumb__img">
         <span class="photo-thumb__number">{{ i + 1 }}</span>
         <div class="photo-thumb__controls">
-          <button type="button" :disabled="i === 0" :aria-label="`Move receipt section ${i + 1} earlier`" @click="movePhoto(i, -1)">‹</button>
-          <button type="button" :disabled="i === previews.length - 1" :aria-label="`Move receipt section ${i + 1} later`" @click="movePhoto(i, 1)">›</button>
-          <button type="button" class="photo-thumb__remove" :aria-label="`Remove receipt section ${i + 1}`" @click="removePhoto(i)">×</button>
+          <button type="button" :disabled="i === 0" :aria-label="`Move receipt section ${i + 1} earlier`" @click="movePhoto(i, -1)"><Icon name="chevron-left" :size="16" /></button>
+          <button type="button" :disabled="i === previews.length - 1" :aria-label="`Move receipt section ${i + 1} later`" @click="movePhoto(i, 1)"><Icon name="chevron-right" :size="16" /></button>
+          <button type="button" class="photo-thumb__remove" :aria-label="`Remove receipt section ${i + 1}`" @click="removePhoto(i)"><Icon name="x" :size="16" /></button>
         </div>
       </div>
     </div>
@@ -15,12 +15,12 @@
     <div class="upload-actions">
       <label class="upload-label">
         <input type="file" accept="image/*" capture="environment" aria-describedby="receipt-upload-error" @change="handleFileSelect">
-        <span class="upload-icon" aria-hidden="true">📷</span>
+        <span class="upload-icon" aria-hidden="true"><Icon name="camera" :size="20" /></span>
         <span class="upload-text">Take photo</span>
       </label>
       <label class="upload-label">
         <input type="file" accept="image/*" multiple aria-describedby="receipt-upload-error" @change="handleFileSelect">
-        <span class="upload-icon" aria-hidden="true">🖼️</span>
+        <span class="upload-icon" aria-hidden="true"><Icon name="image" :size="20" /></span>
         <span class="upload-text">Choose photos</span>
       </label>
     </div>
@@ -32,6 +32,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from "vue";
+import Icon from "~/components/Icon.vue";
 
 const MAX_PHOTOS = 4;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/heic"];

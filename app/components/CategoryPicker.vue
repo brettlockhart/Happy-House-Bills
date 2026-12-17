@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { useCategories } from "~/composables/useAdvancedFeatures";
 import type { Doc } from "~~/convex/_generated/dataModel";
+import Icon from "~/components/Icon.vue";
 
 type Category = Doc<"categories">;
 
@@ -93,7 +94,7 @@ async function handleCreate() {
     <div class="hhb-modal category-picker" role="dialog" aria-modal="true" aria-label="Select category">
       <div class="picker-header">
         <h2 class="hhb-text-lg hhb-font-semibold">Select Category</h2>
-        <button type="button" class="hhb-btn hhb-btn-sm hhb-btn-ghost" @click="close">✕</button>
+        <button type="button" class="hhb-btn hhb-btn--sm hhb-btn--ghost" @click="close"><Icon name="x" :size="16" /></button>
       </div>
 
       <input

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onUnmounted } from "vue";
+import Icon from "~/components/Icon.vue";
 
 interface SplitPerson {
   id: string;
@@ -258,7 +259,7 @@ if (typeof window !== "undefined") {
           :aria-label="person.locked ? 'Unlock' : 'Lock'"
           @click="toggleLock(i)"
         >
-          {{ person.locked ? '🔒' : '🔓' }}
+          <Icon :name="person.locked ? 'lock' : 'unlock'" :size="14" />
         </button>
       </div>
     </div>

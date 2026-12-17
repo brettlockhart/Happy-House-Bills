@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useToast } from "~/composables/useToast";
+import Icon from "~/components/Icon.vue";
 
 const { toasts, dismiss } = useToast();
 </script>
@@ -16,14 +17,14 @@ const { toasts, dismiss } = useToast();
           role="status"
         >
           <span class="toast__icon" aria-hidden="true">
-            {{ toast.variant === "error" ? "\u26A0" : toast.variant === "info" ? "\u2139" : "\u2713" }}
+            <Icon :name="toast.variant === 'error' ? 'alert-triangle' : toast.variant === 'info' ? 'info' : 'check'" :size="16" />
           </span>
           <span class="toast__message">{{ toast.message }}</span>
           <button
             class="toast__close"
             aria-label="Dismiss"
             @click="dismiss(toast.id)"
-          >&#10005;</button>
+          ><Icon name="x" :size="14" /></button>
         </div>
       </TransitionGroup>
     </div>

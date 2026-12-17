@@ -6,6 +6,7 @@ import { api, internal } from "~~/convex/_generated/api";
 import { watch, onMounted, ref, computed, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
 import type { Doc } from "~~/convex/_generated/dataModel";
+import Icon from "~/components/Icon.vue";
 
 interface ToastAction {
   label: string;
@@ -82,13 +83,13 @@ function getTypeIcon(type: Doc<"notifications">["type"]) {
     case "expense_pending":
     case "expense_approved":
     case "expense_rejected":
-      return "💰";
+      return "banknote";
     case "settlement_created":
-      return "💸";
+      return "receipt";
     case "invite_sent":
-      return "👤";
+      return "user";
     case "goal_alert":
-      return "🎯";
+      return "target";
   }
 }
 
@@ -96,8 +97,8 @@ function buildActions(notification: Doc<"notifications">): ToastAction[] {
   switch (notification.type) {
     case "expense_pending":
       return [
-        { label: "Approve", icon: "✓", variant: "primary" as const, handler: () => handleApprove(notification) },
-        { label: "Reject", icon: "✕", variant: "destructive" as const, handler: () => handleReject(notification) },
+        { label: "Approve", icon: "check", variant: "primary" as const, handler: () => handleApprove(notification) },
+        { label: "Reject", icon: "x", variant: "destructive" as const, handler: () => handleReject(notification) },
       ];
     case "expense_approved":
       return [
@@ -113,7 +114,7 @@ function buildActions(notification: Doc<"notifications">): ToastAction[] {
       ];
     case "invite_sent":
       return [
-        { label: "Accept", icon: "👤", variant: "primary" as const, handler: () => handleAcceptInvite(notification) },
+        { label: "Accept", icon: "user", variant: "primary" as const, handler: () => handleAcceptInvite(notification) },
       ];
     default:
       return [];
@@ -162,7 +163,7 @@ async function handleAcceptInvite(notification: Doc<"notifications">) {
         @click="dismiss(toast.id)"
       >
         <div class="flex items-start gap-3">
-          <span class="text-xl mt-0.5">{{ getTypeIcon(toast.type) }}</span>
+          <span class="mt-0.5"><Icon :name="getTypeIcon(toast.type)" :size="20" /></span>
           <div class="flex-1 min-w-0">
             <p class="font-medium text-gray-900 dark:text-white">{{ toast.title }}</p>
             <p class="text-sm text-gray-600 dark:text-gray-300 mt-0.5">{{ toast.body }}</p>
@@ -172,9 +173,7 @@ async function handleAcceptInvite(notification: Doc<"notifications">) {
             aria-label="Dismiss"
             @click.stop="dismiss(toast.id)"
           >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            <Icon name="x" :size="18" />
           </button>
         </div>
         <div v-if="toast.actions?.length" class="flex gap-2 mt-3">

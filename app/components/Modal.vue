@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, nextTick, onUnmounted } from "vue";
+import Icon from "~/components/Icon.vue";
 
 const props = withDefaults(defineProps<{
   isOpen: boolean;
@@ -134,7 +135,7 @@ onUnmounted(() => {
             class="hhb-modal__close"
             aria-label="Close"
             @click="emit('close')"
-          >&#10005;</button>
+          ><Icon name="x" :size="18" /></button>
         </div>
         <div class="hhb-modal__body">
           <slot />

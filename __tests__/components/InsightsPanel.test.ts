@@ -77,9 +77,9 @@ describe("InsightsPanel.vue", () => {
     ];
     const { default: InsightsPanel } = await import("../../app/components/InsightsPanel.vue");
     const wrapper = mount(InsightsPanel);
-    const icons = wrapper.findAll(".insight-icon");
-    expect(icons[0].text()).toContain("⚠");
-    expect(icons[1].text()).toContain("ℹ");
+    const icons = wrapper.findAll(".insight-icon svg");
+    expect(icons[0].attributes("data-icon")).toBe("alert-triangle");
+    expect(icons[1].attributes("data-icon")).toBe("info");
   });
 
   it("unknown severity falls back to info class", async () => {

@@ -23,10 +23,10 @@
           </div>
           <p v-if="ocrState.status === 'error'" class="ocr-error" role="alert">{{ ocrState.error }}</p>
           <p v-if="ocrState.result?.lowConfidence && !liveTotalMismatch" class="ocr-warning">
-            ⚠️ Please verify the scanned values before saving.
+            <Icon name="alert-triangle" :size="16" /> Please verify the scanned values before saving.
           </p>
           <div v-if="liveTotalMismatch" class="ocr-mismatch" role="alert">
-            <p class="ocr-mismatch__title">⚠️ Total doesn't match line items</p>
+            <p class="ocr-mismatch__title"><Icon name="alert-triangle" :size="16" /> Total doesn't match line items</p>
             <p class="ocr-mismatch__detail">
               Receipt total: <strong>{{ formatCurrency(ocrState.result?.total ?? 0) }}</strong>
               · Items add up to: <strong>{{ formatCurrency(liveItemsTotal) }}</strong>
@@ -61,7 +61,7 @@
         />
 
         <p v-if="!props.expense && ocrState.status === 'done' && ocrSourceLabel" class="ocr-source">
-          <span class="hhb-badge" :class="ocrSourceLabel.cls">{{ ocrSourceLabel.text }}</span>
+          <span class="hhb-badge" :class="ocrSourceLabel.cls"><Icon name="check" :size="12" /> {{ ocrSourceLabel.text }}</span>
         </p>
 
         <div class="hhb-field hhb-amount-hero">
@@ -106,7 +106,7 @@
             <p v-if="datePreview && !isDateAmbiguous" class="date-preview">{{ datePreview }}</p>
             <p v-if="dateWarning" class="date-warning">{{ dateWarning }}</p>
             <div v-if="isDateAmbiguous" class="date-ambiguous" role="alert">
-              <p class="date-ambiguous__title">⚠️ Ambiguous date. Please confirm</p>
+              <p class="date-ambiguous__title"><Icon name="alert-triangle" :size="16" /> Ambiguous date. Please confirm</p>
               <p class="date-ambiguous__text">
                 Read as: <strong>{{ datePreview }}</strong>
               </p>
@@ -198,7 +198,7 @@
                     >
                     <label class="hhb-line-item-edit__personal" :title="'Mark item as personal'">
                       <input v-model="item.isPersonal" type="checkbox" class="hhb-line-item-personal-checkbox">
-                      <span class="hhb-line-item-personal-icon">&#128100;</span>
+                      <span class="hhb-line-item-personal-icon"><Icon name="user" :size="16" /></span>
                     </label>
                     <button
                       v-if="pendingRemoveIndex !== i"
@@ -207,7 +207,7 @@
                       aria-label="Remove line item"
                       @click="pendingRemoveIndex = i"
                     >
-                      &#10007;
+                      <Icon name="x" :size="16" />
                     </button>
                     <template v-else>
                       <button
@@ -216,7 +216,7 @@
                         aria-label="Cancel remove"
                         @click="pendingRemoveIndex = null"
                       >
-                        &#10007;
+                        <Icon name="x" :size="16" />
                       </button>
                       <button
                         type="button"
@@ -224,7 +224,7 @@
                         aria-label="Confirm remove"
                         @click="removeLineItem(i)"
                       >
-                        &#10003;
+                        <Icon name="check" :size="16" />
                       </button>
                     </template>
                   </li>
@@ -291,7 +291,7 @@
             class="hhb-btn hhb-btn--sm hhb-btn--ghost hhb-delete-btn"
             @click="confirmDelete = true"
           >
-            &#128465; Delete expense
+            <Icon name="trash" :size="16" /> Delete expense
           </button>
           <div v-else class="hhb-delete-confirm">
             <p class="hhb-delete-confirm__text">Are you sure? This cannot be undone.</p>
@@ -328,6 +328,7 @@ import { useModalFocus } from "~/composables/useModalFocus";
 import CategoryPicker from "~/components/CategoryPicker.vue";
 import CategoryBadge from "~/components/CategoryBadge.vue";
 import ReceiptUploader from "~/components/ReceiptUploader.vue";
+import Icon from "~/components/Icon.vue";
 import { formatCurrency } from "~/utils/formatting";
 import { isValidReceiptDate, isAmbiguousDate, formatDatePreference } from "~/composables/useDateFormat";
 import { useConvexClient } from "convex-vue";
@@ -684,7 +685,7 @@ const ocrSourceLabel = computed(() => {
   const source = currentOcrResult?.source;
   if (!source) return null;
   return source === "openrouter"
-    ? { text: "✓ Read with AI (OpenRouter)", cls: "hhb-badge--success" }
+    ? { text: "Read with AI (OpenRouter)", cls: "hhb-badge--success" }
     : null;
 });
 

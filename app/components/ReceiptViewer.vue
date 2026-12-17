@@ -3,6 +3,7 @@ import { ref, watch, onUnmounted, computed } from "vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import type { Id } from "~~/convex/_generated/dataModel";
+import Icon from "~/components/Icon.vue";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -98,7 +99,7 @@ if (typeof window !== "undefined") {
           aria-label="Close"
           @click="close"
         >
-          &#10005;
+          <Icon name="x" :size="20" />
         </button>
         <div v-if="loading" class="receipt-viewer__empty">
           <p>Loading receipt…</p>
@@ -120,7 +121,7 @@ if (typeof window !== "undefined") {
               aria-label="Previous image"
               @click.stop="prev"
             >
-              &#8592;
+              <Icon name="arrow-left" :size="20" />
             </button>
             <span class="receipt-viewer__counter">
               {{ currentUrl + 1 }} / {{ urls.length }}
@@ -131,7 +132,7 @@ if (typeof window !== "undefined") {
               aria-label="Next image"
               @click.stop="next"
             >
-              &#8594;
+              <Icon name="arrow-right" :size="20" />
             </button>
           </div>
           <button

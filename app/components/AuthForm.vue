@@ -2,6 +2,7 @@
 import { reactive, ref } from "vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
+import Icon from "~/components/Icon.vue";
 
 const emit = defineEmits<{
   (e: "authenticated", user: {
@@ -254,7 +255,7 @@ async function handleResendVerifyLink() {
 <template>
   <div class="auth-form">
     <div class="auth-form__brand">
-      <span class="auth-form__icon" aria-hidden="true">&#8962;</span>
+      <span class="auth-form__icon" aria-hidden="true"><Icon name="home" :size="24" /></span>
       <span class="auth-form__name">TallyDuo</span>
     </div>
     <p class="auth-form__tagline">Two people, one tally. Settle up, stress-free.</p>
@@ -262,7 +263,7 @@ async function handleResendVerifyLink() {
     <div class="auth-form__card">
       <!-- Password changed in another tab -->
       <div v-if="passwordChangedInOtherTab" class="auth-form__password-changed">
-        <div class="auth-form__password-changed__icon" aria-hidden="true">&#10003;</div>
+        <div class="auth-form__password-changed__icon" aria-hidden="true"><Icon name="check" :size="40" /></div>
         <h2>Password Changed</h2>
         <p>Your password was reset in another tab. Please sign in with your new password.</p>
         <button type="button" class="auth-form__submit" @click="dismissPasswordChanged">
@@ -277,7 +278,7 @@ async function handleResendVerifyLink() {
 
       <!-- Email verification — link based -->
       <div v-if="showVerify" class="auth-form__form">
-        <div class="auth-form__verify-icon" aria-hidden="true">&#9993;</div>
+        <div class="auth-form__verify-icon" aria-hidden="true"><Icon name="mail" :size="40" /></div>
         <p class="auth-form__verify-text">
           We sent a verification link to <strong>{{ currentSession?.email }}</strong>.
         </p>
@@ -341,13 +342,13 @@ async function handleResendVerifyLink() {
             {{ forgotLoading ? "Sending..." : "Send Reset Link" }}
           </button>
           <button type="button" class="auth-form__toggle-btn" @click="closeForgot">
-            &larr; Back to sign in
+            <Icon name="arrow-left" :size="14" /> Back to sign in
           </button>
         </div>
 
         <!-- Forgot password sent — success state -->
         <div v-else-if="showForgot && forgotSent && !forgotExpired" class="auth-form__verify">
-          <div class="auth-form__verify-icon" aria-hidden="true">&#9993;</div>
+          <div class="auth-form__verify-icon" aria-hidden="true"><Icon name="mail" :size="40" /></div>
           <p class="auth-form__verify-text">
             Check your email
           </p>
@@ -376,13 +377,13 @@ async function handleResendVerifyLink() {
             {{ forgotLoading ? "Sending..." : "Resend Email" }}
           </button>
           <button type="button" class="auth-form__toggle-btn" @click="closeForgot">
-            &larr; Back to sign in
+            <Icon name="arrow-left" :size="14" /> Back to sign in
           </button>
         </div>
 
         <!-- Forgot password link expired -->
         <div v-else-if="showForgot && forgotExpired" class="auth-form__verify">
-          <div class="auth-form__verify-icon auth-form__verify-icon--expired" aria-hidden="true">&#9888;</div>
+          <div class="auth-form__verify-icon auth-form__verify-icon--expired" aria-hidden="true"><Icon name="alert-triangle" :size="40" /></div>
           <p class="auth-form__verify-text">Link expired</p>
           <p class="auth-form__verify-subtext">
             The password reset link has expired. Please request a new one.
@@ -396,7 +397,7 @@ async function handleResendVerifyLink() {
             {{ forgotLoading ? "Sending..." : "Send New Link" }}
           </button>
           <button type="button" class="auth-form__toggle-btn" @click="closeForgot">
-            &larr; Back to sign in
+            <Icon name="arrow-left" :size="14" /> Back to sign in
           </button>
         </div>
 
@@ -435,7 +436,7 @@ async function handleResendVerifyLink() {
                 :aria-label="showPassword ? 'Hide password' : 'Show password'"
                 @click="showPassword = !showPassword"
               >
-                {{ showPassword ? '🙈' : '👁' }}
+                <Icon :name="showPassword ? 'eye-off' : 'eye'" :size="18" />
               </button>
             </div>
             <div v-if="mode === 'signup' && form.password" class="auth-form__pw-strength">

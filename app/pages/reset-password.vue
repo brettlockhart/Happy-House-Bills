@@ -2,6 +2,7 @@
 import { ref, computed } from "vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
+import Icon from "~/components/Icon.vue";
 
 const convexClient = useConvexClient();
 const token = ref("");
@@ -12,13 +13,13 @@ const success = ref(false);
 const showPassword = ref(false);
 
 const passwordScore = ref(0);
-const passwordErrors = ref<string[]>([]);
+const passwordChecks = ref<Array<{ label: string; met: boolean }>>([]);
 
 function onPasswordInput() {
   const pwd = newPassword.value;
   if (!pwd || pwd.length < 1) {
     passwordScore.value = 0;
-    passwordErrors.value = [];
+    passwordChecks.value = [];
     return;
   }
   let score = 0;
@@ -30,11 +31,11 @@ function onPasswordInput() {
   passwordScore.value = Math.min(score, 4);
 
   // Always show requirements with check/cross state
-  passwordErrors.value = [
-    pwd.length >= 8 ? "✓ At least 8 characters" : "✗ At least 8 characters",
-    /[A-Z]/.test(pwd) ? "✓ Add an uppercase letter" : "✗ Add an uppercase letter",
-    /[a-z]/.test(pwd) ? "✓ Add a lowercase letter" : "✗ Add a lowercase letter",
-    /[0-9]/.test(pwd) ? "✓ Add a number" : "✗ Add a number",
+  passwordChecks.value = [
+    { label: "At least 8 characters", met: pwd.length >= 8 },
+    { label: "Add an uppercase letter", met: /[A-Z]/.test(pwd) },
+    { label: "Add a lowercase letter", met: /[a-z]/.test(pwd) },
+    { label: "Add a number", met: /[0-9]/.test(pwd) },
   ];
 }
 
@@ -101,12 +102,12 @@ function goToApp() {
   <div class="reset-page">
     <div class="reset-card">
       <div class="reset-brand">
-        <span class="reset-brand__icon" aria-hidden="true">&#8962;</span>
+        <span class="reset-brand__icon" aria-hidden="true"><Icon name="home" :size="20" /></span>
         <span class="reset-brand__name">TallyDuo</span>
       </div>
 
       <div v-if="success" class="reset-success">
-        <div class="reset-success__icon" aria-hidden="true">&#10003;</div>
+        <div class="reset-success__icon" aria-hidden="true"><Icon name="check" :size="40" /></div>
         <h2>Password Reset!</h2>
         <p>Your password has been updated successfully.</p>
         <p class="reset-success__hint">
@@ -144,7 +145,7 @@ function goToApp() {
               :aria-label="showPassword ? 'Hide password' : 'Show password'"
               @click="showPassword = !showPassword"
             >
-              {{ showPassword ? '🙈' : '👁' }}
+              <Icon :name="showPassword ? 'eye-off' : 'eye'" :size="18" />
             </button>
           </div>
           <div v-if="newPassword" class="reset-pw-strength">
@@ -153,8 +154,10 @@ function goToApp() {
             </div>
             <span class="reset-pw-label" :class="'label-' + passwordStrengthClass">{{ passwordStrengthLabel }}</span>
           </div>
-          <ul v-if="newPassword && passwordErrors.length > 0" class="reset-pw-hints" :class="{ 'all-good': passwordErrors.every(e => e.startsWith('✓')) }">
-            <li v-for="err in passwordErrors" :key="err" :class="err.startsWith('✓') ? 'hint-done' : ''">{{ err }}</li>
+          <ul v-if="newPassword && passwordChecks.length > 0" class="reset-pw-hints" :class="{ 'all-good': passwordChecks.every(c => c.met) }">
+            <li v-for="check in passwordChecks" :key="check.label" :class="check.met ? 'hint-done' : ''">
+              <Icon :name="check.met ? 'check' : 'x'" :size="14" /> {{ check.label }}
+            </li>
           </ul>
         </div>
 
@@ -312,6 +315,9 @@ function goToApp() {
 }
 
 .reset-pw-hints li {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-1);
   margin: 2px 0;
 }
 
