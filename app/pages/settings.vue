@@ -22,12 +22,12 @@ const showImportModal = ref(false);
 
 const activeSettingsTab = ref("household");
 const settingsTabs = [
-  { id: "household", label: "Household", icon: "home" },
-  { id: "preferences", label: "Preferences", icon: "settings" },
-  { id: "rules", label: "Rules", icon: "shield-check" },
-  { id: "account", label: "Account", icon: "user" },
-  { id: "data", label: "Data", icon: "download" },
-  { id: "danger", label: "Danger", icon: "alert-triangle" },
+  { id: "household", label: "Household" },
+  { id: "preferences", label: "Preferences" },
+  { id: "rules", label: "Rules" },
+  { id: "account", label: "Account" },
+  { id: "data", label: "Data" },
+  { id: "danger", label: "Danger" },
 ] as const;
 
 const isHouseholdAdmin = computed(() => {
@@ -1310,7 +1310,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 }
 
 .settings-section__title {
-  font-size: var(--hhb-text-base);
+  font-size: var(--hhb-text-lg);
   font-weight: var(--hhb-font-semibold);
   letter-spacing: var(--hhb-letter-tight);
   margin: 0 0 var(--hhb-space-3);
@@ -1540,7 +1540,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--hhb-space-4);
-  padding: var(--hhb-space-3) 0;
+  padding: var(--hhb-space-4) 0;
   border-bottom: 1px solid var(--hhb-color-border);
 }
 
@@ -1557,9 +1557,10 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 }
 
 .settings-field__desc {
-  font-size: var(--hhb-text-xs);
+  font-size: var(--hhb-text-sm);
   font-weight: var(--hhb-font-normal);
   color: var(--hhb-color-text-secondary);
+  line-height: var(--hhb-leading-normal);
 }
 
 .settings-slider {
@@ -1789,9 +1790,6 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 }
 
 @media (max-width: 640px) {
-  .hhb-page {
-    padding: var(--hhb-space-3);
-  }
   .settings-section {
     padding-bottom: var(--hhb-space-4);
   }

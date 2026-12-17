@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import Icon from "~/components/Icon.vue";
 
 interface TabItem {
   readonly id: string;
   readonly label: string;
-  readonly icon?: string;
 }
 
 const props = withDefaults(defineProps<{
@@ -81,7 +79,6 @@ function onKeydown(event: KeyboardEvent, index: number) {
       @click="select(tab.id)"
       @keydown="onKeydown($event, index)"
     >
-      <Icon v-if="tab.icon" :name="tab.icon" :size="16" />
       <span>{{ tab.label }}</span>
     </button>
   </div>

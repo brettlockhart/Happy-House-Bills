@@ -431,7 +431,7 @@ if (typeof document !== "undefined") {
 /* Main content — centered, max-width 900px */
 .hhb-app-main {
   flex: 1;
-  padding: var(--hhb-space-6) var(--hhb-space-4);
+  padding: var(--hhb-space-6);
   overflow-y: auto;
 }
 
@@ -587,7 +587,7 @@ if (typeof document !== "undefined") {
   }
 
   .hhb-app-main {
-    padding: var(--hhb-space-4) var(--hhb-space-3);
+    padding: var(--hhb-space-4);
   }
 
   .hhb-content {

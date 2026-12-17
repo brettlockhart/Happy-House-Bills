@@ -452,12 +452,6 @@ async function handleAIReviewDismiss(id: string) {
 }
 
 @media (max-width: 640px) {
-  .hhb-page {
-    padding: var(--hhb-space-3);
-  }
-  .hhb-page-header--dashboard {
-    padding: var(--hhb-space-3);
-  }
   .verify-nag {
     flex-wrap: wrap;
     gap: var(--hhb-space-1);
