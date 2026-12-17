@@ -315,11 +315,13 @@ Use `.hhb-btn` with one style modifier. Never recreate button styling in scoped 
 Buttons include an inline `Icon` plus a text label where helpful; icon-only buttons require
 an `aria-label`.
 
-Buttons use a subtle vertical gradient background from the `--hhb-btn-*` gradient tokens, a
-solid 1 px border and `--hhb-radius`. On hover (and focus/hover rollover) a slow, subtle light
-sweep travels around the border via the `::before` masked ring (`hhb-btn-border-sweep`
-animation); the base solid border remains visible when animation is disabled by reduced-motion
-preferences.
+Buttons use a subtle vertical gradient background from the `--hhb-btn-*` gradient tokens with
+a solid 1 px border and `--hhb-radius`. Hover and active states use the matching hover
+gradient tokens and border colours. On hover (rollover) a subtle light sweep plays **once**
+around the border via the `::before` masked ring (`hhb-btn-border-sweep`, 1.2 s ease-out, one
+iteration — never looping). The sweep colour comes from `--hhb-btn-border-sweep` (light
+watermelon in light mode, `currentColor` in dark mode); the base solid border remains visible
+when reduced-motion disables the animation.
 
 ### 9.2 Tabs (`AppTabs`)
 
