@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick } from "vue";
-import { useConvexClient } from "convex-vue";
+import { ref, computed, watch, onUnmounted, nextTick } from "vue";
+import { useConvexClient, useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import Icon from "~/components/Icon.vue";
 
@@ -53,14 +53,14 @@ onUnmounted(() => {
     window.removeEventListener("resize", positionDropdown);
   }
 });
-const households = ref<Array<{
+const orgsQuery = useConvexQuery(api.functions.orgs.getOrgs, {});
+const households = computed(() => (orgsQuery.data.value ?? []) as Array<{
   _id: string;
   name: string;
   householdType: string;
   householdDescription: string | null;
   role: string;
-}>>([]);
-const loading = ref(true);
+}>);
 const showCreateForm = ref(false);
 const newHouseholdName = ref("");
 const newHouseholdType = ref("custom");
@@ -91,30 +91,22 @@ function householdTypeIcon(type: string): string {
   return householdTypes.find((t) => t.value === type)?.icon || "settings";
 }
 
-async function loadHouseholds() {
-  loading.value = true;
-  try {
-    households.value = await convexClient.query(api.functions.orgs.getOrgs, {}) as typeof households.value;
-    // Validate stored household ID — fall back if stale
-    if (activeHouseholdId.value && !households.value.find((h) => h._id === activeHouseholdId.value)) {
-      activeHouseholdId.value = null;
-    }
-    if (!activeHouseholdId.value && households.value.length > 0) {
-      activeHouseholdId.value = households.value[0]!._id;
-    }
-    saveActive();
-  } catch {
-    // Non-critical
-  } finally {
-    loading.value = false;
-  }
-}
-
 function saveActive() {
   if (typeof localStorage !== "undefined" && activeHouseholdId.value) {
     localStorage.setItem("tallyduo-active-household", activeHouseholdId.value);
   }
 }
+
+watch(households, (list) => {
+  if (!orgsQuery.data.value) return;
+  if (activeHouseholdId.value && !list.find((h) => h._id === activeHouseholdId.value)) {
+    activeHouseholdId.value = null;
+  }
+  if (!activeHouseholdId.value && list.length > 0) {
+    activeHouseholdId.value = list[0]!._id;
+  }
+  saveActive();
+}, { immediate: true });
 
 const activeHousehold = computed(() => {
   return households.value.find((h) => h._id === activeHouseholdId.value);
@@ -139,7 +131,6 @@ async function handleCreateHousehold() {
       householdType: newHouseholdType.value,
       householdDescription: newHouseholdDescription.value.trim() || undefined,
     });
-    await loadHouseholds();
     showCreateForm.value = false;
     newHouseholdName.value = "";
     newHouseholdDescription.value = "";
@@ -149,8 +140,6 @@ async function handleCreateHousehold() {
     creating.value = false;
   }
 }
-
-onMounted(loadHouseholds);
 </script>
 
 <template>
@@ -289,13 +278,12 @@ onMounted(loadHouseholds);
   flex: 1;
   min-width: 0;
   max-width: 20rem;
-  max-height: 3rem;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 0;
-  transition: opacity var(--hhb-transition-slow), max-width var(--hhb-transition-slow),
-    max-height var(--hhb-transition-slow);
+  white-space: nowrap;
+  transition: opacity var(--hhb-transition-slow), max-width var(--hhb-transition-slow);
 }
 
 .household-switcher__name {
@@ -479,10 +467,6 @@ onMounted(loadHouseholds);
   max-width: 0;
 }
 
-.household-switcher.is-collapsed .household-switcher__info {
-  max-height: 0;
-}
-
 @media (max-width: 768px) {
   .household-switcher.is-collapsed .household-switcher__btn {
     padding: var(--hhb-space-2) var(--hhb-space-3);
@@ -492,7 +476,6 @@ onMounted(loadHouseholds);
   .household-switcher.is-collapsed .household-switcher__info {
     opacity: 1;
     max-width: 20rem;
-    max-height: 3rem;
   }
 
   .household-switcher.is-collapsed .household-switcher__chevron {

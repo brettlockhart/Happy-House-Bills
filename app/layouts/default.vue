@@ -189,7 +189,9 @@ if (typeof document !== "undefined") {
               :aria-expanded="!isSidebarCollapsed"
               @click="toggleSidebar"
             >
-              <Icon :name="isSidebarCollapsed ? 'chevron-right' : 'chevron-left'" :size="16" />
+              <span class="hhb-sidebar-toggle__icon" :class="{ 'is-collapsed': isSidebarCollapsed }" aria-hidden="true">
+                <Icon name="chevron-left" :size="16" />
+              </span>
             </button>
           </div>
           <NuxtLink to="/settings" class="hhb-sidebar-link hhb-sidebar-footer__link" active-class="is-active" :title="isSidebarCollapsed ? 'Settings' : ''" @click="closeMobileNav">
@@ -348,6 +350,15 @@ if (typeof document !== "undefined") {
   border-color: var(--hhb-color-border-strong);
 }
 
+.hhb-sidebar-toggle__icon {
+  display: inline-flex;
+  transition: transform var(--hhb-transition-slow);
+}
+
+.hhb-sidebar-toggle__icon.is-collapsed {
+  transform: rotate(180deg);
+}
+
 .hhb-sidebar-nav {
   display: flex;
   flex-direction: column;
@@ -409,10 +420,6 @@ if (typeof document !== "undefined") {
 
 .is-collapsed .hhb-sidebar-footer__toggle-row {
   padding-right: calc(var(--hhb-space-2) + var(--hhb-space-1) / 2);
-}
-
-.is-collapsed .hhb-sidebar-section--switcher {
-  border-bottom-color: transparent;
 }
 
 .hhb-sidebar-footer {
