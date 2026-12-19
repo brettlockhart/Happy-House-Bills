@@ -65,8 +65,6 @@
   /* Typography */
   --hhb-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
     Roboto, Helvetica, Arial, sans-serif;
-  --hhb-font-display: "Space Grotesk", "Inter", -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --hhb-font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", monospace;
   --hhb-text-xs: 0.8125rem;
   --hhb-text-sm: 0.875rem;

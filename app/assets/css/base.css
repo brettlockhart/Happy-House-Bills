@@ -123,7 +123,7 @@ img { max-width: 100%; display: block; }
   display: inline-flex;
   align-items: center;
   gap: var(--hhb-space-2);
-  font-family: var(--hhb-font-display);
+  font-family: var(--hhb-font-sans);
   font-weight: var(--hhb-font-bold);
   font-size: var(--hhb-text-lg);
   color: var(--hhb-color-text);

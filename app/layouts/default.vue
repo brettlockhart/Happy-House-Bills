@@ -120,6 +120,8 @@ if (typeof document !== "undefined") {
           :offset="8"
           role="menu"
           aria-label="User menu"
+          teleport
+          scrim
           panel-class="hhb-user-menu hhb-flyout--menu"
         >
           <template #trigger="{ open: isOpen, panelId }">
@@ -282,7 +284,7 @@ if (typeof document !== "undefined") {
   gap: var(--hhb-space-2);
   text-decoration: none;
   color: var(--hhb-color-primary);
-  font-family: var(--hhb-font-display);
+  font-family: var(--hhb-font-sans);
   font-weight: var(--hhb-font-bold);
   font-size: var(--hhb-text-lg);
 }
