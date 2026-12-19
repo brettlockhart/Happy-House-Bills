@@ -72,7 +72,7 @@ the Key Decisions table below.
 | D10 | Chart series colours use `--hhb-chart-1` … `--hhb-chart-5` tokens | Theme-aware, consistent data visualisation with no hardcoded hex in chart components | `app/assets/css/tokens.css`, `app/pages/partner.vue` |
 | D11 | Adopt Linear-informed layout discipline: explicit page archetypes, a 900 px content column, bottom-hairline page headers, constrained control columns and a documented breakpoint scale | Predictable alignment and navigation without bespoke page grids | Design comparison (Linear reference), `app/assets/css/base.css` |
 | D12 | Motion is fast and restrained: 100/150/250 ms durations with standard easing; transitions limited to colour, opacity, box-shadow, transform and layout-size changes such as sidebar width; no bounce; reduced motion disables all | Feels instant and professional; avoids distracting or inaccessible animation | `app/assets/css/tokens.css` |
-| D13 | Floating flyouts share one surface, geometry and keyboard contract: elevated bordered panel, 4 px gap, right-of-trigger default with below-flip, Escape/outside dismissal and focus return | Consistent menus across the switcher, action menus, notifications and user menu | `app/components/HouseholdSwitcher.vue`, `app/components/ActionMenu.vue` |
+| D13 | Floating flyouts share one surface, geometry and keyboard contract via `FlyoutMenu`: elevated bordered panel, 8 px gap, sidebar flyouts clear of the sidebar and toolbar, below-flip when narrow, Escape/outside dismissal and focus return | Consistent menus across the switcher, action menus, notifications and user menu | `app/components/FlyoutMenu.vue`, `app/utils/flyoutPosition.ts` |
 | D15 | Where the earlier `ui-spec.md` differs from the implementation (palette, typography, radii, theme switching and token names), this guide and `app/assets/css/tokens.css` are authoritative | The implementation standardised on a watermelon accent, Inter and Space Grotesk, explicit themes and 8 px radii; the older spec values are stale | Design comparison, `tech-specs/frontend/ui-spec.md` |
 | D16 | Displayed UI data comes from reactive Convex queries (`useConvexQuery` or domain composables), not one-off mount snapshots; derived text/lists use `computed` and local selection state reconciles with `watch` | Mutations anywhere (for example renaming a household) update the sidebar and other views automatically without a refresh | `app/components/HouseholdSwitcher.vue`, `app/composables/useExpenses.ts` |
 
@@ -431,47 +431,50 @@ backgrounds. Do not invent new badge colours; add a token modifier instead.
 
 ### 9.8 Dropdown flyout spec
 
-Floating menus and flyouts (`.hhb-user-menu`, `ActionMenu.vue`, `NotificationBell.vue` and
-the household switcher dropdown) follow one target surface, geometry and interaction contract.
-The existing implementations are bespoke and vary in shadow, radius and keyboard support;
-new flyouts must follow this contract and existing ones should converge on it.
+All four flyouts (`HouseholdSwitcher.vue`, `ActionMenu.vue`, `NotificationBell.vue` and the
+user menu in `default.vue`) use the shared `app/components/FlyoutMenu.vue` component and its
+`computeFlyoutPosition` utility (`app/utils/flyoutPosition.ts`).
 
-**Surface:** `bg-elevated`, 1 px border, `--hhb-radius` (the notification panel uses
-`--hhb-radius-xl`; the household switcher uses `--hhb-color-primary` borders for contrast),
-`--hhb-space-1`/`--hhb-space-2` padding and a floating shadow: `--hhb-shadow-md` for action
-and user menus, `--hhb-shadow-lg` for the notification panel, `--hhb-shadow-xl` for the
-household switcher dropdown. Typical width 12–20 rem (`min-width: 12rem`), capped at 90 vw on
-mobile.
+**Surface:** `.hhb-flyout` provides `bg-elevated`, a 1 px border, `--hhb-radius`,
+`--hhb-shadow-md` and `z-menu` for in-flow flyouts; the teleported variant uses
+`--hhb-shadow-xl` and `z-dropdown`. The notification panel overrides the radius to
+`--hhb-radius-xl` with `shadow-lg`; the household switcher keeps a `--hhb-color-primary`
+border for contrast. Menu panels use `.hhb-flyout--menu` (`min-width: 12rem`,
+`--hhb-space-1` padding); fixed-size panels use `.hhb-flyout--panel`.
 
-**Geometry:** 4 px (`--hhb-space-1`) gap from the trigger.
-- Sidebar flyouts open to the **right** of the trigger, top-aligned, over the content area.
-- Header and toolbar menus open **below** the trigger, right-aligned (`right: 0`).
-- If there is insufficient room to the right (`spaceRight < width + gap + 8 px` margin), flip
-  below the trigger and clamp the left edge within the 8 px viewport margin.
-- Cap height at 70 vh (or the remaining viewport height) with vertical scrolling.
+**Geometry:** default 8 px (`--hhb-space-2`) gap from the trigger.
+- **Sidebar flyouts** (`right-start`) open to the **right**, top-aligned with the trigger, and
+  are pushed clear of the sidebar (`left ≥ sidebar right + gap`) and below the main upper
+  toolbar (`top ≥ header bottom + gap`) so they overlay the content area without covering
+  adjacent chrome. They are teleported to the body with a transparent scrim at
+  `--hhb-z-overlay`.
+- **Header and toolbar menus** (`bottom-end`) open **below** the trigger, right-aligned, with
+  the same gap; `bottom-start` is available for left-aligned menus.
+- If there is not enough room to the right (`spaceRight < panel width`), a sidebar flyout
+  falls back below the trigger and clamps within the 8 px viewport margin. Panels flip above
+  the trigger when they would overflow the viewport bottom, and clamp horizontally.
+- Height is capped at `min(70 vh, remaining viewport height)` with vertical scrolling.
+  Narrow/mobile viewports use the same fallback and clamp rules; fine-tune mobile placement
+  as new designs require.
 
-**Trigger target contract:** `aria-expanded`, `aria-haspopup="menu"` (or `"listbox"`) and an
-accessible name; show an open state (active border/colour) and rotate the chevron 180°.
-Current flyouts expose `aria-expanded`; add the remaining attributes and menu semantics as
-they are touched.
+**Trigger contract:** `FlyoutMenu` renders the trigger wrapper and supplies `aria-expanded`,
+`aria-controls` (panel id) and the accessible name through its trigger slot; use
+`aria-haspopup` on the trigger button and rotate a single chevron on open (§11.4).
 
 **Items:** 14 px labels, `--hhb-space-2` × `--hhb-space-3` padding, `--hhb-radius-sm`, hover
 `bg-sunken`; optional 16 px leading icon and a trailing keyboard-shortcut hint in 13 px
 secondary text. Destructive items use `--hhb-color-error`; selected items use
 `--hhb-color-primary-subtle`.
 
-**Keyboard and dismissal target contract:** Enter, Space or ArrowDown opens and focuses the
-first item; ArrowUp/ArrowDown move; Home/End jump; Escape closes and returns focus to the
-trigger; Tab closes; clicking outside closes; sidebar flyouts may render a scrim at
-`--hhb-z-overlay`. Use `role="menu"` / `role="menuitem"` with a roving `tabindex`. Avoid
-nested submenus; if one is unavoidable, open right and flip left near the edge. None of the
-existing flyouts fully implement this model yet; the household switcher handles Escape and
-outside clicks via its backdrop.
+**Keyboard and dismissal:** for `role="menu"`, opening focuses the first item; ArrowUp/
+ArrowDown move, Home/End jump, Enter/Space activate the native item button, Tab closes, and
+Escape closes and returns focus to the trigger. Menu item selection emits close and returns
+focus to the trigger. Clicking outside closes; dialog panels (`role="dialog"`, used by the
+household switcher and notification panel) support Escape, outside/scrim dismissal and focus
+return. Use `role="menu"` / `role="menuitem"` and avoid nested submenus.
 
-**Motion:** fade in with a 2–4 px vertical offset over `--hhb-duration-fast`; reduced motion
-is honoured (motion rules in §11). Four bespoke implementations exist
-(`HouseholdSwitcher.vue`, `ActionMenu.vue`, `NotificationBell.vue` and the user menu in
-`default.vue`); extract a shared flyout component to converge them.
+**Motion:** fade with a 4 px vertical offset over `--hhb-duration-fast`; reduced motion is
+honoured (motion rules in §11).
 
 ### 9.9 Dialogs and modals
 
