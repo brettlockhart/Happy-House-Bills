@@ -222,6 +222,7 @@ async function handleCreateHousehold() {
   align-items: center;
   gap: var(--hhb-space-2);
   width: 100%;
+  min-width: 0;
   padding: var(--hhb-space-2) var(--hhb-space-3);
   background: var(--hhb-color-primary-subtle);
   border: 1px solid var(--hhb-color-primary);
