@@ -112,21 +112,22 @@ function getTypeIcon(type: Doc<"notifications">["type"]) {
             No notifications yet
           </div>
           <div v-else>
-            <div
+            <button
               v-for="notification in notificationsList"
               :key="notification._id"
+              type="button"
               class="notification-item"
               :class="{ 'is-unread': !notification.read }"
               @click="handleNotificationClick(notification)"
             >
               <span class="notification-item__icon" aria-hidden="true"><Icon :name="getTypeIcon(notification.type)" :size="18" /></span>
-              <div class="notification-item__body">
-                <p class="notification-item__title">{{ notification.title }}</p>
-                <p class="notification-item__text">{{ notification.body }}</p>
-                <p class="notification-item__time">{{ formatTime(notification.createdAt) }}</p>
-              </div>
+              <span class="notification-item__body">
+                <span class="notification-item__title">{{ notification.title }}</span>
+                <span class="notification-item__text">{{ notification.body }}</span>
+                <span class="notification-item__time">{{ formatTime(notification.createdAt) }}</span>
+              </span>
               <span v-if="!notification.read" class="notification-item__dot" aria-hidden="true" />
-            </div>
+            </button>
           </div>
         </div>
 
@@ -217,10 +218,21 @@ function getTypeIcon(type: Doc<"notifications">["type"]) {
   display: flex;
   align-items: flex-start;
   gap: var(--hhb-space-3);
+  width: 100%;
   padding: var(--hhb-space-3) var(--hhb-space-4);
-  cursor: pointer;
+  border: none;
   border-bottom: 1px solid var(--hhb-color-border);
+  background: transparent;
+  color: inherit;
+  font-family: var(--hhb-font-sans);
+  text-align: left;
+  cursor: pointer;
   transition: background var(--hhb-transition);
+}
+
+.notification-item:focus-visible {
+  outline: 2px solid var(--hhb-color-primary);
+  outline-offset: -2px;
 }
 .notification-item:last-child {
   border-bottom: none;
@@ -236,6 +248,8 @@ function getTypeIcon(type: Doc<"notifications">["type"]) {
   margin-top: 2px;
 }
 .notification-item__body {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
 }

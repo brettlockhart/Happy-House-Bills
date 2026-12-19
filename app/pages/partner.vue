@@ -94,7 +94,7 @@ const splitPeople = computed(() => {
     },
     {
       id: partnerMember?.userId ?? "partner",
-      name: "Partner",
+      name: "Others",
       color: "var(--hhb-chart-2)",
       percent: 100 - defaultSplit.value,
     },
@@ -265,24 +265,24 @@ const myTotalAmount = computed(() => {
   <div class="hhb-page">
     <header class="hhb-page-header">
       <div class="hhb-page-header__nav">
-        <h1>Partner</h1>
+        <h1>Sharing with…</h1>
       </div>
     </header>
 
     <!-- No partner, no invite — show invite form -->
     <div v-if="!partner && !activeInvite" class="partner-empty">
       <div class="partner-empty__icon" aria-hidden="true"><Icon name="users" :size="48" /></div>
-      <h2>Invite your partner</h2>
+      <h2>Invite someone</h2>
       <p class="partner-empty__desc">
-        Share expenses together. Your partner will receive an email
-        with a link to join your household on TallyDuo.
+        Share expenses together. They'll receive an email
+        with a link to join your group on TallyDuo.
       </p>
       <div class="partner-invite-form">
         <input
           v-model="inviteEmail"
           type="email"
           class="hhb-input"
-          placeholder="partner@example.com"
+          placeholder="name@example.com"
           :disabled="inviteLoading"
         >
         <select
@@ -307,7 +307,7 @@ const myTotalAmount = computed(() => {
       <p v-if="inviteError" class="partner-error" role="alert">{{ inviteError }}</p>
       <div v-if="inviteSent && inviteLink" class="partner-invite-link">
         <p class="partner-success" role="status">
-          Invitation created! Share this link with your partner:
+          Invitation created! Share this link with them:
         </p>
         <div class="partner-invite-link__row">
           <input
@@ -334,7 +334,7 @@ const myTotalAmount = computed(() => {
       <h2>Invitation Sent</h2>
       <p class="partner-pending__text">
         We sent an invitation to <strong>{{ activeInvite.email }}</strong>.
-        We're waiting for your partner to accept.
+        We're waiting for them to accept.
       </p>
       <div class="partner-pending__actions">
         <select
@@ -359,7 +359,7 @@ const myTotalAmount = computed(() => {
       <p v-if="inviteError" class="partner-error" role="alert">{{ inviteError }}</p>
       <div v-if="inviteLink" class="partner-invite-link">
         <p class="partner-success" role="status">
-          Invitation created! Share this link with your partner:
+          Invitation created! Share this link with them:
         </p>
         <div class="partner-invite-link__row">
           <input
@@ -380,9 +380,9 @@ const myTotalAmount = computed(() => {
       </div>
     </div>
 
-    <!-- Partner connected — show split + summary -->
+    <!-- Connected — show split + summary -->
     <div v-else class="partner-connected">
-      <!-- Partner info card -->
+      <!-- Member info card -->
       <section class="partner-card">
         <div class="partner-card__avatar" aria-hidden="true"><Icon name="user" :size="24" /></div>
         <div class="partner-card__info">
@@ -397,8 +397,8 @@ const myTotalAmount = computed(() => {
 
       <!-- Team Members management (admin only) -->
       <section v-if="isHouseholdAdmin" class="members-section">
-        <h2 class="partner-section__title">Team Members</h2>
-        <p class="partner-section__desc">Manage roles and remove members from your household.</p>
+        <h2 class="partner-section__title">Members</h2>
+        <p class="partner-section__desc">Manage roles and remove members from your group.</p>
         <div
           v-for="member in (members as Array<{ userId: string; role: string; status: string }>)"
           :key="member.userId"
@@ -423,7 +423,7 @@ const myTotalAmount = computed(() => {
             <button
               type="button"
               class="hhb-btn hhb-btn--danger member-row__remove"
-              :aria-label="`Remove ${member.userId} from household`"
+              :aria-label="`Remove ${member.userId} from group`"
               @click="confirmRemoveMember(member.userId)"
             >
               Remove
@@ -468,7 +468,7 @@ const myTotalAmount = computed(() => {
         </button>
         <div v-if="showCategorySplits" class="category-splits">
           <p class="partner-section__desc">
-            Override the default split for specific categories. Most couples don't need this.
+            Override the default split for specific categories. Most groups don't need this.
           </p>
           <div v-if="categories.length === 0" class="category-splits-placeholder">
             No categories available. Create categories first to set per-category splits.
@@ -487,7 +487,7 @@ const myTotalAmount = computed(() => {
                   :aria-label="`Your share for ${cat.name}`"
                 >
                 <span class="category-split-row__value">
-                  You {{ categorySplitValues[cat.name] ?? defaultSplit }}% · Partner {{ 100 - (categorySplitValues[cat.name] ?? defaultSplit) }}%
+                  You {{ categorySplitValues[cat.name] ?? defaultSplit }}% · Others {{ 100 - (categorySplitValues[cat.name] ?? defaultSplit) }}%
                 </span>
               </div>
             </div>
@@ -505,7 +505,7 @@ const myTotalAmount = computed(() => {
         </div>
       </section>
 
-      <!-- Partner summary -->
+      <!-- Summary -->
       <section class="summary-section">
         <h2 class="partner-section__title">Summary</h2>
         <div class="summary-grid">
@@ -515,7 +515,7 @@ const myTotalAmount = computed(() => {
             <span class="summary-card__sub">{{ formatCurrencyAmount(myTotalAmount) }}</span>
           </div>
           <div class="summary-card">
-            <span class="summary-card__label">Partner's expenses</span>
+            <span class="summary-card__label">Others' expenses</span>
             <span class="summary-card__value">{{ partnerExpenseCount }}</span>
             <span class="summary-card__sub">{{ formatCurrencyAmount(partnerTotalAmount) }}</span>
           </div>
@@ -526,7 +526,7 @@ const myTotalAmount = computed(() => {
     <ConfirmDialog
       :is-open="showRemoveConfirm"
       title="Remove member"
-      :message="`Are you sure you want to remove ${removeTarget?.displayName ?? 'this member'} from the household? They will lose access to all shared expenses and settings.`"
+      :message="`Are you sure you want to remove ${removeTarget?.displayName ?? 'this member'} from the group? They will lose access to all shared expenses and settings.`"
       confirm-label="Remove"
       variant="danger"
       @close="showRemoveConfirm = false"

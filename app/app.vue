@@ -187,7 +187,7 @@ const isAuthenticated = computed(() => !!session.value);
   <!-- Signed in, no org: show loading while redirecting to onboarding -->
   <div v-else-if="!isPublicPage && orgExists === false" class="hhb-loading-screen">
     <div class="hhb-loading-spinner" />
-    <p>Setting up your household...</p>
+    <p>Setting up your group...</p>
   </div>
 
   <!-- Public pages (reset-password, invite, etc.) — render without auth -->

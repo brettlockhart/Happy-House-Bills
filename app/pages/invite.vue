@@ -9,7 +9,7 @@
 
       <div v-else-if="loading" class="invite-loading">
         <h1 class="invite-title">Accepting invitation&hellip;</h1>
-        <p class="invite-subtitle">Please wait while we add you to your shared household.</p>
+        <p class="invite-subtitle">Please wait while we add you to your shared group.</p>
       </div>
 
       <div v-else-if="errorMessage" class="invite-error">
@@ -21,7 +21,7 @@
       <div v-else-if="accepted" class="invite-success">
         <h1 class="invite-title">Joined {{ orgName }}!</h1>
         <p class="invite-subtitle">
-          You've joined {{ orgName || "your household" }}! You can now start tracking expenses together.
+          You've joined {{ orgName || "your group" }}! You can now start tracking expenses together.
         </p>
         <button class="invite-btn" @click="goToDashboard">Go to dashboard</button>
       </div>
@@ -63,13 +63,13 @@ async function handleAccept() {
   try {
     const result = await acceptInvite({ token: token.value });
     accepted.value = true;
-    orgName.value = result.orgName ?? "your household";
+    orgName.value = result.orgName ?? "your group";
     await seedPreferencesForNewMembership(result.orgId);
   } catch {
     try {
       const teamResult = await teams.acceptTeamInvite({ token: token.value });
       accepted.value = true;
-      orgName.value = teamResult.orgName ?? "your household";
+      orgName.value = teamResult.orgName ?? "your group";
       if (teamResult.orgId) {
         await seedPreferencesForNewMembership(teamResult.orgId);
       }

@@ -797,7 +797,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
           <h2 class="admin-section__title">Invitations</h2>
           <div v-if="invites.length === 0" class="admin-empty">
             No invitations sent.
-            <span class="admin-empty__hint">Invitations will appear here when users invite partners.</span>
+            <span class="admin-empty__hint">Invitations will appear here when users invite members.</span>
           </div>
           <table v-else class="admin-table">
             <thead>

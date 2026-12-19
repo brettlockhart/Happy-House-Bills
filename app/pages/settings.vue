@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useConvexQuery, useConvexMutation, useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { useCurrency } from "~/composables/useCurrency";
@@ -20,14 +21,40 @@ const convexClient = useConvexClient();
 
 const showImportModal = ref(false);
 
-const activeSettingsTab = ref("household");
+const route = useRoute();
+const router = useRouter();
 const settingsTabs = [
-  { id: "household", label: "Household" },
+  { id: "household", label: "Group" },
   { id: "preferences", label: "Preferences" },
   { id: "rules", label: "Rules" },
   { id: "account", label: "Account" },
   { id: "data", label: "Data" },
 ] as const;
+const settingsTabIds: readonly string[] = settingsTabs.map((tab) => tab.id);
+const initialTab = typeof route.query.tab === "string" ? route.query.tab : "";
+const activeSettingsTab = ref(settingsTabIds.includes(initialTab) ? initialTab : "household");
+
+watch(
+  () => route.query.tab,
+  (tab) => {
+    if (route.path !== "/settings") return;
+    const next = typeof tab === "string" && settingsTabIds.includes(tab) ? tab : "household";
+    activeSettingsTab.value = next;
+  },
+);
+
+watch(activeSettingsTab, (tab) => {
+  if (route.path !== "/settings") return;
+  const current = typeof route.query.tab === "string" ? route.query.tab : "household";
+  if (current === tab) return;
+  const query = { ...route.query };
+  if (tab === "household") {
+    delete query.tab;
+  } else {
+    query.tab = tab;
+  }
+  router.replace({ path: "/settings", query });
+});
 
 const isHouseholdAdmin = computed(() => {
   const details = orgDetails.data.value as { isAdmin?: boolean } | null | undefined;
@@ -177,8 +204,12 @@ async function handleSaveBudgetPeriod() {
   budgetPeriodError.value = null;
   budgetPeriodSaved.value = false;
   try {
-    const payload: { budgetPeriodType: string; budgetPeriodStartDay?: number; bypass: boolean } = {
-      budgetPeriodType: budgetPeriodType.value,
+    const payload: {
+      budgetPeriodType: "calendar_month" | "rolling_30" | "infinite";
+      budgetPeriodStartDay?: number;
+      bypass: boolean;
+    } = {
+      budgetPeriodType: budgetPeriodType.value as "calendar_month" | "rolling_30" | "infinite",
       bypass: import.meta.dev,
     };
     if (budgetPeriodType.value === "calendar_month") {
@@ -208,7 +239,7 @@ async function handleRename() {
     nameSaved.value = true;
     setTimeout(() => { nameSaved.value = false; }, 2000);
   } catch (e: unknown) {
-    nameError.value = (e as Error)?.message || "Failed to rename household";
+    nameError.value = (e as Error)?.message || "Failed to rename group";
   } finally {
     savingName.value = false;
   }
@@ -614,7 +645,7 @@ async function handleDownloadAll() {
   }
 }
 
-const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 - defaultSplit.value}%`);
+const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - defaultSplit.value}%`);
 </script>
 
 <template>
@@ -630,10 +661,10 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
     <div class="hhb-setting" role="tabpanel">
       <!-- Household -->
       <section v-if="activeSettingsTab === 'household'" class="hhb-setting-section">
-        <h2 class="hhb-setting-section__title">Household</h2>
+        <h2 class="hhb-setting-section__title">Group</h2>
         <div class="hhb-setting-row">
           <div class="hhb-setting-row__label">
-            <span>Household name</span>
+            <span>Group name</span>
             <span class="hhb-setting-row__desc">Shown at the top of your dashboard and in notifications.</span>
           </div>
           <div class="hhb-setting-row__control">
@@ -663,8 +694,8 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 
         <div class="hhb-setting-row">
           <div class="hhb-setting-row__label">
-            <span>Household currency</span>
-            <span class="hhb-setting-row__desc">All amounts are displayed in this currency. Both partners see the same currency.</span>
+            <span>Group currency</span>
+            <span class="hhb-setting-row__desc">All amounts are displayed in this currency. Everyone in the group sees the same currency.</span>
           </div>
           <div class="hhb-setting-row__control">
             <select
@@ -769,7 +800,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
               </button>
               <span v-if="splitSaved" class="settings-saved">Saved!</span>
             </div>
-            <p v-else class="hhb-setting-row__desc">Only the household admin can change the default split.</p>
+            <p v-else class="hhb-setting-row__desc">Only the group admin can change the default split.</p>
             <p v-if="splitError" class="settings-error" role="alert">{{ splitError }}</p>
           </div>
         </div>
@@ -832,11 +863,11 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       <!-- Notifications -->
       <section v-if="activeSettingsTab === 'preferences'" class="hhb-setting-section">
         <h2 class="hhb-setting-section__title">Notifications</h2>
-        <p class="hhb-setting-section__desc">Choose which emails you would like to receive about household activity.</p>
+        <p class="hhb-setting-section__desc">Choose which emails you would like to receive about group activity.</p>
         <div class="hhb-setting-row">
           <div class="hhb-setting-row__label">
             <span>New expenses</span>
-            <span class="hhb-setting-row__desc">When your partner adds a new expense</span>
+            <span class="hhb-setting-row__desc">When another member adds a new expense</span>
           </div>
           <div class="hhb-setting-row__control">
             <label class="settings-toggle">
@@ -893,14 +924,14 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       <section v-if="activeSettingsTab === 'rules'" class="hhb-setting-section">
         <h2 class="hhb-setting-section__title">Approval Rules</h2>
         <p class="hhb-setting-section__desc">
-          Reduce friction by auto-approving small expenses. Your partner can still review them later.
+          Reduce friction by auto-approving small expenses. Other members can still review them later.
         </p>
 
         <div class="hhb-setting-row">
           <div class="hhb-setting-row__label">
             <span>Require approval</span>
             <span class="hhb-setting-row__desc">
-              When enabled, expenses need partner approval before they count. Disable for high-trust households where all expenses are auto-approved.
+              When enabled, expenses need another member's approval before they count. Disable for high-trust groups where all expenses are auto-approved.
             </span>
           </div>
           <div class="hhb-setting-row__control">
@@ -979,7 +1010,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
           </button>
           <p v-if="approvalSaved" class="settings-saved">Saved!</p>
         </div>
-        <p v-else class="hhb-setting-section__desc">Only the household admin can change these rules.</p>
+        <p v-else class="hhb-setting-section__desc">Only the group admin can change these rules.</p>
         <p v-if="approvalError" class="settings-error" role="alert">{{ approvalError }}</p>
       </section>
 
@@ -987,7 +1018,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       <section v-if="activeSettingsTab === 'rules'" class="hhb-setting-section">
         <h2 class="hhb-setting-section__title">Budget Period</h2>
         <p class="hhb-setting-section__desc">
-          Controls how spending limits and budget goals are calculated. Calendar month is the default for most households.
+          Controls how spending limits and budget goals are calculated. Calendar month is the default for most groups.
         </p>
 
         <div class="hhb-setting-row">
@@ -1050,7 +1081,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
           </button>
           <p v-if="budgetPeriodSaved" class="settings-saved">Saved!</p>
         </div>
-        <p v-else class="hhb-setting-section__desc">Only the household admin can change the budget period.</p>
+        <p v-else class="hhb-setting-section__desc">Only the group admin can change the budget period.</p>
         <p v-if="budgetPeriodError" class="settings-error" role="alert">{{ budgetPeriodError }}</p>
       </section>
 
@@ -1242,7 +1273,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       <section v-if="isHouseholdAdmin && activeSettingsTab === 'data'" class="hhb-setting-section">
         <h2 class="hhb-setting-section__title">Audit Log</h2>
         <p class="hhb-setting-section__desc">
-          Recent administrative actions in your household.
+          Recent administrative actions in your group.
         </p>
         <div v-if="(auditLogs as Array<Record<string, unknown>>).length === 0" class="audit-empty">
           No audit log entries yet.
@@ -1279,7 +1310,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
           <div class="hhb-setting-row__label">
             <span>Delete account</span>
             <span class="hhb-setting-row__desc">
-              Permanently delete your household, all expenses, settlements, and receipt images.
+              Permanently delete your group, all expenses, settlements, and receipt images.
             </span>
           </div>
           <div class="hhb-setting-row__control">
@@ -1290,7 +1321,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
         </div>
         <div v-else class="delete-confirm">
           <p class="delete-confirm__warning">
-            This will permanently delete your household and all data. This cannot be undone.
+            This will permanently delete your group and all data. This cannot be undone.
           </p>
           <div class="delete-confirm__input">
             <input
@@ -1327,7 +1358,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
       <section v-if="isHouseholdAdmin && activeSettingsTab === 'account'" class="hhb-setting-section">
         <h2 class="hhb-setting-section__title hhb-setting-section__title--danger">Transfer Ownership</h2>
         <p class="hhb-setting-section__desc">
-          Transfer household ownership to another active member. This is rate-limited for security.
+          Transfer group ownership to another active member. This is rate-limited for security.
         </p>
         <div v-if="transferableMembers.length === 0" class="hhb-setting-section__desc">
           No other active members are available to receive ownership.
@@ -1382,7 +1413,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Partner ${100 -
 
     <ConfirmDialog
       :is-open="showTransferConfirm"
-      title="Transfer household ownership"
+      title="Transfer group ownership"
       :message="`Are you sure you want to transfer ownership to ${transferTargetUserId}? This action is rate-limited and may be irreversible.`"
       confirm-label="Transfer"
       variant="danger"

@@ -76,7 +76,7 @@ export const createOrg = mutation({
   handler: async (ctx, args): Promise<{ orgId: string }> => {
     const { userId } = await requireAuthenticatedUser(ctx);
     if (!args.name || !args.name.trim()) {
-      throw new Error("Household name is required");
+      throw new Error("Group name is required");
     }
     const now = Date.now();
     const orgDocId = await ctx.db.insert("orgs", {
@@ -148,7 +148,7 @@ export const renameOrg = mutation({
     const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
     await assertOrgAdminAccess(ctx, orgId, userId);
     if (!args.name || !args.name.trim() || args.name.trim().length > 100) {
-      throw new Error("Household name must be 1-100 characters");
+      throw new Error("Group name must be 1-100 characters");
     }
     // Try by_slug first, then fall back to scanning all orgs for this orgId
     let org = await ctx.db
@@ -768,7 +768,7 @@ export const invite = action({
         );
         const members = (existingMembership as ListMembershipsResponse).data || [];
         if (members.some((m: { user_id: string }) => m.user_id === user.id)) {
-          throw new Error("This email is already associated with this household");
+          throw new Error("This email is already associated with this group");
         }
       }
     }
@@ -802,7 +802,7 @@ export const invite = action({
       userId,
       type: "invite_sent",
       title: "Invitation sent",
-      body: "You sent an invitation to join your household",
+      body: "You sent an invitation to join your group",
       data: { inviteToken: token },
     });
 

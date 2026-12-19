@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { ref, computed, watch } from "vue";
 import { useNotificationPreferences } from "~/composables/useNotificationPreferences";
+import { useModalFocus } from "~/composables/useModalFocus";
 
 interface Props {
   isOpen: boolean;
@@ -20,6 +21,8 @@ const {
 } = useNotificationPreferences();
 
 const isSaving = ref(false);
+const dialogPanel = ref<HTMLElement | null>(null);
+const { handleKeydown } = useModalFocus(dialogPanel, computed(() => props.isOpen));
 
 type ToggleKey =
   | "expensePending"
@@ -98,10 +101,12 @@ const batchWindowSeconds = localBatchSeconds;
   <Teleport to="body">
     <div v-if="props.isOpen" class="hhb-modal-overlay" @click.self="handleClose">
       <div
+        ref="dialogPanel"
         class="hhb-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="notification-prefs-title"
+        @keydown="handleKeydown"
         @keydown.esc="handleClose"
       >
         <h2 id="notification-prefs-title" class="hhb-modal-title">Notification Preferences</h2>

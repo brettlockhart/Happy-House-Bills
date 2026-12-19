@@ -3,6 +3,7 @@ import { reactive, computed, ref } from "vue";
 import { useBalance } from "~/composables/useExpenses";
 import { useSettlements } from "~/composables/useSettlements";
 import { formatCurrencyAmount } from "~/composables/useCurrency";
+import { useModalFocus } from "~/composables/useModalFocus";
 
 const { reminder, createReminder, deleteReminder } = useSettlements();
 const reminderFrequency = ref("monthly");
@@ -28,6 +29,8 @@ const emit = defineEmits<{
 }>();
 
 const { balance } = useBalance();
+const dialogPanel = ref<HTMLElement | null>(null);
+const { handleKeydown } = useModalFocus(dialogPanel, computed(() => props.isOpen));
 
 const form = reactive({
   amount: 0,
@@ -97,7 +100,15 @@ async function handleDeleteReminder() {
 
 <template>
   <div v-if="isOpen" class="hhb-modal-overlay" @click.self="() => emit('close')">
-    <div class="hhb-modal" role="dialog" aria-modal="true" aria-labelledby="settle-title">
+    <div
+      ref="dialogPanel"
+      class="hhb-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settle-title"
+      @keydown="handleKeydown"
+      @keydown.esc="emit('close')"
+    >
       <h2 id="settle-title" class="hhb-modal-title">Settle Up</h2>
       <form class="hhb-stack" @submit.prevent="handleSubmit">
         <div class="settle-balance">

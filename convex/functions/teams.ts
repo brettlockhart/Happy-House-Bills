@@ -173,7 +173,7 @@ export const createInvite = mutation({
         );
         const members = (existingMembership as { data?: Array<{ user_id: string }> }).data || [];
         if (members.some((m: { user_id: string }) => m.user_id === user.id)) {
-          throw new Error("This email is already associated with this household");
+          throw new Error("This email is already associated with this group");
         }
       }
     }

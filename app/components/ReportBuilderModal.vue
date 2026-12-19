@@ -3,8 +3,9 @@ import { ref, computed } from "vue";
 import { useReports } from "~/composables/useReports";
 import { useReportBuilder } from "~/composables/useReportBuilder";
 import Icon from "~/components/Icon.vue";
+import { useModalFocus } from "~/composables/useModalFocus";
 
-defineProps<{ visible: boolean }>();
+const props = defineProps<{ visible: boolean }>();
 
 const emit = defineEmits<{
   (e: "close"): void;
@@ -26,6 +27,8 @@ type Step = "template" | "config" | "format" | "schedule";
 const step = ref<Step>("template");
 const selectedTemplate = ref<string>("");
 const isSubmitting = ref(false);
+const dialogPanel = ref<HTMLElement | null>(null);
+const { handleKeydown } = useModalFocus(dialogPanel, computed(() => props.visible));
 
 const nameError = computed(() => {
   if (!selectedTemplate.value && !reportName.value) {
@@ -90,7 +93,15 @@ const canSubmit = computed(() => selectedTemplate.value || reportName.value);
   <transition name="fade">
     <div v-if="visible" class="report-builder-modal">
       <div class="modal-overlay" @click="$emit('close')"/>
-      <div class="modal-content">
+      <div
+        ref="dialogPanel"
+        class="modal-content"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Create custom report"
+        @keydown="handleKeydown"
+        @keydown.esc="$emit('close')"
+      >
         <header class="modal-header">
           <h3 class="modal-title">Create Custom Report</h3>
           <button class="modal-close" aria-label="Close" @click="$emit('close')"><Icon name="x" :size="20" /></button>

@@ -3,12 +3,17 @@ import { useAuth } from "~/composables/useAuth";
 import NotificationBell from "~/components/NotificationBell.vue";
 import FlyoutMenu from "~/components/FlyoutMenu.vue";
 import HouseholdSwitcher from "~/components/HouseholdSwitcher.vue";
+import CommandPalette from "~/components/CommandPalette.vue";
+import ExpenseDialogHost from "~/components/ExpenseDialogHost.vue";
 import Icon from "~/components/Icon.vue";
+import { useExpenseDialog } from "~/composables/useExpenseDialog";
 
 const { user, signOut } = useAuth();
+const { openAdd: openAddExpense } = useExpenseDialog();
 const isNotificationsOpen = ref(false);
 const isUserMenuOpen = ref(false);
 const isMobileNavOpen = ref(false);
+const isCommandPaletteOpen = ref(false);
 
 const theme = ref<"light" | "dark">(
   typeof document !== "undefined"
@@ -79,6 +84,10 @@ function closeMobileNav() {
 
 if (typeof document !== "undefined") {
   document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      isCommandPaletteOpen.value = !isCommandPaletteOpen.value;
+    }
     if (e.key === "Escape" && isMobileNavOpen.value) {
       isMobileNavOpen.value = false;
     }
@@ -108,6 +117,25 @@ if (typeof document !== "undefined") {
       </div>
 
       <div class="hhb-app-header__right">
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--ghost hhb-btn--icon hhb-header-search"
+          aria-label="Open command palette (Ctrl+K)"
+          title="Search commands (Ctrl+K)"
+          @click="isCommandPaletteOpen = true"
+        >
+          <Icon name="search" :size="20" />
+        </button>
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--primary hhb-header-add"
+          aria-label="Add Expense"
+          title="Add Expense"
+          @click="openAddExpense()"
+        >
+          <Icon name="plus" :size="16" />
+          <span class="hhb-header-add__label">Add Expense</span>
+        </button>
         <NotificationBell
           v-model="isNotificationsOpen"
           @navigate="handleNotificationNavigate"
@@ -138,6 +166,15 @@ if (typeof document !== "undefined") {
             </button>
           </template>
 
+          <NuxtLink to="/settings?tab=account" class="hhb-user-menu__item" role="menuitem" @click="closeUserMenu()">
+            <Icon name="settings" :size="16" />
+            Settings
+          </NuxtLink>
+          <NuxtLink to="/billing" class="hhb-user-menu__item" role="menuitem" @click="closeUserMenu()">
+            <Icon name="credit-card" :size="16" />
+            Billing &amp; plan
+          </NuxtLink>
+          <div class="hhb-user-menu__divider" />
           <button class="hhb-user-menu__item" role="menuitem" @click="toggleTheme(); closeUserMenu()">
             <Icon v-if="theme === 'light'" name="moon" :size="16" />
             <Icon v-else name="sun" :size="16" />
@@ -151,6 +188,9 @@ if (typeof document !== "undefined") {
         </FlyoutMenu>
       </div>
     </header>
+
+    <CommandPalette v-model:open="isCommandPaletteOpen" @toggle-theme="toggleTheme()" />
+    <ExpenseDialogHost />
 
     <!-- Body: sidebar + content -->
     <div class="hhb-body">
@@ -173,9 +213,9 @@ if (typeof document !== "undefined") {
             <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="trending-up" :size="18" /></span>
             <span class="hhb-sidebar-link__text">Analytics</span>
           </NuxtLink>
-          <NuxtLink to="/partner" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Partner' : ''" @click="closeMobileNav">
+          <NuxtLink to="/partner" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Sharing with…' : ''" @click="closeMobileNav">
             <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="users" :size="18" /></span>
-            <span class="hhb-sidebar-link__text">Partner</span>
+            <span class="hhb-sidebar-link__text">Sharing with…</span>
           </NuxtLink>
           <NuxtLink to="/billing" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Billing' : ''" @click="closeMobileNav">
             <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="credit-card" :size="18" /></span>
@@ -265,6 +305,14 @@ if (typeof document !== "undefined") {
   gap: var(--hhb-space-3);
 }
 
+.hhb-header-add {
+  flex-shrink: 0;
+}
+
+.hhb-header-add__label {
+  white-space: nowrap;
+}
+
 /* Mobile nav toggle (hidden on desktop) */
 .hhb-mobile-nav-toggle {
   display: none;
@@ -319,7 +367,7 @@ if (typeof document !== "undefined") {
 }
 
 .hhb-sidebar-section {
-  padding: 0 var(--hhb-space-1);
+  padding: 0;
   margin-bottom: var(--hhb-space-2);
 }
 
@@ -597,6 +645,18 @@ if (typeof document !== "undefined") {
 @media (max-width: 640px) {
   .hhb-app-main {
     padding: var(--hhb-space-4);
+  }
+
+  .hhb-header-search {
+    display: none;
+  }
+
+  .hhb-header-add {
+    padding-inline: var(--hhb-space-2);
+  }
+
+  .hhb-header-add__label {
+    display: none;
   }
 }
 </style>

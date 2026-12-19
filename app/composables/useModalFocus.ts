@@ -1,4 +1,4 @@
-import { watch, nextTick, onUnmounted, type Ref } from "vue";
+import { watch, nextTick, onUnmounted, type Ref, type ComputedRef } from "vue";
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -9,7 +9,7 @@ const FOCUSABLE_SELECTOR =
  */
 export function useModalFocus(
   containerRef: Ref<HTMLElement | null>,
-  isOpen: Ref<boolean>,
+  isOpen: Ref<boolean> | ComputedRef<boolean>,
 ) {
   let previouslyFocused: HTMLElement | null = null;
 

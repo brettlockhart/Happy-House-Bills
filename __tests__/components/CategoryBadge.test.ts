@@ -22,10 +22,11 @@ describe("CategoryBadge.vue", () => {
 
   it("renders icon when provided", () => {
     const wrapper = mount(CategoryBadge, {
-      props: { category: "Groceries", color: "#22c55e", icon: "cart" },
+      props: { category: "Groceries", color: "#22c55e", icon: "shopping-cart" },
     });
-    expect(wrapper.find(".hhb-badge-icon").exists()).toBe(true);
-    expect(wrapper.find(".hhb-badge-icon").text()).toBe("cart");
+    const icon = wrapper.find(".hhb-badge-icon svg");
+    expect(icon.exists()).toBe(true);
+    expect(icon.attributes("data-icon")).toBe("shopping-cart");
   });
 
   it("does not render icon when not provided", () => {

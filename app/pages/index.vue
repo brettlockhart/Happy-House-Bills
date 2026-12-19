@@ -5,18 +5,18 @@ import { useBalance, usePendingExpenses } from "~/composables/useExpenses";
 import { useReceiptAI } from "~/composables/useReceiptAI";
 import { useConvexQuery, useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
-import AddExpenseModal from "~/components/AddExpenseModal.vue";
 import EntryList from "~/components/EntryList.vue";
 import SettleUpModal from "~/components/SettleUpModal.vue";
 import AIReviewModal from "~/components/AIReviewModal.vue";
 import NotificationPreferencesModal from "~/components/NotificationPreferencesModal.vue";
 import Icon from "~/components/Icon.vue";
 import { formatCurrencyAmount } from "~/composables/useCurrency";
+import { useExpenseDialog } from "~/composables/useExpenseDialog";
 import type { Id } from "~/convex/_generated/dataModel";
 
 const { userId, orgId, emailVerified, sessionToken } = useAuth();
-const { createExpense, updateExpense, deleteExpense } = useExpenses();
-const { balance, owesWhom } = useBalance();
+const { openAdd, openEdit } = useExpenseDialog();
+const { balance } = useBalance();
 const { createSettlement } = useSettlements();
 const { data: pendingExpenses } = usePendingExpenses();
 const { data: members } = useMembers();
@@ -61,7 +61,7 @@ const balanceText = computed(() => {
   const bal = balance.value;
   if (Math.abs(bal) < 0.01) return "You're all settled up!";
   if (bal > 0) return `You owe ${formatCurrencyAmount(Math.abs(bal))}`;
-  return `${owesWhom.value === userId.value ? "Your partner" : "Your partner"} owes you ${formatCurrencyAmount(Math.abs(bal))}`;
+  return `You are owed ${formatCurrencyAmount(Math.abs(bal))}`;
 });
 
 const balanceClass = computed(() => {
@@ -70,26 +70,6 @@ const balanceClass = computed(() => {
   return bal > 0 ? "hhb-balance-banner--owe" : "hhb-balance-banner--owed";
 });
 
-const isAddModalOpen = ref(false);
-const editingExpense = ref<{
-  id: Id<"expenses">;
-  amount: number;
-  date: string;
-  category: string;
-  categoryId?: Id<"categories">;
-  notes?: string;
-  store?: string;
-  share?: number;
-  isPersonal?: boolean;
-  lineItems?: Array<{
-    description: string;
-    quantity?: number;
-    unitPrice?: number;
-    totalPrice?: number;
-    categoryHint?: string;
-    isPersonal?: boolean;
-  }>;
-} | null>(null);
 const isSettleModalOpen = ref(false);
 const isNotificationPreferencesOpen = ref(false);
 const isAIReviewModalOpen = ref(false);
@@ -105,111 +85,6 @@ const partnerUserId = computed(() => {
   const other = (members.value || []).find((m) => m.userId !== userId.value);
   return other?.userId ?? "";
 });
-
-async function handleExpenseSubmit(expense: {
-  id?: Id<"expenses">;
-  amount: number;
-  date: string;
-  category: string;
-  categoryId?: Id<"categories">;
-  notes?: string;
-  paidBy: string;
-  share?: number;
-  isPersonal?: boolean;
-  store?: string;
-  taxTotal?: number;
-  taxInclusive?: boolean;
-  taxRate?: number;
-  subtotal?: number;
-  currency?: string;
-  receiptImageId?: Id<"_storage">;
-  receiptImageIds?: Id<"_storage">[];
-  receiptPHash?: string;
-  receiptFingerprint?: string;
-  ocrSource?: string;
-  ocrConfidence?: number;
-  ocrRawText?: string;
-  ocrNeedsReview?: boolean;
-  clientRequestId?: string;
-  lineItems?: Array<{
-    description: string;
-    quantity?: number;
-    unitPrice?: number;
-    totalPrice?: number;
-    categoryHint?: string;
-  }>;
-}) {
-  if (!orgId.value || !userId.value) return;
-
-  try {
-    if (editingExpense.value) {
-      await updateExpense({
-        expenseId: editingExpense.value.id,
-        amount: expense.amount,
-        date: expense.date,
-        category: expense.category,
-        categoryId: expense.categoryId,
-        notes: expense.notes,
-        store: expense.store,
-        share: expense.share,
-        isPersonal: expense.isPersonal,
-        taxTotal: expense.taxTotal,
-        taxInclusive: expense.taxInclusive,
-        taxRate: expense.taxRate,
-        subtotal: expense.subtotal,
-        currency: expense.currency,
-        lineItems: expense.lineItems,
-      });
-      editingExpense.value = null;
-    } else {
-      await createExpense({
-        ...expense,
-      });
-    }
-    isAddModalOpen.value = false;
-  } catch (e: unknown) {
-    submitError.value = (e as Error)?.message || "Failed to save expense. Please try again.";
-  }
-}
-
-const submitError = ref<string | null>(null);
-
-function handleEditExpense(expense: {
-  id: Id<"expenses">;
-  amount: number;
-  date: string;
-  category: string;
-  categoryId?: Id<"categories">;
-  notes?: string;
-  store?: string;
-  share?: number;
-  lineItems?: Array<{
-    description: string;
-    quantity?: number;
-    unitPrice?: number;
-    totalPrice?: number;
-    categoryHint?: string;
-  }>;
-}) {
-  editingExpense.value = expense;
-  isAddModalOpen.value = true;
-}
-
-function handleModalClose() {
-  isAddModalOpen.value = false;
-  editingExpense.value = null;
-  submitError.value = null;
-}
-
-async function handleExpenseDelete(expenseId: Id<"expenses">) {
-  try {
-    await deleteExpense({ expenseId });
-    isAddModalOpen.value = false;
-    editingExpense.value = null;
-  } catch (e: unknown) {
-    submitError.value = (e as Error)?.message || "Failed to delete expense. Please try again.";
-  }
-}
 
 async function handleSettleSubmit(settlement: {
   amount: number;
@@ -275,7 +150,7 @@ async function handleAIReviewDismiss(id: string) {
       <div class="hhb-actions">
         <button
           class="hhb-btn hhb-btn--primary"
-          @click="isAddModalOpen = true"
+          @click="openAdd()"
         >
           <Icon name="plus" :size="16" /> Add Expense
         </button>
@@ -300,19 +175,10 @@ async function handleAIReviewDismiss(id: string) {
       <EntryList
         v-model:filter-type="entryFilter"
         :current-user-id="userId ?? ''"
-        @edit="handleEditExpense"
+        @edit="openEdit"
       />
     </div>
 
-    <AddExpenseModal
-      :is-open="isAddModalOpen"
-      :current-user-id="userId ?? ''"
-      :expense="editingExpense"
-      :submit-error="submitError"
-      @close="handleModalClose"
-      @submit="handleExpenseSubmit"
-      @delete="handleExpenseDelete"
-    />
 
     <SettleUpModal
       v-if="userId"

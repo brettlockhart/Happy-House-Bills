@@ -3,6 +3,7 @@ import { ref, computed } from "vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { parseSplitwiseCsv, type SplitwiseRow, type ImportPreview } from "~/utils/splitwiseImport";
+import { useModalFocus } from "~/composables/useModalFocus";
 
 const props = withDefaults(defineProps<{
   isOpen?: boolean;
@@ -27,6 +28,8 @@ const parsed = ref<ImportPreview | null>(null);
 const allRows = ref<SplitwiseRow[]>([]);
 const error = ref<string | null>(null);
 const importResult = ref<{ imported: number } | null>(null);
+const dialogPanel = ref<HTMLElement | null>(null);
+const { handleKeydown } = useModalFocus(dialogPanel, computed(() => props.isOpen));
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
@@ -116,7 +119,15 @@ async function handleImport() {
 
 <template>
   <div v-if="isOpen" class="hhb-modal-overlay" @click.self="handleClose">
-    <div class="hhb-modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <div
+      ref="dialogPanel"
+      class="hhb-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="import-title"
+      @keydown="handleKeydown"
+      @keydown.esc="handleClose"
+    >
       <h2 id="import-title" class="hhb-modal-title">Import from Splitwise</h2>
 
       <div v-if="error" class="settings-error" role="alert">{{ error }}</div>

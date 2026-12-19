@@ -4,6 +4,7 @@ import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import type { Id } from "~~/convex/_generated/dataModel";
 import Icon from "~/components/Icon.vue";
+import { useModalFocus } from "~/composables/useModalFocus";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -24,6 +25,8 @@ const isOpen = computed({
   get: () => props.modelValue,
   set: (val) => emit("update:modelValue", val),
 });
+const dialogPanel = ref<HTMLElement | null>(null);
+const { handleKeydown: trapFocus } = useModalFocus(dialogPanel, isOpen);
 
 watch(() => props.modelValue, async (open) => {
   if (open && props.expenseId) {
@@ -92,7 +95,16 @@ if (typeof window !== "undefined") {
 
 <template>
   <Teleport to="body">
-    <div v-if="isOpen" class="receipt-viewer" @click.self="close">
+    <div
+      v-if="isOpen"
+      ref="dialogPanel"
+      class="receipt-viewer"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Receipt viewer"
+      @click.self="close"
+      @keydown="trapFocus"
+    >
       <div class="receipt-viewer__content">
         <button
           class="receipt-viewer__close"

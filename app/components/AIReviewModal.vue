@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
+import { useModalFocus } from "~/composables/useModalFocus";
 
 export interface OcrReviewItem {
   _id: string;
@@ -30,11 +31,21 @@ const emit = defineEmits<{
 
 const current = computed(() => props.reviews[0]);
 const remaining = computed(() => Math.max(0, props.reviews.length - 1));
+const dialogPanel = ref<HTMLElement | null>(null);
+const { handleKeydown } = useModalFocus(dialogPanel, computed(() => props.isOpen && !!current.value));
 </script>
 
 <template>
   <div v-if="isOpen && current" class="hhb-modal-overlay" @click.self="emit('close')">
-    <div class="hhb-modal review-modal" role="dialog" aria-modal="true" aria-labelledby="review-title">
+    <div
+      ref="dialogPanel"
+      class="hhb-modal review-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="review-title"
+      @keydown="handleKeydown"
+      @keydown.esc="emit('close')"
+    >
       <h2 id="review-title" class="hhb-modal-title">Review AI suggestion</h2>
       <p class="hhb-text-secondary review-intro">
         Compare the saved values with the new AI reading. Nothing changes until you choose.

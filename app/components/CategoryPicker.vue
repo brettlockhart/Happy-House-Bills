@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { useCategories } from "~/composables/useAdvancedFeatures";
 import type { Doc } from "~~/convex/_generated/dataModel";
 import Icon from "~/components/Icon.vue";
+import { useModalFocus } from "~/composables/useModalFocus";
 
 type Category = Doc<"categories">;
 
@@ -25,6 +26,8 @@ const newName = ref("");
 const newColor = ref("#10b981");
 const showCreate = ref(false);
 const isCreating = ref(false);
+const dialogPanel = ref<HTMLElement | null>(null);
+const { handleKeydown } = useModalFocus(dialogPanel, computed(() => props.modelValue));
 
 interface GroupedCategory {
   parent: Category;
@@ -91,7 +94,15 @@ async function handleCreate() {
 
 <template>
   <div v-if="props.modelValue" class="hhb-modal-overlay" @click.self="close">
-    <div class="hhb-modal category-picker" role="dialog" aria-modal="true" aria-label="Select category">
+    <div
+      ref="dialogPanel"
+      class="hhb-modal category-picker"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Select category"
+      @keydown="handleKeydown"
+      @keydown.esc="close"
+    >
       <div class="picker-header">
         <h2 class="hhb-text-lg hhb-font-semibold">Select Category</h2>
         <button type="button" class="hhb-btn hhb-btn--sm hhb-btn--ghost" @click="close"><Icon name="x" :size="16" /></button>
@@ -131,7 +142,7 @@ async function handleCreate() {
       <div class="picker-footer">
         <button
           type="button"
-          class="hhb-btn hhb-btn-sm hhb-btn-secondary"
+          class="hhb-btn hhb-btn--sm hhb-btn--secondary"
           @click="showCreate = !showCreate"
         >
           {{ showCreate ? "Cancel" : "+ New category" }}
@@ -141,7 +152,7 @@ async function handleCreate() {
       <form v-if="showCreate" class="picker-create" @submit.prevent="handleCreate">
         <input v-model="newName" type="text" class="hhb-input" placeholder="Category name" >
         <input v-model="newColor" type="color" class="hhb-input picker-color" >
-        <button type="submit" class="hhb-btn hhb-btn-primary" :disabled="isCreating">
+        <button type="submit" class="hhb-btn hhb-btn--primary" :disabled="isCreating">
           {{ isCreating ? "Creating..." : "Create" }}
         </button>
       </form>

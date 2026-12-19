@@ -132,7 +132,7 @@ async function handleCreateHousehold() {
     await seedPreferencesForNewMembership(result.orgId);
     window.location.href = "/";
   } catch (e: unknown) {
-    errorMessage.value = (e as Error)?.message || "Failed to create household";
+    errorMessage.value = (e as Error)?.message || "Failed to create group";
   } finally {
     isSubmitting.value = false;
   }
@@ -157,7 +157,7 @@ async function handleCreateHousehold() {
 
         <form class="onboard-form" @submit.prevent="step = 2">
           <div class="field-group">
-            <label>What type of household is this?</label>
+            <label>What type of group is this?</label>
             <div class="household-type-grid">
               <button
                 v-for="t in householdTypes"
@@ -175,7 +175,7 @@ async function handleCreateHousehold() {
           </div>
 
           <div class="field-group">
-            <label for="household-name">Household name</label>
+            <label for="household-name">Group name</label>
             <input
               id="household-name"
               v-model="householdName"
@@ -220,20 +220,20 @@ async function handleCreateHousehold() {
       </div>
 
       <div v-else-if="step === 2" class="onboard-step">
-        <h1 class="onboard-title">Invite your partner</h1>
+        <h1 class="onboard-title">Invite someone</h1>
         <p class="onboard-subtitle">
-          Share expenses with {{ householdName || "your partner" }}.
+          Share expenses with {{ householdName || "your group" }}.
           Enter their email to send an invite, or skip this step for now.
         </p>
 
         <form class="onboard-form" @submit.prevent="handleCreateHousehold">
           <div class="field-group">
-            <label for="partner-email">Partner's email (optional)</label>
+            <label for="partner-email">Their email (optional)</label>
             <input
               id="partner-email"
               v-model="partnerEmail"
               type="email"
-              placeholder="partner@example.com"
+              placeholder="name@example.com"
               :disabled="skipPartner"
             >
           </div>
@@ -244,7 +244,7 @@ async function handleCreateHousehold() {
           </label>
 
           <button type="submit" class="onboard-btn" :disabled="!canSubmitStep2 || isSubmitting">
-            {{ isSubmitting ? "Setting up..." : skipPartner ? "Create Household" : "Create & Send Invite" }}
+            {{ isSubmitting ? "Setting up..." : skipPartner ? "Create Group" : "Create & Send Invite" }}
           </button>
 
           <p v-if="errorMessage" class="error-message">{{ errorMessage }}</p>

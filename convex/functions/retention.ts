@@ -130,7 +130,7 @@ export const checkOrgStorageWarning = internalMutation({
     const admins = memberships.filter((m) => m.status === "active" && m.role === "admin");
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.tallyduo.com";
-    const orgName = org.name ?? "your household";
+    const orgName = org.name ?? "your group";
     const html = renderStorageWarningEmail(Math.round(percent * 100), usedBytes, quotaBytes, orgName, appUrl);
     const subject = `Storage ${Math.round(percent * 100)}% full — manage your receipts`;
 

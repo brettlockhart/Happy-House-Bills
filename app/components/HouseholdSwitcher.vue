@@ -95,7 +95,7 @@ async function handleCreateHousehold() {
     newHouseholdName.value = "";
     newHouseholdDescription.value = "";
   } catch (e: unknown) {
-    createError.value = (e as Error)?.message || "Failed to create household";
+    createError.value = (e as Error)?.message || "Failed to create group";
   } finally {
     creating.value = false;
   }
@@ -110,7 +110,7 @@ async function handleCreateHousehold() {
     placement="right-start"
     :offset="8"
     role="dialog"
-    aria-label="Switch household"
+    aria-label="Switch group"
     teleport
     scrim
     panel-class="household-switcher__dropdown hhb-flyout--panel"
@@ -121,8 +121,8 @@ async function handleCreateHousehold() {
         :aria-expanded="isOpenState"
         :aria-controls="isOpenState ? panelId : undefined"
         aria-haspopup="dialog"
-        :aria-label="activeHousehold?.name || 'Select household'"
-        :title="activeHousehold?.name || 'Select household'"
+        :aria-label="activeHousehold?.name || 'Select group'"
+        :title="activeHousehold?.name || 'Select group'"
       >
       <span class="household-switcher__icon"><Icon :name="householdTypeIcon(activeHousehold?.householdType || 'custom')" :size="20" /></span>
       <div class="household-switcher__info">
@@ -139,7 +139,11 @@ async function handleCreateHousehold() {
             :key="household._id"
             class="household-switcher__item"
             :class="{ 'is-active': household._id === activeHouseholdId }"
+            role="button"
+            tabindex="0"
             @click="switchHousehold(household._id)"
+            @keydown.enter.prevent="switchHousehold(household._id)"
+            @keydown.space.prevent="switchHousehold(household._id)"
           >
             <span class="household-switcher__item-icon"><Icon :name="householdTypeIcon(household.householdType)" :size="18" /></span>
             <div class="household-switcher__item-info">
@@ -150,17 +154,17 @@ async function handleCreateHousehold() {
           </li>
         </ul>
 
-      <!-- Create new household -->
+      <!-- Create new group -->
       <button
         v-if="!showCreateForm"
         class="household-switcher__create-btn"
         @click="showCreateForm = true"
       >
-        <Icon name="plus" :size="16" /> Create new household
+        <Icon name="plus" :size="16" /> Create new group
       </button>
 
       <div v-else class="household-switcher__create-form">
-        <h3 class="household-switcher__create-title">New Household</h3>
+        <h3 class="household-switcher__create-title">New Group</h3>
         <div class="household-switcher__field">
           <label class="household-switcher__label">Name</label>
           <input
@@ -313,8 +317,14 @@ async function handleCreateHousehold() {
   transition: background var(--hhb-transition);
 }
 
-.household-switcher__item:hover {
+.household-switcher__item:hover,
+.household-switcher__item:focus-visible {
   background: var(--hhb-color-bg-alt);
+}
+
+.household-switcher__item:focus-visible {
+  outline: 2px solid var(--hhb-color-primary);
+  outline-offset: -2px;
 }
 
 .household-switcher__item.is-active {
@@ -416,7 +426,7 @@ async function handleCreateHousehold() {
 }
 
 .household-switcher.is-collapsed .household-switcher__btn {
-  padding: var(--hhb-space-2) calc(var(--hhb-space-2) - var(--hhb-space-1) / 4);
+  padding: var(--hhb-space-2) calc(var(--hhb-space-3) - var(--hhb-space-1) / 4);
   gap: 0;
 }
 

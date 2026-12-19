@@ -261,8 +261,8 @@
                   >
                 </div>
                 <p class="hhb-hint">
-                  <template v-if="form.isPersonal">Marked as personal. Not shared with your partner</template>
-                  <template v-else>{{ form.share }}% you · {{ 100 - form.share }}% your partner</template>
+                  <template v-if="form.isPersonal">Marked as personal. Not shared with the group</template>
+                  <template v-else>{{ form.share }}% you · {{ 100 - form.share }}% others</template>
                 </p>
                 <label class="hhb-personal-toggle">
                   <input v-model="form.isPersonal" type="checkbox" class="hhb-personal-checkbox">

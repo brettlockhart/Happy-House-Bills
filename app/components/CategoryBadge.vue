@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import Icon from "~/components/Icon.vue";
 
 interface CategoryBadgeProps {
   category: string;
@@ -21,7 +22,7 @@ const iconStyle = computed(() => ({
 
 <template>
   <span class="hhb-category-badge" :style="badgeStyle">
-    <span v-if="icon" class="hhb-badge-icon" :style="iconStyle">{{ icon }}</span>
+    <span v-if="icon" class="hhb-badge-icon" :style="iconStyle" aria-hidden="true"><Icon :name="icon" :size="14" /></span>
     <span class="hhb-badge-text">{{ category }}</span>
   </span>
 </template>

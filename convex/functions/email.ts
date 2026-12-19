@@ -195,7 +195,7 @@ export function renderInviteEmail(
   return `<html>
 <body style="font-family: system-ui, sans-serif; color: #0f172a; max-width: 600px; margin: 0 auto; padding: 24px;">
   <h2 style="color: #F97316;">You're invited to join TallyDuo</h2>
-  <p>${inviter} has invited you to share household expense tracking with them${org ? ` for ${org}` : ""}.</p>
+  <p>${inviter} has invited you to share group expense tracking with them${org ? ` for ${org}` : ""}.</p>
   <p>Click below to accept the invitation and create your account:</p>
   <a href="${deepLink}" style="display: inline-block; padding: 12px 24px; background: #F97316; color: white; text-decoration: none; border-radius: 8px;">Accept Invite</a>
   <p style="color: #64748b; font-size: 12px;">This link expires in 7 days.</p>
@@ -316,7 +316,7 @@ export function renderStorageWarningEmail(
   return `<html>
 <body style="font-family: system-ui, sans-serif; color: #0f172a; max-width: 600px; margin: 0 auto; padding: 24px;">
   <h2 style="color: ${colour};">Storage ${usedPercent}% full</h2>
-  <p>Your household <strong>${escapeHtml(orgName)}</strong> is using <strong>${usedMB} MB</strong> of <strong>${quotaMB} MB</strong> (${usedPercent}%).</p>
+  <p>Your group <strong>${escapeHtml(orgName)}</strong> is using <strong>${usedMB} MB</strong> of <strong>${quotaMB} MB</strong> (${usedPercent}%).</p>
   <p>To free up space, you can download receipts to keep your own copies and then delete them from storage, or upgrade your plan for more storage.</p>
   <a href="${deepLink}" style="display: inline-block; padding: 12px 24px; background: #F97316; color: white; text-decoration: none; border-radius: 8px;">Manage storage</a>
   <p style="color: #64748b; font-size: 12px;"><a href="${unsubscribeLink}" style="color: #64748b;">Unsubscribe</a></p>
