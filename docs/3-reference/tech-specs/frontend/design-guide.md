@@ -27,7 +27,7 @@ the Key Decisions table below.
 
 | Property | Value |
 |----------|-------|
-| Font | Inter (body and UI), Space Grotesk (brand and display), JetBrains Mono fallback stack (technical) |
+| Font | Inter (body, UI and brand), JetBrains Mono fallback stack (technical) |
 | Base size | 16 px body; 14 px UI labels; 13 px minimum |
 | Control height | 44 px minimum (36 px compact `hhb-btn--sm`) |
 | Radius | 8 px buttons, tabs, inputs and sidebar links; 12 px cards; 20 px modals; pill utilities |
@@ -61,7 +61,7 @@ the Key Decisions table below.
 | ID | Decision | Rationale | Source |
 |----|----------|-----------|--------|
 | D1 | Use `--hhb-*` CSS custom properties only; no hardcoded colours, sizes, or spacing in components | Keeps light/dark themes and future retheming consistent; stops style drift | `app/assets/css/tokens.css` |
-| D2 | Body text is Inter at 16 px; brand wordmark uses Space Grotesk via `--hhb-font-display` | Readable body copy with a distinctive, restrained brand voice | `nuxt.config.ts`, `app/assets/css/base.css` |
+| D2 | Body text and the TallyDuo brand wordmark use Inter (16 px body, 18 px bold brand) | Consistent typography across UI and brand; Space Grotesk was removed to simplify the font stack | `nuxt.config.ts`, `app/assets/css/base.css` |
 | D3 | Minimum supporting text is 13 px (`--hhb-text-xs`); descriptions use 14 px (`--hhb-text-sm`) and `--hhb-color-text-secondary` | Easier reading than 12 px muted copy; keeps hierarchy clear | `app/assets/css/tokens.css`, `app/pages/settings.vue` |
 | D4 | Icons are inline SVG from `app/components/Icon.vue` (Lucide-style paths); no emoji or icon font | No external dependency, theme-aware via `currentColor`, consistent stroke weight | `app/components/Icon.vue` |
 | D5 | Tabs use the shared `AppTabs` component with button styling and `--hhb-radius`; no bespoke tab markup | Matches the sidebar button radius; one keyboard/ARIA implementation for every tabbed surface | `app/components/AppTabs.vue`, `app/assets/css/base.css` |
@@ -73,7 +73,7 @@ the Key Decisions table below.
 | D11 | Adopt Linear-informed layout discipline: explicit page archetypes, a 900 px content column, bottom-hairline page headers, constrained control columns and a documented breakpoint scale | Predictable alignment and navigation without bespoke page grids | Design comparison (Linear reference), `app/assets/css/base.css` |
 | D12 | Motion is fast and restrained: 100/150/250 ms durations with standard easing; transitions limited to colour, opacity, box-shadow, transform and layout-size changes such as sidebar width; no bounce; reduced motion disables all | Feels instant and professional; avoids distracting or inaccessible animation | `app/assets/css/tokens.css` |
 | D13 | Floating flyouts share one surface, geometry and keyboard contract via `FlyoutMenu`: elevated bordered panel, 8 px gap, sidebar flyouts clear of the sidebar and toolbar, below-flip when narrow, Escape/outside dismissal and focus return | Consistent menus across the switcher, action menus, notifications and user menu | `app/components/FlyoutMenu.vue`, `app/utils/flyoutPosition.ts` |
-| D15 | Where the earlier `ui-spec.md` differs from the implementation (palette, typography, radii, theme switching and token names), this guide and `app/assets/css/tokens.css` are authoritative | The implementation standardised on a watermelon accent, Inter and Space Grotesk, explicit themes and 8 px radii; the older spec values are stale | Design comparison, `tech-specs/frontend/ui-spec.md` |
+| D15 | Where the earlier `ui-spec.md` differs from the implementation (palette, typography, radii, theme switching and token names), this guide and `app/assets/css/tokens.css` are authoritative | The implementation standardised on a watermelon accent and Inter, explicit themes and 8 px radii; the older spec values are stale | Design comparison, `tech-specs/frontend/ui-spec.md` |
 | D16 | Displayed UI data comes from reactive Convex queries (`useConvexQuery` or domain composables), not one-off mount snapshots; derived text/lists use `computed` and local selection state reconciles with `watch` | Mutations anywhere (for example renaming a household) update the sidebar and other views automatically without a refresh | `app/components/HouseholdSwitcher.vue`, `app/composables/useExpenses.ts` |
 
 ## 4. Open Questions
@@ -135,8 +135,7 @@ Rules:
 
 | Token | Value | Typical use |
 |-------|-------|-------------|
-| `--hhb-font-sans` | Inter, system stack | Body and UI |
-| `--hhb-font-display` | Space Grotesk, Inter fallback | Brand wordmark and display headings |
+| `--hhb-font-sans` | Inter, system stack | Body, UI and brand wordmark |
 | `--hhb-font-mono` | JetBrains Mono, system monospace fallback | Technical identifiers (audit-log user IDs); JetBrains Mono is not currently loaded from Google Fonts |
 | `--hhb-text-xs` | 0.8125 rem (13 px) | Badges, captions, compact buttons |
 | `--hhb-text-sm` | 0.875 rem (14 px) | UI labels, descriptions, tabs, buttons |
@@ -265,7 +264,7 @@ in media queries, so use these literal values:
 - **Header (56 px):** `.hhb-app-header` is sticky at the top with height
   `var(--hhb-header-height)`, `--hhb-z-header`, an elevated background, a bottom hairline and
   `--hhb-space-4` inline padding. Left side: the mobile menu toggle (hidden above 768 px) and
-  the brand (32 px gradient mark with the `brand` icon plus the Space Grotesk wordmark).
+  the brand (32 px gradient mark with the `brand` icon plus the Inter wordmark).
   Right side: notification bell and the user menu.
 - **User menu:** initials avatar, display name and chevron trigger a dropdown containing the
   light/dark theme toggle and sign out. The trigger exposes `aria-expanded` and
