@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useNotifications } from "~/composables/useNotifications";
 import type { Doc } from "~~/convex/_generated/dataModel";
 import Icon from "~/components/Icon.vue";
+import FlyoutMenu from "~/components/FlyoutMenu.vue";
 
 interface Props {
   modelValue?: boolean;
@@ -67,23 +68,34 @@ function getTypeIcon(type: Doc<"notifications">["type"]) {
 </script>
 
 <template>
-  <div class="notification-bell">
-    <button
-      class="hhb-btn hhb-btn--ghost hhb-btn--icon notification-bell__btn"
-      :aria-label="`Notifications${unreadCountValue > 0 ? `, ${unreadCountValue} unread` : ''}`"
-      @click="$emit('update:modelValue', !modelValue)"
-    >
-      <Icon name="bell" :size="24" />
-      <span
-        v-if="unreadCountValue > 0"
-        class="hhb-notification-badge"
+  <FlyoutMenu
+    class="notification-bell"
+    :open="modelValue"
+    placement="bottom-end"
+    :offset="8"
+    role="dialog"
+    aria-label="Notifications"
+    panel-class="notification-panel hhb-flyout--panel"
+    @update:open="$emit('update:modelValue', $event)"
+  >
+    <template #trigger="{ open: isOpen, panelId }">
+      <button
+        class="hhb-btn hhb-btn--ghost hhb-btn--icon notification-bell__btn"
+        :aria-label="`Notifications${unreadCountValue > 0 ? `, ${unreadCountValue} unread` : ''}`"
+        :aria-expanded="isOpen"
+        :aria-controls="isOpen ? panelId : undefined"
+        aria-haspopup="dialog"
       >
-        {{ unreadCountValue > 9 ? '9+' : unreadCountValue }}
-      </span>
-    </button>
+        <Icon name="bell" :size="24" />
+        <span
+          v-if="unreadCountValue > 0"
+          class="hhb-notification-badge"
+        >
+          {{ unreadCountValue > 9 ? '9+' : unreadCountValue }}
+        </span>
+      </button>
+    </template>
 
-    <Transition name="dropdown">
-      <div v-if="modelValue" class="notification-panel">
         <div class="notification-panel__header">
           <h3 class="notification-panel__title">Notifications</h3>
           <button
@@ -126,15 +138,10 @@ function getTypeIcon(type: Doc<"notifications">["type"]) {
             Notification preferences
           </button>
         </div>
-      </div>
-    </Transition>
-  </div>
+  </FlyoutMenu>
 </template>
 
 <style scoped>
-.notification-bell {
-  position: relative;
-}
 .notification-bell__btn {
   position: relative;
   color: var(--hhb-color-text-secondary);
@@ -162,17 +169,11 @@ function getTypeIcon(type: Doc<"notifications">["type"]) {
   line-height: 1;
 }
 
-.notification-panel {
-  position: absolute;
-  right: 0;
-  margin-top: var(--hhb-space-2);
+.notification-bell :deep(.notification-panel) {
   width: 20rem;
   max-width: 90vw;
-  background: var(--hhb-color-bg-elevated);
-  border: 1px solid var(--hhb-color-border);
   border-radius: var(--hhb-radius-xl);
   box-shadow: var(--hhb-shadow-lg);
-  z-index: var(--hhb-z-menu);
   overflow: hidden;
 }
 .notification-panel__header {
@@ -259,15 +260,5 @@ function getTypeIcon(type: Doc<"notifications">["type"]) {
   background: var(--hhb-color-info);
   margin-top: 0.5rem;
   flex-shrink: 0;
-}
-
-.dropdown-enter-active,
-.dropdown-leave-active {
-  transition: opacity var(--hhb-transition), transform var(--hhb-transition);
-}
-.dropdown-enter-from,
-.dropdown-leave-to {
-  opacity: 0;
-  transform: translateY(-4px) scale(0.98);
 }
 </style>

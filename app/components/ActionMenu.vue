@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref, watch, onUnmounted } from "vue";
+import { ref } from "vue";
+import FlyoutMenu from "~/components/FlyoutMenu.vue";
+import Icon from "~/components/Icon.vue";
 
 interface ActionMenuItem {
   label: string;
@@ -15,140 +17,59 @@ const props = defineProps<{
 }>();
 
 const open = ref(false);
-const menuRef = ref<HTMLElement | null>(null);
-const activeIndex = ref(-1);
-
-function toggle() {
-  open.value = !open.value;
-  if (open.value) activeIndex.value = -1;
-}
-
-function close() {
-  open.value = false;
-}
-
-function handleClickOutside(e: MouseEvent) {
-  if (menuRef.value && !menuRef.value.contains(e.target as Node)) {
-    close();
-  }
-}
-
-function handleKeydown(e: KeyboardEvent) {
-  if (!open.value) return;
-  if (e.key === "Escape") {
-    e.preventDefault();
-    close();
-  } else if (e.key === "ArrowDown") {
-    e.preventDefault();
-    activeIndex.value = Math.min(activeIndex.value + 1, props.items.length - 1);
-  } else if (e.key === "ArrowUp") {
-    e.preventDefault();
-    activeIndex.value = Math.max(activeIndex.value - 1, 0);
-  } else if (e.key === "Enter" && activeIndex.value >= 0) {
-    e.preventDefault();
-    const item = props.items[activeIndex.value];
-    if (item && !item.disabled) {
-      item.action();
-      close();
-    }
-  }
-}
-
-watch(open, (isOpen) => {
-  if (typeof document === "undefined" || !document.addEventListener) return;
-  if (isOpen) {
-    document.addEventListener("click", handleClickOutside);
-    document.addEventListener("keydown", handleKeydown);
-  } else {
-    document.removeEventListener("click", handleClickOutside);
-    document.removeEventListener("keydown", handleKeydown);
-  }
-});
-
-onUnmounted(() => {
-  if (typeof document === "undefined" || !document.removeEventListener) return;
-  document.removeEventListener("click", handleClickOutside);
-  document.removeEventListener("keydown", handleKeydown);
-});
 
 function handleItem(item: ActionMenuItem) {
   if (item.disabled) return;
   item.action();
-  close();
 }
 </script>
 
 <template>
-  <div ref="menuRef" class="action-menu">
-    <button
-      class="hhb-btn hhb-btn--ghost hhb-btn--icon action-menu__trigger"
-      :aria-label="label || 'More actions'"
-      :aria-expanded="open"
-      aria-haspopup="menu"
-      @click="toggle"
-    >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <circle cx="12" cy="5" r="2" />
-        <circle cx="12" cy="12" r="2" />
-        <circle cx="12" cy="19" r="2" />
-      </svg>
-    </button>
-    <Transition name="action-menu-pop">
-      <div
-        v-if="open"
-        class="action-menu__list"
-        role="menu"
-        :aria-label="label || 'Actions'"
+  <FlyoutMenu
+    v-model:open="open"
+    class="action-menu"
+    placement="bottom-end"
+    :offset="8"
+    role="menu"
+    :aria-label="props.label || 'Actions'"
+    panel-class="action-menu__list hhb-flyout--menu"
+  >
+    <template #trigger="{ open: isOpen, panelId }">
+      <button
+        class="hhb-btn hhb-btn--ghost hhb-btn--icon action-menu__trigger"
+        :aria-label="props.label || 'More actions'"
+        :aria-expanded="isOpen"
+        :aria-controls="isOpen ? panelId : undefined"
+        aria-haspopup="menu"
       >
-        <button
-          v-for="(item, i) in items"
-          :key="item.label"
-          type="button"
-          role="menuitem"
-          class="action-menu__item"
-          :class="[
-            `action-menu__item--${item.variant || 'default'}`,
-            { 'action-menu__item--disabled': item.disabled, 'action-menu__item--active': i === activeIndex },
-          ]"
-          :aria-label="item.ariaLabel || item.label"
-          :aria-disabled="item.disabled"
-          :disabled="item.disabled"
-          @click="handleItem(item)"
-          @mouseenter="activeIndex = i"
-        >
-          {{ item.label }}
-        </button>
-      </div>
-    </Transition>
-  </div>
+        <Icon name="more-horizontal" :size="20" />
+      </button>
+    </template>
+
+    <button
+      v-for="item in props.items"
+      :key="item.label"
+      type="button"
+      role="menuitem"
+      class="action-menu__item"
+      :class="[
+        `action-menu__item--${item.variant || 'default'}`,
+        { 'action-menu__item--disabled': item.disabled },
+      ]"
+      :aria-label="item.ariaLabel || item.label"
+      :aria-disabled="item.disabled"
+      :disabled="item.disabled"
+      @click="handleItem(item)"
+    >
+      {{ item.label }}
+    </button>
+  </FlyoutMenu>
 </template>
 
 <style scoped>
-.action-menu {
-  position: relative;
-  display: inline-flex;
-}
-
 .action-menu__trigger {
   min-width: 44px;
   min-height: 44px;
-}
-
-.action-menu__list {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  z-index: var(--hhb-z-menu);
-  min-width: 12rem;
-  margin: 0;
-  margin-top: var(--hhb-space-1);
-  padding: var(--hhb-space-1);
-  display: flex;
-  flex-direction: column;
-  background: var(--hhb-color-bg-elevated);
-  border: 1px solid var(--hhb-color-border);
-  border-radius: var(--hhb-radius);
-  box-shadow: var(--hhb-shadow-md);
 }
 
 .action-menu__item {
@@ -167,7 +88,8 @@ function handleItem(item: ActionMenuItem) {
   white-space: nowrap;
 }
 
-.action-menu__item--active {
+.action-menu__item:hover,
+.action-menu__item:focus-visible {
   background: var(--hhb-color-bg-sunken);
 }
 
@@ -175,23 +97,13 @@ function handleItem(item: ActionMenuItem) {
   color: var(--hhb-color-error);
 }
 
-.action-menu__item--danger.action-menu__item--active {
+.action-menu__item--danger:hover,
+.action-menu__item--danger:focus-visible {
   background: var(--hhb-color-error-subtle);
 }
 
 .action-menu__item--disabled {
   opacity: 0.45;
   cursor: not-allowed;
-}
-
-.action-menu-pop-enter-active,
-.action-menu-pop-leave-active {
-  transition: opacity var(--hhb-transition), transform var(--hhb-transition);
-}
-
-.action-menu-pop-enter-from,
-.action-menu-pop-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
 }
 </style>

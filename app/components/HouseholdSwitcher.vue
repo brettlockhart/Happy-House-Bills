@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted, nextTick } from "vue";
+import { ref, computed, watch } from "vue";
 import { useConvexClient, useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import Icon from "~/components/Icon.vue";
+import FlyoutMenu from "~/components/FlyoutMenu.vue";
 
 const props = withDefaults(defineProps<{
   collapsed?: boolean;
@@ -12,47 +13,6 @@ const props = withDefaults(defineProps<{
 
 const convexClient = useConvexClient();
 const isOpen = ref(false);
-const btnRef = ref<HTMLElement | null>(null);
-const dropdownStyle = ref<Record<string, string>>({});
-const DROPDOWN_WIDTH = 260;
-const DROPDOWN_GAP = 4;
-const VIEWPORT_MARGIN = 8;
-
-function positionDropdown() {
-  if (!btnRef.value || typeof window === "undefined") return;
-  const rect = btnRef.value.getBoundingClientRect();
-  const spaceRight = window.innerWidth - rect.right;
-  if (spaceRight >= DROPDOWN_WIDTH + DROPDOWN_GAP + VIEWPORT_MARGIN) {
-    dropdownStyle.value = {
-      top: `${rect.top}px`,
-      left: `${rect.right + DROPDOWN_GAP}px`,
-    };
-    return;
-  }
-  const maxLeft = Math.max(VIEWPORT_MARGIN, window.innerWidth - DROPDOWN_WIDTH - VIEWPORT_MARGIN);
-  dropdownStyle.value = {
-    top: `${rect.bottom + DROPDOWN_GAP}px`,
-    left: `${Math.min(Math.max(rect.left, VIEWPORT_MARGIN), maxLeft)}px`,
-  };
-}
-
-watch(isOpen, async (open) => {
-  if (open) {
-    await nextTick();
-    positionDropdown();
-    if (typeof window !== "undefined") {
-      window.addEventListener("resize", positionDropdown);
-    }
-  } else if (typeof window !== "undefined") {
-    window.removeEventListener("resize", positionDropdown);
-  }
-});
-
-onUnmounted(() => {
-  if (typeof window !== "undefined") {
-    window.removeEventListener("resize", positionDropdown);
-  }
-});
 const orgsQuery = useConvexQuery(api.functions.orgs.getOrgs, {});
 const households = computed(() => (orgsQuery.data.value ?? []) as Array<{
   _id: string;
@@ -143,29 +103,37 @@ async function handleCreateHousehold() {
 </script>
 
 <template>
-  <div class="household-switcher" :class="{ 'is-collapsed': props.collapsed }">
-    <!-- Active household button -->
-    <button
-      ref="btnRef"
-      class="household-switcher__btn"
-      :aria-expanded="isOpen"
-      :aria-label="activeHousehold?.name || 'Select household'"
-      :title="activeHousehold?.name || 'Select household'"
-      @click="isOpen = !isOpen"
-    >
+  <FlyoutMenu
+    v-model:open="isOpen"
+    class="household-switcher"
+    :class="{ 'is-collapsed': props.collapsed }"
+    placement="right-start"
+    :offset="8"
+    role="dialog"
+    aria-label="Switch household"
+    teleport
+    scrim
+    panel-class="household-switcher__dropdown hhb-flyout--panel"
+  >
+    <template #trigger="{ open: isOpenState, panelId }">
+      <button
+        class="household-switcher__btn"
+        :aria-expanded="isOpenState"
+        :aria-controls="isOpenState ? panelId : undefined"
+        aria-haspopup="dialog"
+        :aria-label="activeHousehold?.name || 'Select household'"
+        :title="activeHousehold?.name || 'Select household'"
+      >
       <span class="household-switcher__icon"><Icon :name="householdTypeIcon(activeHousehold?.householdType || 'custom')" :size="20" /></span>
       <div class="household-switcher__info">
         <span class="household-switcher__name">{{ activeHousehold?.name || "Select household" }}</span>
         <span class="household-switcher__type">{{ householdTypeLabel(activeHousehold?.householdType || "custom") }}</span>
       </div>
       <span class="household-switcher__chevron" :class="{ 'is-open': isOpen }" aria-hidden="true"><Icon name="chevron-down" :size="12" /></span>
-    </button>
+      </button>
+    </template>
 
-    <!-- Dropdown — teleported to body to escape sidebar overflow -->
-    <Teleport v-if="isOpen" to="body">
-      <div class="household-switcher__overlay" @click="isOpen = false" />
-      <div class="household-switcher__dropdown" :style="dropdownStyle" @click.stop>
-        <ul class="household-switcher__list">
+    <ul class="household-switcher__list">
           <li
             v-for="household in households"
             :key="household._id"
@@ -234,15 +202,19 @@ async function handleCreateHousehold() {
           </button>
         </div>
       </div>
-      </div>
-    </Teleport>
-  </div>
+  </FlyoutMenu>
 </template>
 
 <style scoped>
 .household-switcher {
-  position: relative;
+  display: flex;
+  width: 100%;
   margin-bottom: var(--hhb-space-2);
+}
+
+.household-switcher :deep(.hhb-flyout-trigger) {
+  display: flex;
+  width: 100%;
 }
 
 .household-switcher__btn {
@@ -314,24 +286,11 @@ async function handleCreateHousehold() {
   transform: rotate(180deg);
 }
 
-.household-switcher__overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--hhb-z-overlay);
-  background: transparent;
-}
-
-.household-switcher__dropdown {
-  position: fixed;
-  z-index: var(--hhb-z-dropdown);
-  width: 260px;
-  max-height: 70vh;
-  overflow-y: auto;
-  background: var(--hhb-color-bg-elevated);
-  border: 1px solid var(--hhb-color-primary);
-  border-radius: var(--hhb-radius);
-  box-shadow: var(--hhb-shadow-xl);
+:global(.household-switcher__dropdown) {
+  width: 16.25rem;
+  max-width: calc(100vw - var(--hhb-space-4));
   padding: var(--hhb-space-2);
+  border-color: var(--hhb-color-primary);
 }
 
 .household-switcher__list {

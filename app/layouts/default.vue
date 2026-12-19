@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useAuth } from "~/composables/useAuth";
 import NotificationBell from "~/components/NotificationBell.vue";
+import FlyoutMenu from "~/components/FlyoutMenu.vue";
 import HouseholdSwitcher from "~/components/HouseholdSwitcher.vue";
 import Icon from "~/components/Icon.vue";
 
@@ -76,17 +77,8 @@ function closeMobileNav() {
   isMobileNavOpen.value = false;
 }
 
-// Close menu when clicking outside
 if (typeof document !== "undefined") {
-  document.addEventListener("click", (e) => {
-    if (isUserMenuOpen.value && !(e.target as HTMLElement)?.closest?.(".hhb-user-menu-container")) {
-      isUserMenuOpen.value = false;
-    }
-  });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && isUserMenuOpen.value) {
-      isUserMenuOpen.value = false;
-    }
     if (e.key === "Escape" && isMobileNavOpen.value) {
       isMobileNavOpen.value = false;
     }
@@ -121,32 +113,40 @@ if (typeof document !== "undefined") {
           @navigate="handleNotificationNavigate"
         />
 
-        <div class="hhb-user-menu-container">
-          <button
-            class="hhb-user"
-            :title="displayName"
-            :aria-expanded="isUserMenuOpen"
-            aria-haspopup="menu"
-            @click.stop="isUserMenuOpen = !isUserMenuOpen"
-          >
-            <span class="hhb-user__avatar" aria-hidden="true">{{ initials.toUpperCase() }}</span>
-            <span class="hhb-user__name">{{ displayName }}</span>
-            <span class="hhb-user__chevron" :class="{ 'is-open': isUserMenuOpen }" aria-hidden="true"><Icon name="chevron-down" :size="10" /></span>
-          </button>
+        <FlyoutMenu
+          v-model:open="isUserMenuOpen"
+          class="hhb-user-menu-container"
+          placement="bottom-end"
+          :offset="8"
+          role="menu"
+          aria-label="User menu"
+          panel-class="hhb-user-menu hhb-flyout--menu"
+        >
+          <template #trigger="{ open: isOpen, panelId }">
+            <button
+              class="hhb-user"
+              :title="displayName"
+              :aria-expanded="isOpen"
+              :aria-controls="isOpen ? panelId : undefined"
+              aria-haspopup="menu"
+            >
+              <span class="hhb-user__avatar" aria-hidden="true">{{ initials.toUpperCase() }}</span>
+              <span class="hhb-user__name">{{ displayName }}</span>
+              <span class="hhb-user__chevron" :class="{ 'is-open': isOpen }" aria-hidden="true"><Icon name="chevron-down" :size="10" /></span>
+            </button>
+          </template>
 
-          <div v-if="isUserMenuOpen" class="hhb-user-menu" role="menu" @click.stop>
-            <button class="hhb-user-menu__item" role="menuitem" @click="toggleTheme(); closeUserMenu()">
-              <Icon v-if="theme === 'light'" name="moon" :size="16" />
-              <Icon v-else name="sun" :size="16" />
-              {{ theme === 'light' ? 'Dark mode' : 'Light mode' }}
-            </button>
-            <div class="hhb-user-menu__divider" />
-            <button class="hhb-user-menu__item hhb-user-menu__item--danger" role="menuitem" @click="handleSignOut">
-              <Icon name="log-out" :size="16" />
-              Sign Out
-            </button>
-          </div>
-        </div>
+          <button class="hhb-user-menu__item" role="menuitem" @click="toggleTheme(); closeUserMenu()">
+            <Icon v-if="theme === 'light'" name="moon" :size="16" />
+            <Icon v-else name="sun" :size="16" />
+            {{ theme === 'light' ? 'Dark mode' : 'Light mode' }}
+          </button>
+          <div class="hhb-user-menu__divider" />
+          <button class="hhb-user-menu__item hhb-user-menu__item--danger" role="menuitem" @click="handleSignOut">
+            <Icon name="log-out" :size="16" />
+            Sign Out
+          </button>
+        </FlyoutMenu>
       </div>
     </header>
 
@@ -506,20 +506,6 @@ if (typeof document !== "undefined") {
   transform: rotate(180deg);
 }
 
-/* User menu dropdown */
-.hhb-user-menu {
-  position: absolute;
-  top: calc(100% + var(--hhb-space-1));
-  right: 0;
-  min-width: 12rem;
-  background: var(--hhb-color-bg-elevated);
-  border: 1px solid var(--hhb-color-border);
-  border-radius: var(--hhb-radius);
-  box-shadow: var(--hhb-shadow-md);
-  padding: var(--hhb-space-1);
-  z-index: var(--hhb-z-popover);
-}
-
 .hhb-user-menu__item {
   display: flex;
   align-items: center;
@@ -537,13 +523,15 @@ if (typeof document !== "undefined") {
   transition: background var(--hhb-transition);
   text-align: left;
 }
-.hhb-user-menu__item:hover {
-  background: var(--hhb-color-bg-alt);
+.hhb-user-menu__item:hover,
+.hhb-user-menu__item:focus-visible {
+  background: var(--hhb-color-bg-sunken);
 }
 .hhb-user-menu__item--danger {
   color: var(--hhb-color-error);
 }
-.hhb-user-menu__item--danger:hover {
+.hhb-user-menu__item--danger:hover,
+.hhb-user-menu__item--danger:focus-visible {
   background: var(--hhb-color-error-subtle);
 }
 .hhb-user-menu__divider {
