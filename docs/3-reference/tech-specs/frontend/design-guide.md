@@ -277,8 +277,8 @@ in media queries, so use these literal values:
   pinned to the bottom of the rail with `margin-top: auto` (the rail scrolls when content
   overflows). Background `bg-elevated`, right hairline, `--hhb-space-3`/`--hhb-space-2`
   padding and width transition `--hhb-transition-slow`.
-- Structure: the household switcher group at the top separated by a bottom hairline
-  (`.hhb-sidebar-section--switcher`), the primary nav links (Dashboard, Analytics, Partner,
+- Structure: the group switcher at the top separated by a bottom hairline
+  (`.hhb-sidebar-section--switcher`), the primary nav links (Dashboard, Analytics, Sharing with…,
   Billing), then a footer pinned with `margin-top: auto` containing the collapse toggle
   (right-aligned above a divider) and the Settings link.
 - Nav links are 14 px with `--hhb-radius`; hover uses `bg-alt`, active uses
@@ -483,7 +483,8 @@ pattern: `.hhb-modal-overlay` scrim plus `.hhb-modal` with `bg-elevated`, a bord
 The shared `Modal.vue` pattern traps focus, closes on Escape and restores focus to the
 trigger; components that render `.hhb-modal` directly (such as `AddExpenseModal.vue`,
 `SettleUpModal.vue`, `CategoryPicker.vue` and `ImportModal.vue`) must apply the same
-behaviour. Destructive actions
+behaviour using `useModalFocus` (`app/composables/useModalFocus.ts`) for focus trapping and
+restoration plus `@keydown.esc` to close. Destructive actions
 (delete account, transfer ownership, cancel subscription) must open a confirmation dialog
 that names the consequence; irreversible deletions require typed confirmation. The confirm
 button uses `hhb-btn--danger`; the safe action uses `hhb-btn--secondary`.
@@ -687,8 +688,11 @@ app.
    component-specific layout only.
 5. Use British English in all UI copy and documentation.
 6. Check light and dark themes before finishing.
-7. Run `npm run lint`, `npm test`, `npm run docs:lint`, and `npx tsx docs/scripts/docs-audit.ts`
+7. Use inclusive product terminology: **Group** for the shared expense container (not
+   "Household") and **Sharing with…** for the people/invite page (not "Partner"). Internal
+   identifiers and routes may keep their original names.
+8. Run `npm run lint`, `npm test`, `npm run docs:lint`, and `npx tsx docs/scripts/docs-audit.ts`
    before completing a change.
-8. When you change shared component markup, buttons or selectors, update the affected
+9. When you change shared component markup, buttons or selectors, update the affected
    component tests: assert icons with `data-icon` and use the shared `.hhb-*` classes for
    buttons and tabs.
