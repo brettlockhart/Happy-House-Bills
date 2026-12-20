@@ -1,0 +1,341 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("../../convex/_generated/server", () => ({
+  query: (config: { handler: (ctx: unknown, args: unknown) => Promise<unknown> }) => ({
+    ...config,
+    handler: config.handler.bind(config),
+  }),
+  mutation: (config: { handler: (ctx: unknown, args: unknown) => Promise<unknown> }) => ({
+    ...config,
+    handler: config.handler.bind(config),
+  }),
+}));
+
+vi.mock("convex/values", () => ({
+  v: {
+    string: () => ({ _isValidator: true }),
+    number: () => ({ _isValidator: true }),
+    boolean: () => ({ _isValidator: true }),
+    union: () => ({ _isValidator: true }),
+    literal: () => ({ _isValidator: true }),
+    optional: () => ({ _isValidator: true }),
+    id: () => ({ _isValidator: true }),
+    object: () => ({ _isValidator: true }),
+    array: () => ({ _isValidator: true }),
+  },
+}));
+
+const mockRequireAuthenticatedOrg = vi.fn();
+const mockAssertOrgWriteAccess = vi.fn();
+
+vi.mock("../../convex/auth", () => ({
+  requireAuthenticatedOrg: mockRequireAuthenticatedOrg,
+}));
+
+vi.mock("../../convex/functions/permissions", () => ({
+  assertOrgWriteAccess: mockAssertOrgWriteAccess,
+}));
+
+const { get, save, reset } = await import("../../convex/functions/dashboardLayouts");
+const {
+  createDefaultDashboardWidgets,
+  mergeDashboardWidgets,
+} = await import("../../convex/functions/dashboardWidgets");
+
+function makeCtx(existing: Record<string, unknown> | null = null) {
+  const eqCalls: Array<[unknown, unknown]> = [];
+  const indexNames: string[] = [];
+  const first = vi.fn().mockResolvedValue(existing);
+  const query = vi.fn().mockReturnValue({
+    withIndex: vi.fn((indexName: string, callback: (q: { eq: (field: string, value: unknown) => unknown }) => unknown) => {
+      indexNames.push(indexName);
+      const q = {
+        eq: vi.fn((field: string, value: unknown) => {
+          eqCalls.push([field, value]);
+          return q;
+        }),
+      };
+      callback(q);
+      return { first };
+    }),
+  });
+
+  const db = {
+    query,
+    insert: vi.fn().mockResolvedValue("layout-new"),
+    patch: vi.fn().mockResolvedValue(undefined),
+    delete: vi.fn().mockResolvedValue(undefined),
+  };
+
+  return { db, query, first, eqCalls, indexNames };
+}
+
+describe("dashboardLayouts.get", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRequireAuthenticatedOrg.mockResolvedValue({ userId: "user-1", orgId: "org-1" });
+  });
+
+  it("returns the effective default layout when no layout is stored", async () => {
+    const ctx = makeCtx(null);
+    const result = await get.handler(ctx, {}) as {
+      widgets: Array<Record<string, unknown>>;
+      layoutVersion: number;
+      updatedAt: number;
+    };
+
+    expect(result.widgets).toEqual(createDefaultDashboardWidgets());
+    expect(result.layoutVersion).toBe(1);
+    expect(result.updatedAt).toBe(0);
+    expect(ctx.db.query).toHaveBeenCalledWith("dashboardLayouts");
+    expect(ctx.indexNames).toEqual(["by_user_org"]);
+  });
+
+  it("merges stored layouts with registry defaults and ignores removed widgets", async () => {
+    const ctx = makeCtx({
+      _id: "layout-1",
+      userId: "user-1",
+      orgId: "org-1",
+      layoutVersion: 1,
+      updatedAt: 123,
+      widgets: [
+        { widgetId: "upcoming-bills", visible: false, span: 2 },
+        { widgetId: "removed-widget", visible: true, span: 1 },
+      ],
+    });
+
+    const result = await get.handler(ctx, {}) as {
+      widgets: Array<Record<string, unknown>>;
+      updatedAt: number;
+    };
+
+    expect(result.widgets).toEqual(
+      mergeDashboardWidgets([
+        { widgetId: "upcoming-bills", visible: false, span: 2 },
+        { widgetId: "removed-widget", visible: true, span: 1 },
+      ]),
+    );
+    expect(result.widgets[0]).toEqual({
+      widgetId: "upcoming-bills",
+      visible: false,
+      span: 2,
+    });
+    expect(result.widgets.some((widget) => widget.widgetId === "removed-widget")).toBe(false);
+    expect(result.updatedAt).toBe(123);
+  });
+
+  it("scopes reads to the authenticated user and organisation", async () => {
+    const ctx = makeCtx(null);
+    await get.handler(ctx, {});
+
+    expect(ctx.eqCalls).toEqual([
+      ["userId", "user-1"],
+      ["orgId", "org-1"],
+    ]);
+
+    mockRequireAuthenticatedOrg.mockResolvedValue({ userId: "user-2", orgId: "org-2" });
+    const otherCtx = makeCtx(null);
+    await get.handler(otherCtx, {});
+
+    expect(otherCtx.eqCalls).toEqual([
+      ["userId", "user-2"],
+      ["orgId", "org-2"],
+    ]);
+  });
+});
+
+describe("dashboardLayouts.save", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRequireAuthenticatedOrg.mockResolvedValue({ userId: "user-1", orgId: "org-1" });
+    mockAssertOrgWriteAccess.mockResolvedValue(undefined);
+  });
+
+  it("inserts a new layout scoped to the authenticated user and organisation", async () => {
+    const ctx = makeCtx(null);
+    const widgets = createDefaultDashboardWidgets();
+    const result = await save.handler(ctx, {
+      widgets,
+      userId: "spoofed-user",
+      orgId: "spoofed-org",
+    } as unknown as { widgets: typeof widgets });
+
+    expect(result).toEqual({ id: "layout-new" });
+    expect(mockAssertOrgWriteAccess).toHaveBeenCalledWith(ctx, "org-1", "user-1");
+    expect(ctx.db.insert).toHaveBeenCalledWith(
+      "dashboardLayouts",
+      expect.objectContaining({
+        userId: "user-1",
+        orgId: "org-1",
+        widgets,
+        layoutVersion: 1,
+        updatedAt: expect.any(Number),
+      }),
+    );
+    expect(ctx.db.patch).not.toHaveBeenCalled();
+  });
+
+  it("upserts an existing layout for the current user", async () => {
+    const existing = {
+      _id: "layout-1",
+      userId: "user-1",
+      orgId: "org-1",
+      widgets: createDefaultDashboardWidgets(),
+      layoutVersion: 1,
+      updatedAt: 100,
+    };
+    const ctx = makeCtx(existing);
+    const widgets = [
+      { widgetId: "balance", visible: false, span: 2 },
+      { widgetId: "monthly-spend", visible: true, span: 1 },
+      { widgetId: "needs-attention", visible: true, span: 1 },
+      { widgetId: "recent-activity", visible: true, span: 3 },
+      { widgetId: "upcoming-bills", visible: true, span: 3 },
+    ];
+
+    const result = await save.handler(ctx, { widgets });
+
+    expect(result).toEqual({ id: "layout-1" });
+    expect(ctx.db.patch).toHaveBeenCalledWith(
+      "layout-1",
+      expect.objectContaining({
+        widgets,
+        layoutVersion: 1,
+        updatedAt: expect.any(Number),
+      }),
+    );
+    expect(ctx.db.insert).not.toHaveBeenCalled();
+    expect(ctx.eqCalls).toEqual([
+      ["userId", "user-1"],
+      ["orgId", "org-1"],
+    ]);
+  });
+
+  it("rejects invalid widget widths", async () => {
+    const ctx = makeCtx(null);
+    await expect(
+      save.handler(ctx, {
+        widgets: [{ widgetId: "balance", visible: true, span: 4 }],
+      } as never),
+    ).rejects.toThrow("Invalid dashboard widget width");
+  });
+
+  it("rejects duplicate widget IDs", async () => {
+    const ctx = makeCtx(null);
+    await expect(
+      save.handler(ctx, {
+        widgets: [
+          { widgetId: "balance", visible: true, span: 1 },
+          { widgetId: "balance", visible: false, span: 2 },
+        ],
+      }),
+    ).rejects.toThrow("Duplicate dashboard widget");
+  });
+
+  it("rejects unknown widget IDs", async () => {
+    const ctx = makeCtx(null);
+    await expect(
+      save.handler(ctx, {
+        widgets: [{ widgetId: "made-up", visible: true, span: 1 }],
+      }),
+    ).rejects.toThrow("Unknown dashboard widget");
+  });
+
+  it("rejects excessive, empty and malformed widget arrays", async () => {
+    const ctx = makeCtx(null);
+    await expect(save.handler(ctx, { widgets: [] })).rejects.toThrow(
+      "Dashboard layout must include at least one widget",
+    );
+
+    const excessive = [
+      ...createDefaultDashboardWidgets(),
+      { widgetId: "balance", visible: true, span: 1 },
+    ];
+    await expect(save.handler(ctx, { widgets: excessive })).rejects.toThrow(
+      "Dashboard layout cannot contain more than 5 widgets",
+    );
+
+    await expect(
+      save.handler(ctx, { widgets: [null] } as never),
+    ).rejects.toThrow("Invalid dashboard widget");
+
+    await expect(
+      save.handler(ctx, {
+        widgets: [{ widgetId: "balance", visible: true }],
+      } as never),
+    ).rejects.toThrow("Invalid dashboard widget width");
+
+    await expect(
+      save.handler(ctx, {
+        widgets: [{ widgetId: "balance", visible: "yes", span: 1 }],
+      } as never),
+    ).rejects.toThrow("Invalid dashboard widget visibility");
+  });
+
+  it("rejects writes from users without write access", async () => {
+    mockAssertOrgWriteAccess.mockRejectedValueOnce(
+      new Error("You do not have permission to write in this organisation"),
+    );
+    const ctx = makeCtx({ _id: "layout-1", userId: "user-1", orgId: "org-1" });
+
+    await expect(
+      save.handler(ctx, { widgets: createDefaultDashboardWidgets() }),
+    ).rejects.toThrow("You do not have permission to write in this organisation");
+
+    expect(ctx.db.insert).not.toHaveBeenCalled();
+    expect(ctx.db.patch).not.toHaveBeenCalled();
+  });
+
+  it("does not persist anything when validation fails", async () => {
+    const ctx = makeCtx(null);
+    await expect(
+      save.handler(ctx, {
+        widgets: [{ widgetId: "balance", visible: true, span: 9 }],
+      } as never),
+    ).rejects.toThrow();
+
+    expect(ctx.db.insert).not.toHaveBeenCalled();
+    expect(ctx.db.patch).not.toHaveBeenCalled();
+  });
+});
+
+describe("dashboardLayouts.reset", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRequireAuthenticatedOrg.mockResolvedValue({ userId: "user-1", orgId: "org-1" });
+    mockAssertOrgWriteAccess.mockResolvedValue(undefined);
+  });
+
+  it("deletes the stored layout for the current user and organisation", async () => {
+    const ctx = makeCtx({ _id: "layout-1", userId: "user-1", orgId: "org-1" });
+    const result = await reset.handler(ctx, {});
+
+    expect(result).toEqual({ reset: true });
+    expect(mockAssertOrgWriteAccess).toHaveBeenCalledWith(ctx, "org-1", "user-1");
+    expect(ctx.db.delete).toHaveBeenCalledWith("layout-1");
+    expect(ctx.eqCalls).toEqual([
+      ["userId", "user-1"],
+      ["orgId", "org-1"],
+    ]);
+  });
+
+  it("rejects resets from users without write access", async () => {
+    mockAssertOrgWriteAccess.mockRejectedValueOnce(
+      new Error("You do not have permission to write in this organisation"),
+    );
+    const ctx = makeCtx({ _id: "layout-1", userId: "user-1", orgId: "org-1" });
+
+    await expect(reset.handler(ctx, {})).rejects.toThrow(
+      "You do not have permission to write in this organisation",
+    );
+    expect(ctx.db.delete).not.toHaveBeenCalled();
+  });
+
+  it("is a no-op when no layout exists", async () => {
+    const ctx = makeCtx(null);
+    const result = await reset.handler(ctx, {});
+
+    expect(result).toEqual({ reset: true });
+    expect(ctx.db.delete).not.toHaveBeenCalled();
+  });
+});

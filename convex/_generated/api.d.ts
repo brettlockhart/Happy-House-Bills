@@ -20,6 +20,8 @@ import type * as functions_activity from "../functions/activity.js";
 import type * as functions_analytics from "../functions/analytics.js";
 import type * as functions_cleanup from "../functions/cleanup.js";
 import type * as functions_clerk from "../functions/clerk.js";
+import type * as functions_dashboardLayouts from "../functions/dashboardLayouts.js";
+import type * as functions_dashboardWidgets from "../functions/dashboardWidgets.js";
 import type * as functions_directory from "../functions/directory.js";
 import type * as functions_duplicateDetection from "../functions/duplicateDetection.js";
 import type * as functions_email from "../functions/email.js";
@@ -70,6 +72,8 @@ declare const fullApi: ApiFromModules<{
   "functions/analytics": typeof functions_analytics;
   "functions/cleanup": typeof functions_cleanup;
   "functions/clerk": typeof functions_clerk;
+  "functions/dashboardLayouts": typeof functions_dashboardLayouts;
+  "functions/dashboardWidgets": typeof functions_dashboardWidgets;
   "functions/directory": typeof functions_directory;
   "functions/duplicateDetection": typeof functions_duplicateDetection;
   "functions/email": typeof functions_email;

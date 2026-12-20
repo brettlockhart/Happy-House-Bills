@@ -459,6 +459,21 @@ export default defineSchema({
     .index("by_org_scheduled", ["orgId", "scheduled"])
     .index("by_expires", ["expiresAt"]),
 
+  dashboardLayouts: defineTable({
+    userId: v.string(),
+    orgId: v.string(),
+    widgets: v.array(
+      v.object({
+        widgetId: v.string(),
+        visible: v.boolean(),
+        span: v.union(v.literal(1), v.literal(2), v.literal(3)),
+      }),
+    ),
+    layoutVersion: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user_org", ["userId", "orgId"]),
+
   // --- Better Auth tables ---
 
   authUsers: defineTable({
