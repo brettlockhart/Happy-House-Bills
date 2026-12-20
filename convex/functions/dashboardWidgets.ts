@@ -10,6 +10,12 @@ export type DashboardWidgetId = (typeof DASHBOARD_WIDGET_IDS)[number];
 
 export type DashboardWidgetSpan = 1 | 2 | 3;
 
+export const DASHBOARD_VIEWS = ["grid", "list"] as const;
+
+export type DashboardView = (typeof DASHBOARD_VIEWS)[number];
+
+export const DEFAULT_DASHBOARD_VIEW: DashboardView = "grid";
+
 export interface DashboardWidgetState {
   widgetId: DashboardWidgetId;
   visible: boolean;
@@ -40,6 +46,17 @@ export function isDashboardWidgetId(value: unknown): value is DashboardWidgetId 
 
 export function isDashboardWidgetSpan(value: unknown): value is DashboardWidgetSpan {
   return value === 1 || value === 2 || value === 3;
+}
+
+export function isDashboardView(value: unknown): value is DashboardView {
+  return typeof value === "string" && (DASHBOARD_VIEWS as readonly string[]).includes(value);
+}
+
+export function validateDashboardView(input: unknown): DashboardView {
+  if (!isDashboardView(input)) {
+    throw new Error("Invalid dashboard view");
+  }
+  return input;
 }
 
 export function getDashboardWidgetDefault(widgetId: DashboardWidgetId): DashboardWidgetDefault {

@@ -51,14 +51,14 @@ defineExpose({ focusEditor });
 <template>
   <section
     ref="editorRoot"
-    class="hhb-card hhb-card--pad dashboard-editor"
+    class="hhb-card hhb-card--pad dashboard-editor dashboard-list-editor"
     aria-labelledby="dashboard-editor-title"
     tabindex="-1"
   >
     <div class="dashboard-editor__header">
       <h2 id="dashboard-editor-title" class="dashboard-editor__title">Edit dashboard</h2>
       <p class="dashboard-editor__hint">
-        Show, hide, reorder and resize widgets. Changes are saved to your household.
+        Show, hide, reorder and resize widgets. Width applies to the grid view.
       </p>
     </div>
 
@@ -113,7 +113,7 @@ defineExpose({ focusEditor });
             :for="`dashboard-span-${widget.widgetId}`"
             class="dashboard-editor__span-label"
           >
-            Width
+            Grid width
           </label>
           <select
             :id="`dashboard-span-${widget.widgetId}`"

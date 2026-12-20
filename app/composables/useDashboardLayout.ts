@@ -2,13 +2,16 @@ import { computed, ref, watch } from "vue";
 import { useConvexMutation, useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import {
+  DEFAULT_DASHBOARD_VIEW,
   cloneDashboardLayout,
   createDefaultLayout,
+  isDashboardView,
   mergeDashboardLayout,
   moveDashboardWidget,
   reorderDashboardWidget,
   setDashboardWidgetSpan,
   toggleDashboardWidgetVisibility,
+  type DashboardView,
   type DashboardWidgetId,
   type DashboardWidgetLayout,
   type DashboardWidgetPlacement,
@@ -17,6 +20,7 @@ import {
 
 interface DashboardLayoutQueryResult {
   widgets?: unknown;
+  view?: unknown;
 }
 
 function readServerLayout(data: unknown): DashboardWidgetLayout[] {
@@ -24,6 +28,14 @@ function readServerLayout(data: unknown): DashboardWidgetLayout[] {
     return mergeDashboardLayout((data as DashboardLayoutQueryResult).widgets);
   }
   return createDefaultLayout();
+}
+
+function readServerView(data: unknown): DashboardView {
+  if (data && typeof data === "object" && "view" in data) {
+    const view = (data as DashboardLayoutQueryResult).view;
+    if (isDashboardView(view)) return view;
+  }
+  return DEFAULT_DASHBOARD_VIEW;
 }
 
 function toErrorMessage(error: unknown, fallback: string): string {
@@ -35,12 +47,14 @@ export function useDashboardLayout() {
   const layoutQuery = useConvexQuery(api.functions.dashboardLayouts.get, {});
   const saveMutation = useConvexMutation(api.functions.dashboardLayouts.save);
   const resetMutation = useConvexMutation(api.functions.dashboardLayouts.reset);
+  const viewMutation = useConvexMutation(api.functions.dashboardLayouts.setView);
   const queryData = layoutQuery.data ?? ref<unknown>(null);
   const queryError = layoutQuery.error ?? ref<Error | null>(null);
   const queryPending = layoutQuery.isPending ?? ref(false);
 
   const editMode = ref(false);
   const actionError = ref<string | null>(null);
+  const savedView = ref<DashboardView>(DEFAULT_DASHBOARD_VIEW);
   const savedLayout = ref<DashboardWidgetLayout[]>(createDefaultLayout());
   const draftLayout = ref<DashboardWidgetLayout[]>(createDefaultLayout());
 
@@ -48,12 +62,15 @@ export function useDashboardLayout() {
     () => queryData.value,
     (data) => {
       savedLayout.value = readServerLayout(data);
+      savedView.value = readServerView(data);
       if (!editMode.value) {
         draftLayout.value = cloneDashboardLayout(savedLayout.value);
       }
     },
     { immediate: true },
   );
+
+  const view = computed<DashboardView>(() => savedView.value);
 
   const layout = computed<DashboardWidgetLayout[]>(() =>
     editMode.value ? draftLayout.value : savedLayout.value,
@@ -72,7 +89,10 @@ export function useDashboardLayout() {
   const error = computed(() => actionError.value ?? loadError.value);
 
   const isSaving = computed(
-    () => Boolean(saveMutation.isPending?.value) || Boolean(resetMutation.isPending?.value),
+    () =>
+      Boolean(saveMutation.isPending?.value) ||
+      Boolean(resetMutation.isPending?.value) ||
+      Boolean(viewMutation.isPending?.value),
   );
 
   const isLoading = computed(() => Boolean(queryPending.value) || isSaving.value);
@@ -113,11 +133,30 @@ export function useDashboardLayout() {
     draftLayout.value = setDashboardWidgetSpan(draftLayout.value, widgetId, span);
   }
 
+  async function setView(nextView: DashboardView): Promise<boolean> {
+    if (!isDashboardView(nextView)) return false;
+    if (savedView.value === nextView) return true;
+    actionError.value = null;
+    const previousView = savedView.value;
+    savedView.value = nextView;
+    try {
+      await viewMutation.mutate({ view: nextView });
+      return true;
+    } catch (caught) {
+      savedView.value = previousView;
+      actionError.value = toErrorMessage(caught, "Unable to change dashboard view");
+      return false;
+    }
+  }
+
   async function saveLayout(): Promise<boolean> {
     if (!editMode.value) return false;
     actionError.value = null;
     try {
-      await saveMutation.mutate({ widgets: cloneDashboardLayout(draftLayout.value) });
+      await saveMutation.mutate({
+        widgets: cloneDashboardLayout(draftLayout.value),
+        view: savedView.value,
+      });
       savedLayout.value = cloneDashboardLayout(draftLayout.value);
       draftLayout.value = cloneDashboardLayout(savedLayout.value);
       editMode.value = false;
@@ -147,6 +186,7 @@ export function useDashboardLayout() {
     layout,
     visibleWidgets,
     draftLayout,
+    view,
     editMode,
     isLoading,
     isSaving,
@@ -159,5 +199,6 @@ export function useDashboardLayout() {
     setWidgetSpan,
     saveLayout,
     resetToDefault,
+    setView,
   };
 }

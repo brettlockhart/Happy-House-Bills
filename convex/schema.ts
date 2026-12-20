@@ -469,6 +469,7 @@ export default defineSchema({
         span: v.union(v.literal(1), v.literal(2), v.literal(3)),
       }),
     ),
+    view: v.optional(v.union(v.literal("grid"), v.literal("list"))),
     layoutVersion: v.number(),
     updatedAt: v.number(),
   })

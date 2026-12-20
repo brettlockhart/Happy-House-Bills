@@ -1,14 +1,19 @@
 import {
   DASHBOARD_LAYOUT_VERSION,
+  DASHBOARD_VIEWS,
   DASHBOARD_WIDGET_DEFAULTS,
   DASHBOARD_WIDGET_IDS,
+  DEFAULT_DASHBOARD_VIEW,
   MAX_DASHBOARD_WIDGETS,
   createDefaultDashboardWidgets,
   getDashboardWidgetDefault,
+  isDashboardView,
   isDashboardWidgetId,
   isDashboardWidgetSpan,
   mergeDashboardWidgets,
+  validateDashboardView,
   validateDashboardWidgets,
+  type DashboardView,
   type DashboardWidgetDefault,
   type DashboardWidgetId,
   type DashboardWidgetSpan,
@@ -17,20 +22,24 @@ import {
 
 export {
   DASHBOARD_LAYOUT_VERSION,
+  DASHBOARD_VIEWS,
   DASHBOARD_WIDGET_DEFAULTS,
   DASHBOARD_WIDGET_IDS,
+  DEFAULT_DASHBOARD_VIEW,
   MAX_DASHBOARD_WIDGETS,
   createDefaultDashboardWidgets,
   getDashboardWidgetDefault,
+  isDashboardView,
   isDashboardWidgetId,
   isDashboardWidgetSpan,
   mergeDashboardWidgets,
+  validateDashboardView,
   validateDashboardWidgets,
 };
 
 export type DashboardWidgetLayout = DashboardWidgetState;
 export type DashboardWidgetPlacement = "before" | "after";
-export type { DashboardWidgetDefault, DashboardWidgetId, DashboardWidgetSpan };
+export type { DashboardView, DashboardWidgetDefault, DashboardWidgetId, DashboardWidgetSpan };
 
 export function createDefaultLayout(): DashboardWidgetLayout[] {
   return createDefaultDashboardWidgets();

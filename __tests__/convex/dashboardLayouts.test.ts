@@ -36,7 +36,7 @@ vi.mock("../../convex/functions/permissions", () => ({
   assertOrgWriteAccess: mockAssertOrgWriteAccess,
 }));
 
-const { get, save, reset } = await import("../../convex/functions/dashboardLayouts");
+const { get, save, reset, setView } = await import("../../convex/functions/dashboardLayouts");
 const {
   createDefaultDashboardWidgets,
   mergeDashboardWidgets,
@@ -80,15 +80,28 @@ describe("dashboardLayouts.get", () => {
     const ctx = makeCtx(null);
     const result = await get.handler(ctx, {}) as {
       widgets: Array<Record<string, unknown>>;
+      view: string;
       layoutVersion: number;
       updatedAt: number;
     };
 
     expect(result.widgets).toEqual(createDefaultDashboardWidgets());
+    expect(result.view).toBe("grid");
     expect(result.layoutVersion).toBe(1);
     expect(result.updatedAt).toBe(0);
     expect(ctx.db.query).toHaveBeenCalledWith("dashboardLayouts");
     expect(ctx.indexNames).toEqual(["by_user_org"]);
+  });
+
+  it("returns the stored view and defaults legacy or invalid values to grid", async () => {
+    const listCtx = makeCtx({ _id: "layout-1", view: "list", widgets: [] });
+    expect((await get.handler(listCtx, {}) as { view: string }).view).toBe("list");
+
+    const legacyCtx = makeCtx({ _id: "layout-2", widgets: [] });
+    expect((await get.handler(legacyCtx, {}) as { view: string }).view).toBe("grid");
+
+    const invalidCtx = makeCtx({ _id: "layout-3", view: "cards", widgets: [] });
+    expect((await get.handler(invalidCtx, {}) as { view: string }).view).toBe("grid");
   });
 
   it("merges stored layouts with registry defaults and ignores removed widgets", async () => {
@@ -168,11 +181,44 @@ describe("dashboardLayouts.save", () => {
         userId: "user-1",
         orgId: "org-1",
         widgets,
+        view: "grid",
         layoutVersion: 1,
         updatedAt: expect.any(Number),
       }),
     );
     expect(ctx.db.patch).not.toHaveBeenCalled();
+  });
+
+  it("persists a provided view and rejects invalid views", async () => {
+    const ctx = makeCtx(null);
+    const widgets = createDefaultDashboardWidgets();
+    await save.handler(ctx, { widgets, view: "list" });
+
+    expect(ctx.db.insert).toHaveBeenCalledWith(
+      "dashboardLayouts",
+      expect.objectContaining({ view: "list", widgets }),
+    );
+
+    await expect(
+      save.handler(makeCtx(null), { widgets, view: "cards" } as never),
+    ).rejects.toThrow("Invalid dashboard view");
+  });
+
+  it("preserves an existing stored view when saving widgets without a view", async () => {
+    const ctx = makeCtx({
+      _id: "layout-1",
+      userId: "user-1",
+      orgId: "org-1",
+      view: "list",
+      widgets: createDefaultDashboardWidgets(),
+    });
+
+    await save.handler(ctx, { widgets: createDefaultDashboardWidgets() });
+
+    expect(ctx.db.patch).toHaveBeenCalledWith(
+      "layout-1",
+      expect.objectContaining({ view: "list" }),
+    );
   });
 
   it("upserts an existing layout for the current user", async () => {
@@ -299,6 +345,89 @@ describe("dashboardLayouts.save", () => {
   });
 });
 
+describe("dashboardLayouts.setView", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRequireAuthenticatedOrg.mockResolvedValue({ userId: "user-1", orgId: "org-1" });
+    mockAssertOrgWriteAccess.mockResolvedValue(undefined);
+  });
+
+  it("creates a default layout row with the selected view when none exists", async () => {
+    const ctx = makeCtx(null);
+    const result = await setView.handler(ctx, { view: "list" });
+
+    expect(result).toEqual({ id: "layout-new", view: "list" });
+    expect(mockAssertOrgWriteAccess).toHaveBeenCalledWith(ctx, "org-1", "user-1");
+    expect(ctx.db.insert).toHaveBeenCalledWith(
+      "dashboardLayouts",
+      expect.objectContaining({
+        userId: "user-1",
+        orgId: "org-1",
+        widgets: createDefaultDashboardWidgets(),
+        view: "list",
+        layoutVersion: 1,
+      }),
+    );
+    expect(ctx.db.patch).not.toHaveBeenCalled();
+  });
+
+  it("updates the view on an existing layout without touching widgets", async () => {
+    const ctx = makeCtx({
+      _id: "layout-1",
+      userId: "user-1",
+      orgId: "org-1",
+      view: "grid",
+      widgets: createDefaultDashboardWidgets(),
+    });
+    const result = await setView.handler(ctx, { view: "list" });
+
+    expect(result).toEqual({ id: "layout-1", view: "list" });
+    expect(ctx.db.patch).toHaveBeenCalledWith(
+      "layout-1",
+      expect.objectContaining({ view: "list", layoutVersion: 1 }),
+    );
+    expect(ctx.db.insert).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid views and writes without permission", async () => {
+    await expect(
+      setView.handler(makeCtx(null), { view: "cards" } as never),
+    ).rejects.toThrow("Invalid dashboard view");
+
+    mockAssertOrgWriteAccess.mockRejectedValueOnce(
+      new Error("You do not have permission to write in this organisation"),
+    );
+    const ctx = makeCtx({ _id: "layout-1", userId: "user-1", orgId: "org-1" });
+    await expect(setView.handler(ctx, { view: "list" })).rejects.toThrow(
+      "You do not have permission to write in this organisation",
+    );
+    expect(ctx.db.patch).not.toHaveBeenCalled();
+  });
+
+  it("scopes view updates to the authenticated user and organisation", async () => {
+    const ctx = makeCtx({ _id: "layout-1", userId: "user-1", orgId: "org-1", view: "grid" });
+    await setView.handler(ctx, { view: "list" });
+
+    expect(ctx.eqCalls).toEqual([
+      ["userId", "user-1"],
+      ["orgId", "org-1"],
+    ]);
+
+    mockRequireAuthenticatedOrg.mockResolvedValue({ userId: "user-2", orgId: "org-2" });
+    const otherCtx = makeCtx(null);
+    await setView.handler(otherCtx, { view: "grid" });
+
+    expect(otherCtx.eqCalls).toEqual([
+      ["userId", "user-2"],
+      ["orgId", "org-2"],
+    ]);
+    expect(otherCtx.db.insert).toHaveBeenCalledWith(
+      "dashboardLayouts",
+      expect.objectContaining({ userId: "user-2", orgId: "org-2", view: "grid" }),
+    );
+  });
+});
+
 describe("dashboardLayouts.reset", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -306,17 +435,49 @@ describe("dashboardLayouts.reset", () => {
     mockAssertOrgWriteAccess.mockResolvedValue(undefined);
   });
 
-  it("deletes the stored layout for the current user and organisation", async () => {
-    const ctx = makeCtx({ _id: "layout-1", userId: "user-1", orgId: "org-1" });
+  it("restores default widgets while preserving the stored view", async () => {
+    const ctx = makeCtx({
+      _id: "layout-1",
+      userId: "user-1",
+      orgId: "org-1",
+      view: "list",
+      widgets: [{ widgetId: "balance", visible: false, span: 3 }],
+    });
     const result = await reset.handler(ctx, {});
 
     expect(result).toEqual({ reset: true });
     expect(mockAssertOrgWriteAccess).toHaveBeenCalledWith(ctx, "org-1", "user-1");
-    expect(ctx.db.delete).toHaveBeenCalledWith("layout-1");
+    expect(ctx.db.patch).toHaveBeenCalledWith(
+      "layout-1",
+      expect.objectContaining({
+        widgets: createDefaultDashboardWidgets(),
+        view: "list",
+        layoutVersion: 1,
+      }),
+    );
+    expect(ctx.db.delete).not.toHaveBeenCalled();
     expect(ctx.eqCalls).toEqual([
       ["userId", "user-1"],
       ["orgId", "org-1"],
     ]);
+  });
+
+  it("restores a legacy row without a view to grid defaults", async () => {
+    const ctx = makeCtx({
+      _id: "layout-legacy",
+      userId: "user-1",
+      orgId: "org-1",
+      widgets: [{ widgetId: "balance", visible: false, span: 2 }],
+    });
+    await reset.handler(ctx, {});
+
+    expect(ctx.db.patch).toHaveBeenCalledWith(
+      "layout-legacy",
+      expect.objectContaining({
+        widgets: createDefaultDashboardWidgets(),
+        view: "grid",
+      }),
+    );
   });
 
   it("rejects resets from users without write access", async () => {
@@ -328,7 +489,7 @@ describe("dashboardLayouts.reset", () => {
     await expect(reset.handler(ctx, {})).rejects.toThrow(
       "You do not have permission to write in this organisation",
     );
-    expect(ctx.db.delete).not.toHaveBeenCalled();
+    expect(ctx.db.patch).not.toHaveBeenCalled();
   });
 
   it("is a no-op when no layout exists", async () => {
@@ -336,6 +497,7 @@ describe("dashboardLayouts.reset", () => {
     const result = await reset.handler(ctx, {});
 
     expect(result).toEqual({ reset: true });
+    expect(ctx.db.patch).not.toHaveBeenCalled();
     expect(ctx.db.delete).not.toHaveBeenCalled();
   });
 });

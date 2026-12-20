@@ -10,7 +10,7 @@ import {
   toggleDashboardWidgetVisibility,
   DASHBOARD_WIDGET_DEFAULTS,
 } from "../../app/utils/dashboardLayout";
-import { validateDashboardWidgets } from "~~/convex/functions/dashboardWidgets";
+import { validateDashboardView, validateDashboardWidgets } from "~~/convex/functions/dashboardWidgets";
 
 describe("dashboard layout defaults", () => {
   it("provides the default order, visibility and spans", () => {
@@ -216,6 +216,21 @@ describe("dashboard layout styles", () => {
     expect(css).toMatch(
       /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?transition:\s*none/s,
     );
+    expect(css).toMatch(
+      /\.dashboard-widget__drag-handle\s*\{[^}]*top:\s*50%[^}]*left:\s*-0\.5rem/s,
+    );
+    expect(css).toMatch(/\.dashboard-drag-ghost\s*\{/);
+    expect(css).toMatch(/\.dashboard-list\s*\{/);
+    expect(css).toMatch(/\.dashboard-card__hint \+ \.dashboard-card__link\s*\{/);
+  });
+});
+
+describe("validateDashboardView", () => {
+  it("accepts grid and list views and rejects unknown values", () => {
+    expect(validateDashboardView("grid")).toBe("grid");
+    expect(validateDashboardView("list")).toBe("list");
+    expect(() => validateDashboardView("cards")).toThrow("Invalid dashboard view");
+    expect(() => validateDashboardView(null)).toThrow("Invalid dashboard view");
   });
 });
 

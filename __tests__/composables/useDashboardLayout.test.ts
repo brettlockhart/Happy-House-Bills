@@ -14,6 +14,7 @@ vi.mock("~~/convex/_generated/api", () => ({
         get: { kind: "get" },
         save: { kind: "save" },
         reset: { kind: "reset" },
+        setView: { kind: "setView" },
       },
     },
   },
@@ -29,8 +30,10 @@ function setup(options: {
   const queryPending = ref(options.pending ?? false);
   const saveMutate = vi.fn().mockResolvedValue({ id: "layout-1" });
   const resetMutate = vi.fn().mockResolvedValue({ reset: true });
+  const viewMutate = vi.fn().mockResolvedValue({ id: "layout-1", view: "list" });
   const savePending = ref(false);
   const resetPending = ref(false);
+  const viewPending = ref(false);
 
   vi.mocked(useConvexQuery).mockReturnValue({
     data: queryData,
@@ -44,6 +47,9 @@ function setup(options: {
     if (kind === "reset") {
       return { mutate: resetMutate, error: ref(null), isPending: resetPending } as never;
     }
+    if (kind === "setView") {
+      return { mutate: viewMutate, error: ref(null), isPending: viewPending } as never;
+    }
     return { mutate: saveMutate, error: ref(null), isPending: savePending } as never;
   });
 
@@ -53,7 +59,9 @@ function setup(options: {
     queryPending,
     saveMutate,
     resetMutate,
+    viewMutate,
     savePending,
+    viewPending,
   };
 }
 
@@ -75,7 +83,36 @@ describe("useDashboardLayout", () => {
       { widgetId: "upcoming-bills", visible: true, span: 3 },
     ]);
     expect(result.visibleWidgets.value).toHaveLength(5);
+    expect(result.view.value).toBe("grid");
     expect(result.editMode.value).toBe(false);
+  });
+
+  it("reads the stored view and falls back to grid for invalid values", async () => {
+    setup({ data: { widgets: [], view: "list" } });
+    const { useDashboardLayout } = await import("../../app/composables/useDashboardLayout");
+    const listResult = useDashboardLayout();
+    expect(listResult.view.value).toBe("list");
+
+    setup({ data: { widgets: [], view: "invalid" } });
+    const gridResult = useDashboardLayout();
+    expect(gridResult.view.value).toBe("grid");
+  });
+
+  it("changes the view optimistically and reverts on failure", async () => {
+    const mocks = setup();
+    const { useDashboardLayout } = await import("../../app/composables/useDashboardLayout");
+    const result = useDashboardLayout();
+
+    await expect(result.setView("list")).resolves.toBe(true);
+    expect(mocks.viewMutate).toHaveBeenCalledWith({ view: "list" });
+    expect(result.view.value).toBe("list");
+
+    mocks.viewMutate.mockRejectedValueOnce(new Error("View update failed"));
+    await expect(result.setView("grid")).resolves.toBe(false);
+    expect(result.view.value).toBe("list");
+    expect(result.error.value).toBe("View update failed");
+
+    expect(await result.setView("list")).toBe(true);
   });
 
   it("merges stored layouts with registry defaults", async () => {
@@ -168,9 +205,11 @@ describe("useDashboardLayout", () => {
     const saveMutate = mutations[0]?.value?.mutate as ReturnType<typeof vi.fn>;
     expect(saveMutate).toHaveBeenCalledWith({
       widgets: result.layout.value,
+      view: "grid",
     });
     expect(saveMutate).toHaveBeenCalledWith(
       expect.objectContaining({
+        view: "grid",
         widgets: expect.arrayContaining([
           { widgetId: "needs-attention", visible: false, span: 1 },
           { widgetId: "balance", visible: true, span: 2 },
