@@ -87,7 +87,7 @@ describe("dashboardLayouts.get", () => {
 
     expect(result.widgets).toEqual(createDefaultDashboardWidgets());
     expect(result.view).toBe("grid");
-    expect(result.layoutVersion).toBe(1);
+    expect(result.layoutVersion).toBe(2);
     expect(result.updatedAt).toBe(0);
     expect(ctx.db.query).toHaveBeenCalledWith("dashboardLayouts");
     expect(ctx.indexNames).toEqual(["by_user_org"]);
@@ -109,7 +109,7 @@ describe("dashboardLayouts.get", () => {
       _id: "layout-1",
       userId: "user-1",
       orgId: "org-1",
-      layoutVersion: 1,
+      layoutVersion: 2,
       updatedAt: 123,
       widgets: [
         { widgetId: "upcoming-bills", visible: false, span: 2 },
@@ -128,11 +128,13 @@ describe("dashboardLayouts.get", () => {
         { widgetId: "removed-widget", visible: true, span: 1 },
       ]),
     );
-    expect(result.widgets[0]).toEqual({
-      widgetId: "upcoming-bills",
-      visible: false,
-      span: 2,
-    });
+    expect(result.widgets[0]).toEqual(
+      expect.objectContaining({
+        widgetId: "upcoming-bills",
+        visible: false,
+        span: 2,
+      }),
+    );
     expect(result.widgets.some((widget) => widget.widgetId === "removed-widget")).toBe(false);
     expect(result.updatedAt).toBe(123);
   });
@@ -182,7 +184,7 @@ describe("dashboardLayouts.save", () => {
         orgId: "org-1",
         widgets,
         view: "grid",
-        layoutVersion: 1,
+        layoutVersion: 2,
         updatedAt: expect.any(Number),
       }),
     );
@@ -227,16 +229,16 @@ describe("dashboardLayouts.save", () => {
       userId: "user-1",
       orgId: "org-1",
       widgets: createDefaultDashboardWidgets(),
-      layoutVersion: 1,
+      layoutVersion: 2,
       updatedAt: 100,
     };
     const ctx = makeCtx(existing);
     const widgets = [
-      { widgetId: "balance", visible: false, span: 2 },
-      { widgetId: "monthly-spend", visible: true, span: 1 },
-      { widgetId: "needs-attention", visible: true, span: 1 },
-      { widgetId: "recent-activity", visible: true, span: 3 },
-      { widgetId: "upcoming-bills", visible: true, span: 3 },
+      { widgetId: "balance", visible: false, span: 2, x: 0, y: 0, h: 2 },
+      { widgetId: "monthly-spend", visible: true, span: 1, x: 1, y: 0, h: 2 },
+      { widgetId: "needs-attention", visible: true, span: 1, x: 2, y: 0, h: 2 },
+      { widgetId: "recent-activity", visible: true, span: 3, x: 0, y: 2, h: 3 },
+      { widgetId: "upcoming-bills", visible: true, span: 3, x: 0, y: 5, h: 3 },
     ];
 
     const result = await save.handler(ctx, { widgets });
@@ -246,7 +248,7 @@ describe("dashboardLayouts.save", () => {
       "layout-1",
       expect.objectContaining({
         widgets,
-        layoutVersion: 1,
+        layoutVersion: 2,
         updatedAt: expect.any(Number),
       }),
     );
@@ -261,7 +263,7 @@ describe("dashboardLayouts.save", () => {
     const ctx = makeCtx(null);
     await expect(
       save.handler(ctx, {
-        widgets: [{ widgetId: "balance", visible: true, span: 4 }],
+        widgets: [{ widgetId: "balance", visible: true, span: 4, x: 0, y: 0, h: 2 }],
       } as never),
     ).rejects.toThrow("Invalid dashboard widget width");
   });
@@ -271,8 +273,8 @@ describe("dashboardLayouts.save", () => {
     await expect(
       save.handler(ctx, {
         widgets: [
-          { widgetId: "balance", visible: true, span: 1 },
-          { widgetId: "balance", visible: false, span: 2 },
+          { widgetId: "balance", visible: true, span: 1, x: 0, y: 0, h: 2 },
+          { widgetId: "balance", visible: false, span: 2, x: 0, y: 0, h: 2 },
         ],
       }),
     ).rejects.toThrow("Duplicate dashboard widget");
@@ -282,7 +284,7 @@ describe("dashboardLayouts.save", () => {
     const ctx = makeCtx(null);
     await expect(
       save.handler(ctx, {
-        widgets: [{ widgetId: "made-up", visible: true, span: 1 }],
+        widgets: [{ widgetId: "made-up", visible: true, span: 1, x: 0, y: 0, h: 2 }],
       }),
     ).rejects.toThrow("Unknown dashboard widget");
   });
@@ -295,7 +297,7 @@ describe("dashboardLayouts.save", () => {
 
     const excessive = [
       ...createDefaultDashboardWidgets(),
-      { widgetId: "balance", visible: true, span: 1 },
+      { widgetId: "balance", visible: true, span: 1, x: 0, y: 0, h: 2 },
     ];
     await expect(save.handler(ctx, { widgets: excessive })).rejects.toThrow(
       "Dashboard layout cannot contain more than 5 widgets",
@@ -307,13 +309,13 @@ describe("dashboardLayouts.save", () => {
 
     await expect(
       save.handler(ctx, {
-        widgets: [{ widgetId: "balance", visible: true }],
+        widgets: [{ widgetId: "balance", visible: true, x: 0, y: 0, h: 2 }],
       } as never),
     ).rejects.toThrow("Invalid dashboard widget width");
 
     await expect(
       save.handler(ctx, {
-        widgets: [{ widgetId: "balance", visible: "yes", span: 1 }],
+        widgets: [{ widgetId: "balance", visible: "yes", span: 1, x: 0, y: 0, h: 2 }],
       } as never),
     ).rejects.toThrow("Invalid dashboard widget visibility");
   });
@@ -336,7 +338,7 @@ describe("dashboardLayouts.save", () => {
     const ctx = makeCtx(null);
     await expect(
       save.handler(ctx, {
-        widgets: [{ widgetId: "balance", visible: true, span: 9 }],
+        widgets: [{ widgetId: "balance", visible: true, span: 9, x: 0, y: 0, h: 2 }],
       } as never),
     ).rejects.toThrow();
 
@@ -365,7 +367,7 @@ describe("dashboardLayouts.setView", () => {
         orgId: "org-1",
         widgets: createDefaultDashboardWidgets(),
         view: "list",
-        layoutVersion: 1,
+        layoutVersion: 2,
       }),
     );
     expect(ctx.db.patch).not.toHaveBeenCalled();
@@ -384,7 +386,7 @@ describe("dashboardLayouts.setView", () => {
     expect(result).toEqual({ id: "layout-1", view: "list" });
     expect(ctx.db.patch).toHaveBeenCalledWith(
       "layout-1",
-      expect.objectContaining({ view: "list", layoutVersion: 1 }),
+      expect.objectContaining({ view: "list", layoutVersion: 2 }),
     );
     expect(ctx.db.insert).not.toHaveBeenCalled();
   });
@@ -452,7 +454,7 @@ describe("dashboardLayouts.reset", () => {
       expect.objectContaining({
         widgets: createDefaultDashboardWidgets(),
         view: "list",
-        layoutVersion: 1,
+        layoutVersion: 2,
       }),
     );
     expect(ctx.db.delete).not.toHaveBeenCalled();

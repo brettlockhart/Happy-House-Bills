@@ -3,18 +3,18 @@ import { useConvexMutation, useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import {
   DEFAULT_DASHBOARD_VIEW,
+  applyDashboardLayoutUpdates,
   cloneDashboardLayout,
   createDefaultLayout,
   isDashboardView,
   mergeDashboardLayout,
   moveDashboardWidget,
-  reorderDashboardWidget,
+  setDashboardWidgetRowSpan,
   setDashboardWidgetSpan,
   toggleDashboardWidgetVisibility,
   type DashboardView,
   type DashboardWidgetId,
   type DashboardWidgetLayout,
-  type DashboardWidgetPlacement,
   type DashboardWidgetSpan,
 } from "~/utils/dashboardLayout";
 
@@ -119,18 +119,19 @@ export function useDashboardLayout() {
     draftLayout.value = moveDashboardWidget(draftLayout.value, widgetId, direction);
   }
 
-  function reorderWidget(
-    sourceId: DashboardWidgetId,
-    targetId: DashboardWidgetId,
-    placement: DashboardWidgetPlacement,
-  ) {
+  function applyGridLayout(updates: DashboardWidgetLayout[]) {
     if (!editMode.value) return;
-    draftLayout.value = reorderDashboardWidget(draftLayout.value, sourceId, targetId, placement);
+    draftLayout.value = applyDashboardLayoutUpdates(draftLayout.value, updates);
   }
 
   function setWidgetSpan(widgetId: DashboardWidgetId, span: DashboardWidgetSpan) {
     if (!editMode.value) return;
     draftLayout.value = setDashboardWidgetSpan(draftLayout.value, widgetId, span);
+  }
+
+  function setWidgetRowSpan(widgetId: DashboardWidgetId, h: number) {
+    if (!editMode.value) return;
+    draftLayout.value = setDashboardWidgetRowSpan(draftLayout.value, widgetId, h);
   }
 
   async function setView(nextView: DashboardView): Promise<boolean> {
@@ -195,8 +196,9 @@ export function useDashboardLayout() {
     cancelEditing,
     toggleWidget,
     moveWidget,
-    reorderWidget,
+    applyGridLayout,
     setWidgetSpan,
+    setWidgetRowSpan,
     saveLayout,
     resetToDefault,
     setView,

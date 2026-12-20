@@ -19,6 +19,7 @@ const emit = defineEmits<{
   toggle: [widgetId: DashboardWidgetId];
   move: [widgetId: DashboardWidgetId, direction: -1 | 1];
   span: [widgetId: DashboardWidgetId, span: DashboardWidgetSpan];
+  rowSpan: [widgetId: DashboardWidgetId, h: number];
   save: [];
   cancel: [];
   reset: [];
@@ -36,6 +37,13 @@ function onSpanChange(widgetId: DashboardWidgetId, event: Event) {
   const value = Number((event.target as HTMLSelectElement).value);
   if (value === 1 || value === 2 || value === 3) {
     emit("span", widgetId, value);
+  }
+}
+
+function onRowSpanChange(widgetId: DashboardWidgetId, event: Event) {
+  const value = Number((event.target as HTMLSelectElement).value);
+  if (Number.isInteger(value) && value >= 2 && value <= 6) {
+    emit("rowSpan", widgetId, value);
   }
 }
 
@@ -125,6 +133,24 @@ defineExpose({ focusEditor });
             <option :value="1">1 column</option>
             <option :value="2">2 columns</option>
             <option :value="3">3 columns</option>
+          </select>
+
+          <label
+            :for="`dashboard-height-${widget.widgetId}`"
+            class="dashboard-editor__span-label"
+          >
+            Height
+          </label>
+          <select
+            :id="`dashboard-height-${widget.widgetId}`"
+            class="dashboard-editor__select"
+            :value="widget.h"
+            :aria-label="`Height for ${widgetTitle(widget.widgetId)}`"
+            @change="onRowSpanChange(widget.widgetId, $event)"
+          >
+            <option v-for="rows in [2, 3, 4, 5, 6]" :key="rows" :value="rows">
+              {{ rows }} rows
+            </option>
           </select>
         </div>
       </li>

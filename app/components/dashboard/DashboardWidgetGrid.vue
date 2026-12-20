@@ -3,33 +3,61 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import Icon from "~/components/Icon.vue";
 import { getDashboardWidgetDefinition } from "~/components/dashboard/registry";
 import {
-  findDashboardDropTarget,
-  snapDashboardWidgetSpan,
-  type DashboardDragCandidate,
-  type DashboardGridRowGeometry,
-} from "~/utils/dashboardDrag";
-import {
-  buildDashboardDropPreview,
-  computeDashboardWidgetPlacements,
-  type DashboardWidgetGridPlacement,
-  type DashboardWidgetId,
-  type DashboardWidgetLayout,
-  type DashboardWidgetPlacement,
-  type DashboardWidgetResizeAdjustment,
-  type DashboardWidgetSpan,
+  HEARTHGRID_COLUMNS,
+  HEARTHGRID_MAX_HEIGHT,
+  HEARTHGRID_MAX_ROW,
+  HEARTHGRID_MIN_HEIGHT,
+  hearthGridReflow,
+  hearthGridResolveDrop,
+  hearthGridResolveResize,
+  type HearthGridItem,
+  type HearthGridResolution,
+} from "~/utils/hearthgrid";
+import type {
+  DashboardWidgetId,
+  DashboardWidgetLayout,
+  DashboardWidgetSpan,
 } from "~/utils/dashboardLayout";
 
-interface DragState {
+interface GridWidgetItem extends HearthGridItem {
+  widget: DashboardWidgetLayout;
+}
+
+interface PendingDrag {
   widgetId: DashboardWidgetId;
-  targetId: DashboardWidgetId | null;
-  requestedPlacement: DashboardWidgetPlacement | null;
-  placement: DashboardWidgetPlacement | null;
-  sameRow: boolean;
+  sourceHidden: boolean;
+  startX: number;
+  startY: number;
+  grabOffsetX: number;
+  grabOffsetY: number;
+  cardWidth: number;
+  cardHeight: number;
+}
+
+interface ActiveDrag {
+  widgetId: DashboardWidgetId;
+  sourceHidden: boolean;
   pointerX: number;
   pointerY: number;
+  grabOffsetX: number;
+  grabOffsetY: number;
+  cardWidth: number;
+  cardHeight: number;
   overHiddenTray: boolean;
-  sourceHidden: boolean;
-  dropOnEmptyGrid: boolean;
+}
+
+interface ActiveResize {
+  widgetId: DashboardWidgetId;
+  axis: "width" | "height";
+  startSpan: DashboardWidgetSpan;
+  startHeight: number;
+  previewSpan: DashboardWidgetSpan;
+  previewHeight: number;
+  startX: number;
+  startY: number;
+  columnWidth: number;
+  rowHeight: number;
+  gap: number;
 }
 
 interface GridCellOverlay {
@@ -41,23 +69,15 @@ interface GridCellOverlay {
   active: boolean;
 }
 
-interface ResizeState {
-  widgetId: DashboardWidgetId;
-  startSpan: DashboardWidgetSpan;
-  startX: number;
-  columnWidth: number;
+interface MeasuredGridGeometry {
+  width: number;
   gap: number;
-  span: DashboardWidgetSpan;
-}
-
-interface PendingDrag {
-  widgetId: DashboardWidgetId;
-  sourceHidden: boolean;
-  startX: number;
-  startY: number;
+  rowHeight: number;
 }
 
 const DRAG_ACTIVATION_DISTANCE = 5;
+const FALLBACK_ROW_HEIGHT = 84;
+const FALLBACK_GAP = 16;
 
 const props = withDefaults(defineProps<{
   widgets: DashboardWidgetLayout[];
@@ -69,24 +89,18 @@ const props = withDefaults(defineProps<{
 });
 
 const emit = defineEmits<{
-  reorder: [sourceId: DashboardWidgetId, targetId: DashboardWidgetId, placement: DashboardWidgetPlacement];
-  resize: [widgetId: DashboardWidgetId, span: DashboardWidgetSpan];
-  toggle: [widgetId: DashboardWidgetId];
+  applyLayout: [updates: DashboardWidgetLayout[]];
 }>();
 
 const gridRef = ref<HTMLElement | null>(null);
 const hiddenTrayRef = ref<HTMLElement | null>(null);
-const dragState = ref<DragState | null>(null);
-const dragPreviewWidgets = ref<DashboardWidgetLayout[] | null>(null);
-const dragPreviewResized = ref<DashboardWidgetResizeAdjustment[]>([]);
-const resizeState = ref<ResizeState | null>(null);
-const gridCells = ref<GridCellOverlay[]>([]);
-const measuredLayout = ref<MeasuredGridLayout | null>(null);
+const previewWidgets = ref<DashboardWidgetLayout[] | null>(null);
+const dragState = ref<ActiveDrag | null>(null);
+const resizeState = ref<ActiveResize | null>(null);
+const gridGeometry = ref<MeasuredGridGeometry | null>(null);
+let pendingDrag: PendingDrag | null = null;
 let activeHandle: HTMLElement | null = null;
 let activePointerId: number | null = null;
-let pendingDrag: PendingDrag | null = null;
-let dragEdgeMargin = 8;
-let dragBaseWidgets: DashboardWidgetLayout[] = [];
 let lastPointerEvent: Event | null = null;
 let previewAnimationToken = 0;
 const runningAnimations = new Map<HTMLElement, Animation>();
@@ -95,8 +109,12 @@ function widgetTitle(widgetId: DashboardWidgetId): string {
   return getDashboardWidgetDefinition(widgetId).title;
 }
 
-function widgetWidthLabel(span: DashboardWidgetSpan): string {
+function widgetWidthLabel(span: number): string {
   return `${span} ${span === 1 ? "column" : "columns"}`;
+}
+
+function widgetHeightLabel(height: number): string {
+  return `${height} ${height === 1 ? "row" : "rows"}`;
 }
 
 function findWidget(widgetId: DashboardWidgetId): DashboardWidgetLayout | undefined {
@@ -106,138 +124,98 @@ function findWidget(widgetId: DashboardWidgetId): DashboardWidgetLayout | undefi
   );
 }
 
-function widgetSpan(widgetId: DashboardWidgetId): DashboardWidgetSpan {
-  return findWidget(widgetId)?.span ?? 1;
+function toGridWidgetItem(widget: DashboardWidgetLayout): GridWidgetItem {
+  return {
+    id: widget.widgetId,
+    x: widget.x,
+    y: widget.y,
+    w: widget.span,
+    h: widget.h,
+    widget,
+  };
 }
 
-function isPreviewResized(widgetId: DashboardWidgetId): boolean {
-  return dragPreviewResized.value.some((adjustment) => adjustment.widgetId === widgetId);
+function resolutionToLayout<T extends GridWidgetItem>(
+  resolution: HearthGridResolution<T>,
+  activatingId?: DashboardWidgetId,
+): DashboardWidgetLayout[] {
+  return resolution.items.map((item) => ({
+    ...item.widget,
+    x: item.x,
+    y: item.y,
+    span: item.w as DashboardWidgetSpan,
+    h: item.h,
+    visible: item.id === activatingId ? true : item.widget.visible,
+  }));
 }
-
-const displayWidgets = computed<DashboardWidgetLayout[]>(() =>
-  dragPreviewWidgets.value ?? props.widgets,
-);
 
 function setBodyClass(className: string, active: boolean) {
   if (typeof document === "undefined") return;
   const classList = document.body?.classList as DOMTokenList | undefined;
   if (!classList) return;
-  if (active) {
-    classList.add(className);
-  } else {
-    classList.remove(className);
-  }
-}
-
-function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function allowsGridSharing(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
-  return !window.matchMedia("(max-width: 800px)").matches;
+  if (active) classList.add(className);
+  else classList.remove(className);
 }
 
 function readGap(): number {
   const grid = gridRef.value;
-  if (!grid) return 16;
+  if (!grid) return FALLBACK_GAP;
   try {
     const view = grid.ownerDocument?.defaultView;
-    if (!view || typeof view.getComputedStyle !== "function") return 16;
+    if (!view || typeof view.getComputedStyle !== "function") return FALLBACK_GAP;
     const styles = view.getComputedStyle(grid);
     const parsed = Number.parseFloat(styles.columnGap || styles.gap || "");
-    return Number.isFinite(parsed) ? parsed : 16;
+    return Number.isFinite(parsed) ? parsed : FALLBACK_GAP;
   } catch {
-    return 16;
+    return FALLBACK_GAP;
   }
 }
 
-function readMetrics(): { columnWidth: number; gap: number } | null {
+function readRowHeight(): number {
+  const grid = gridRef.value;
+  if (!grid) return FALLBACK_ROW_HEIGHT;
+  try {
+    const view = grid.ownerDocument?.defaultView;
+    if (!view || typeof view.getComputedStyle !== "function") return FALLBACK_ROW_HEIGHT;
+    const styles = view.getComputedStyle(grid);
+    const parsed = Number.parseFloat(styles.gridAutoRows || "");
+    return Number.isFinite(parsed) ? parsed : FALLBACK_ROW_HEIGHT;
+  } catch {
+    return FALLBACK_ROW_HEIGHT;
+  }
+}
+
+function readGridMetrics(): {
+  left: number;
+  top: number;
+  width: number;
+  gap: number;
+  rowHeight: number;
+  columnWidth: number;
+} | null {
   const grid = gridRef.value;
   if (!grid) return null;
   const rect = grid.getBoundingClientRect();
+  if (rect.width <= 0) return null;
   const gap = readGap();
-  const columnWidth = (rect.width - gap * 2) / 3;
+  const rowHeight = readRowHeight();
+  const columnWidth = (rect.width - gap * 2) / HEARTHGRID_COLUMNS;
   if (!Number.isFinite(columnWidth) || columnWidth <= 0) return null;
-  return { columnWidth, gap };
+  return {
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    gap,
+    rowHeight,
+    columnWidth,
+  };
 }
 
-interface MeasuredGridLayout {
-  gridRect: DOMRect;
-  gap: number;
-  placements: Map<DashboardWidgetId, DashboardWidgetGridPlacement>;
-  rows: DashboardGridRowGeometry[];
-}
-
-function measureGridLayout(widgets: readonly DashboardWidgetLayout[]): MeasuredGridLayout | null {
-  const grid = gridRef.value;
-  if (!grid || widgets.length === 0) return null;
-  const gridRect = grid.getBoundingClientRect();
-  if (gridRect.width <= 0) return null;
-  const gap = readGap();
-  const placements = computeDashboardWidgetPlacements(widgets);
-  const rowBounds = new Map<number, { top: number; bottom: number }>();
-  const elements = Array.from(grid.querySelectorAll<HTMLElement>(".dashboard-widget[data-widget-id]"));
-  for (const element of elements) {
-    const widgetId = element.dataset.widgetId as DashboardWidgetId | undefined;
-    if (!widgetId) continue;
-    const placement = placements.get(widgetId);
-    if (!placement) continue;
-    const rect = element.getBoundingClientRect();
-    if (rect.height <= 0) continue;
-    const current = rowBounds.get(placement.row);
-    rowBounds.set(placement.row, {
-      top: Math.min(current?.top ?? rect.top, rect.top),
-      bottom: Math.max(current?.bottom ?? rect.bottom, rect.bottom),
-    });
-  }
-  const rows = [...rowBounds.entries()]
-    .map(([row, bounds]) => ({ row, ...bounds }))
-    .sort((left, right) => left.row - right.row);
-  if (rows.length === 0) return null;
-  return { gridRect, gap, placements, rows };
-}
-
-function readCandidates(): DashboardDragCandidate[] {
-  const grid = gridRef.value;
-  if (!grid) return [];
-  const candidates: DashboardDragCandidate[] = [];
-  const elements = Array.from(
-    grid.querySelectorAll<HTMLElement>(".dashboard-widget[data-widget-id]"),
-  );
-  for (const element of elements) {
-    const widgetId = element.dataset.widgetId as DashboardWidgetId | undefined;
-    if (!widgetId) continue;
-    const rect = element.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) continue;
-    candidates.push({
-      widgetId,
-      rect: {
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: rect.height,
-      },
-    });
-  }
-  return candidates;
-}
-
-function captureCurrentRects(): Map<string, DOMRect> {
-  const rects = new Map<string, DOMRect>();
-  const grid = gridRef.value;
-  if (!grid) return rects;
-  const elements = Array.from(grid.querySelectorAll<HTMLElement>(".dashboard-widget[data-widget-id]"));
-  for (const element of elements) {
-    const widgetId = element.dataset.widgetId;
-    if (!widgetId) continue;
-    rects.set(widgetId, element.getBoundingClientRect());
-  }
-  return rects;
-}
-
-function pointInRect(clientX: number, clientY: number, rect: DOMRect | undefined): boolean {
+function pointInRect(
+  clientX: number,
+  clientY: number,
+  rect: DOMRect | undefined,
+): boolean {
   if (!rect || rect.width <= 0 || rect.height <= 0) return false;
   return (
     clientX >= rect.left &&
@@ -255,6 +233,21 @@ function pointInGrid(clientX: number, clientY: number): boolean {
   return pointInRect(clientX, clientY, gridRef.value?.getBoundingClientRect());
 }
 
+function captureCurrentRects(): Map<string, DOMRect> {
+  const rects = new Map<string, DOMRect>();
+  const grid = gridRef.value;
+  if (!grid) return rects;
+  const elements = Array.from(
+    grid.querySelectorAll<HTMLElement>(".dashboard-widget[data-widget-id]"),
+  );
+  for (const element of elements) {
+    const widgetId = element.dataset.widgetId;
+    if (!widgetId) continue;
+    rects.set(widgetId, element.getBoundingClientRect());
+  }
+  return rects;
+}
+
 function cancelPreviewAnimations() {
   for (const [element, animation] of runningAnimations) {
     try {
@@ -266,34 +259,48 @@ function cancelPreviewAnimations() {
   runningAnimations.clear();
 }
 
-function animatePreviewReorder(
+function layoutsEqual(
+  left: readonly DashboardWidgetLayout[],
+  right: readonly DashboardWidgetLayout[],
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((widget, index) => {
+      const other = right[index];
+      return (
+        other &&
+        widget.widgetId === other.widgetId &&
+        widget.x === other.x &&
+        widget.y === other.y &&
+        widget.span === other.span &&
+        widget.h === other.h
+      );
+    })
+  );
+}
+
+function animatePreview(
   previousRects: Map<string, DOMRect>,
-  sourceId: DashboardWidgetId,
   token: number,
   expectedWidgets: DashboardWidgetLayout[],
+  skipId: DashboardWidgetId | null,
 ) {
   nextTick(() => {
     if (token !== previewAnimationToken) return;
-    if (!dragState.value || dragState.value.widgetId !== sourceId) return;
-    const current = dragPreviewWidgets.value;
-    if (
-      !current ||
-      current.length !== expectedWidgets.length ||
-      current.some(
-        (widget, index) =>
-          widget.widgetId !== expectedWidgets[index]?.widgetId ||
-          widget.span !== expectedWidgets[index]?.span,
-      )
-    ) {
-      return;
+    const current = previewWidgets.value;
+    if (!current) return;
+    if (!layoutsEqual(current, expectedWidgets)) return;
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     }
-    if (prefersReducedMotion()) return;
     const grid = gridRef.value;
     if (!grid) return;
-    const elements = Array.from(grid.querySelectorAll<HTMLElement>(".dashboard-widget[data-widget-id]"));
+    const elements = Array.from(
+      grid.querySelectorAll<HTMLElement>(".dashboard-widget[data-widget-id]"),
+    );
     for (const element of elements) {
       const widgetId = element.dataset.widgetId as DashboardWidgetId | undefined;
-      if (!widgetId) continue;
+      if (!widgetId || widgetId === skipId) continue;
       const previous = previousRects.get(widgetId);
       if (!previous) continue;
       const currentRect = element.getBoundingClientRect();
@@ -304,7 +311,10 @@ function animatePreviewReorder(
       const existing = runningAnimations.get(element);
       if (existing) existing.cancel();
       const animation = element.animate(
-        [{ transform: `translate(${deltaX}px, ${deltaY}px)` }, { transform: "translate(0, 0)" }],
+        [
+          { transform: `translate(${deltaX}px, ${deltaY}px)` },
+          { transform: "translate(0, 0)" },
+        ],
         { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
       );
       runningAnimations.set(element, animation);
@@ -317,38 +327,178 @@ function animatePreviewReorder(
   });
 }
 
-function layoutsEqual(
-  left: readonly DashboardWidgetLayout[],
-  right: readonly DashboardWidgetLayout[],
-) {
-  return (
-    left.length === right.length &&
-    left.every(
-      (widget, index) =>
-        widget.widgetId === right[index]?.widgetId &&
-        widget.span === right[index]?.span,
-    )
-  );
-}
-
 function updatePreviewLayout(
   nextWidgets: DashboardWidgetLayout[],
-  sourceId: DashboardWidgetId,
+  skipId: DashboardWidgetId | null = null,
 ) {
-  const current = dragPreviewWidgets.value ?? props.widgets;
+  const current = previewWidgets.value ?? props.widgets;
   if (layoutsEqual(current, nextWidgets)) return;
   const previousRects = captureCurrentRects();
   cancelPreviewAnimations();
   const cloned = nextWidgets.map((widget) => ({ ...widget }));
-  dragPreviewWidgets.value = cloned;
+  previewWidgets.value = cloned;
   const token = ++previewAnimationToken;
-  animatePreviewReorder(previousRects, sourceId, token, cloned);
+  animatePreview(previousRects, token, cloned, skipId);
 }
+
+function clearPreviewLayout() {
+  previewAnimationToken += 1;
+  cancelPreviewAnimations();
+  previewWidgets.value = null;
+  measureGridGeometry();
+}
+
+const displayWidgets = computed<DashboardWidgetLayout[]>(
+  () => previewWidgets.value ?? props.widgets,
+);
+
+const activePreviewWidget = computed<DashboardWidgetLayout | null>(() => {
+  const activeId = dragState.value?.widgetId ?? resizeState.value?.widgetId;
+  if (!activeId || !previewWidgets.value) return null;
+  return previewWidgets.value.find((widget) => widget.widgetId === activeId) ?? null;
+});
+
+const gridDisplayWidgets = computed<DashboardWidgetLayout[]>(() => {
+  const state = dragState.value;
+  const source = state?.sourceHidden
+    ? displayWidgets.value.filter((widget) => widget.widgetId !== state.widgetId)
+    : displayWidgets.value;
+  return source
+    .map((widget, index) => ({ widget, index }))
+    .sort(
+      (first, second) =>
+        first.widget.y - second.widget.y ||
+        first.widget.x - second.widget.x ||
+        first.index - second.index,
+    )
+    .map((entry) => entry.widget);
+});
+
+const floatingHiddenWidget = computed<DashboardWidgetLayout | null>(() => {
+  const state = dragState.value;
+  if (!state?.sourceHidden) return null;
+  return findWidget(state.widgetId) ?? null;
+});
+
+function isFloatingSource(widgetId: DashboardWidgetId): boolean {
+  const state = dragState.value;
+  return Boolean(state && !state.sourceHidden && state.widgetId === widgetId);
+}
+
+function floatingStyle(state: ActiveDrag) {
+  return {
+    position: "fixed" as const,
+    left: `${state.pointerX - state.grabOffsetX}px`,
+    top: `${state.pointerY - state.grabOffsetY}px`,
+    width: `${state.cardWidth}px`,
+    height: `${state.cardHeight}px`,
+    zIndex: 80,
+  };
+}
+
+function gridPlacementStyle(widget: DashboardWidgetLayout) {
+  return {
+    "--grid-col-start": `${widget.x + 1}`,
+    "--grid-col-span": `${widget.span}`,
+    "--grid-row-start": `${widget.y + 1}`,
+    "--grid-row-span": `${widget.h}`,
+  };
+}
+
+function previewResizeLabel(widget: DashboardWidgetLayout): string | null {
+  if (!previewWidgets.value) return null;
+  if (dragState.value?.widgetId === widget.widgetId) return null;
+  const original = findWidget(widget.widgetId);
+  if (!original) return null;
+  if (original.span !== widget.span) {
+    return `Resized to ${widgetWidthLabel(widget.span)}`;
+  }
+  if (original.h !== widget.h) {
+    return `Resized to ${widgetHeightLabel(widget.h)}`;
+  }
+  return null;
+}
+
+function measureGridGeometry() {
+  if (!props.editMode) {
+    gridGeometry.value = null;
+    return;
+  }
+  const metrics = readGridMetrics();
+  gridGeometry.value = metrics
+    ? {
+        width: metrics.width,
+        gap: metrics.gap,
+        rowHeight: metrics.rowHeight,
+      }
+    : null;
+}
+
+const gridCells = computed<GridCellOverlay[]>(() => {
+  const geometry = gridGeometry.value;
+  if (!props.editMode || !geometry) return [];
+  const columnWidth = (geometry.width - geometry.gap * HEARTHGRID_COLUMNS) / HEARTHGRID_COLUMNS;
+  if (!Number.isFinite(columnWidth) || columnWidth <= 0) return [];
+  const widgets = displayWidgets.value;
+  const cellWidgets =
+    dragState.value && !dragState.value.sourceHidden && dragState.value.overHiddenTray
+      ? widgets.filter((widget) => widget.widgetId !== dragState.value?.widgetId)
+      : widgets;
+  if (cellWidgets.length === 0) return [];
+  const rowCount = cellWidgets.reduce(
+    (max, widget) => Math.max(max, widget.y + widget.h),
+    0,
+  );
+  const activeWidget =
+    dragState.value && !dragState.value.overHiddenTray
+      ? activePreviewWidget.value
+      : resizeState.value
+        ? activePreviewWidget.value
+        : null;
+  const cells: GridCellOverlay[] = [];
+  for (let row = 0; row < rowCount; row += 1) {
+    for (let col = 0; col < HEARTHGRID_COLUMNS; col += 1) {
+      cells.push({
+        key: `${row}-${col}`,
+        left: col * (columnWidth + geometry.gap),
+        top: row * (geometry.rowHeight + geometry.gap),
+        width: columnWidth,
+        height: geometry.rowHeight,
+        active: Boolean(
+          activeWidget &&
+            row >= activeWidget.y &&
+            row < activeWidget.y + activeWidget.h &&
+            col >= activeWidget.x &&
+            col < activeWidget.x + activeWidget.span,
+        ),
+      });
+    }
+  }
+  return cells;
+});
 
 function isDuplicatePointerEvent(event: Event): boolean {
   if (lastPointerEvent === event) return true;
   lastPointerEvent = event;
   return false;
+}
+
+function finishInteraction() {
+  previewAnimationToken += 1;
+  lastPointerEvent = null;
+  pendingDrag = null;
+  dragState.value = null;
+  resizeState.value = null;
+  previewWidgets.value = null;
+  cancelPreviewAnimations();
+  unbindHandle();
+  setBodyClass("dashboard-dragging", false);
+  setBodyClass("dashboard-resizing", false);
+  measureGridGeometry();
+}
+
+function cancelActiveInteraction() {
+  finishInteraction();
 }
 
 function handleGlobalKeydown(event: KeyboardEvent) {
@@ -401,62 +551,10 @@ function unbindHandle() {
     window.removeEventListener("pointercancel", handlePointerCancel);
     window.removeEventListener("keydown", handleGlobalKeydown);
   }
-  setBodyClass("dashboard-dragging", false);
-  setBodyClass("dashboard-resizing", false);
-}
-
-function finishInteraction() {
-  previewAnimationToken += 1;
-  lastPointerEvent = null;
-  pendingDrag = null;
-  dragState.value = null;
-  dragPreviewWidgets.value = null;
-  dragPreviewResized.value = [];
-  dragEdgeMargin = 8;
-  dragBaseWidgets = [];
-  resizeState.value = null;
-  cancelPreviewAnimations();
-  unbindHandle();
-}
-
-function cancelActiveInteraction() {
-  const resize = resizeState.value;
-  if (resize) {
-    emit("resize", resize.widgetId, resize.startSpan);
-  }
-  finishInteraction();
 }
 
 function onCardPointerDown(widgetId: DashboardWidgetId, event: PointerEvent) {
   startDrag(widgetId, event);
-}
-
-function activatePendingDrag(event: PointerEvent) {
-  const pending = pendingDrag;
-  if (!pending) return;
-  const widget = findWidget(pending.widgetId);
-  if (!widget) {
-    pendingDrag = null;
-    finishInteraction();
-    return;
-  }
-  pendingDrag = null;
-  dragEdgeMargin = readGap() / 2;
-  dragBaseWidgets = pending.sourceHidden ? [...props.widgets, widget] : props.widgets;
-  dragState.value = {
-    widgetId: pending.widgetId,
-    targetId: null,
-    requestedPlacement: null,
-    placement: null,
-    sameRow: false,
-    pointerX: event.clientX,
-    pointerY: event.clientY,
-    overHiddenTray: false,
-    sourceHidden: pending.sourceHidden,
-    dropOnEmptyGrid: false,
-  };
-  setBodyClass("dashboard-dragging", true);
-  measureGridCells();
 }
 
 function startDrag(widgetId: DashboardWidgetId, event: PointerEvent) {
@@ -468,229 +566,243 @@ function startDrag(widgetId: DashboardWidgetId, event: PointerEvent) {
   const widget = findWidget(widgetId);
   if (!widget) return;
   const sourceHidden = !props.widgets.some((item) => item.widgetId === widgetId);
+  let grabOffsetX = 0;
+  let grabOffsetY = 0;
+  let cardWidth = 0;
+  let cardHeight = 0;
+
+  if (sourceHidden) {
+    const metrics = readGridMetrics();
+    const gap = metrics?.gap ?? FALLBACK_GAP;
+    const rowHeight = metrics?.rowHeight ?? FALLBACK_ROW_HEIGHT;
+    const columnWidth = metrics?.columnWidth ?? 280;
+    cardWidth = widget.span * columnWidth + (widget.span - 1) * gap;
+    cardHeight = widget.h * rowHeight + (widget.h - 1) * gap;
+    grabOffsetX = cardWidth / 2;
+    grabOffsetY = cardHeight / 2;
+  } else {
+    const sourceElement = gridRef.value?.querySelector<HTMLElement>(
+      `.dashboard-widget[data-widget-id="${widgetId}"]`,
+    );
+    const rect = sourceElement?.getBoundingClientRect();
+    if (rect) {
+      grabOffsetX = event.clientX - rect.left;
+      grabOffsetY = event.clientY - rect.top;
+      cardWidth = rect.width;
+      cardHeight = rect.height;
+    }
+  }
+
   const handle = event.currentTarget as HTMLElement | null;
   pendingDrag = {
     widgetId,
     sourceHidden,
     startX: event.clientX,
     startY: event.clientY,
+    grabOffsetX,
+    grabOffsetY,
+    cardWidth,
+    cardHeight,
   };
   if (handle) bindHandle(handle, event.pointerId);
 }
 
-function buildPreviewCandidates(measured: MeasuredGridLayout | null): DashboardDragCandidate[] {
-  if (!measured) return readCandidates();
-  const { gridRect, gap, placements, rows } = measured;
-  const columnWidth = (gridRect.width - gap * 2) / 3;
-  if (!Number.isFinite(columnWidth) || columnWidth <= 0) {
-    return readCandidates();
+function activatePendingDrag(event: PointerEvent) {
+  const pending = pendingDrag;
+  if (!pending) return;
+  const widget = findWidget(pending.widgetId);
+  if (!widget) {
+    finishInteraction();
+    return;
   }
-  const rowMap = new Map(rows.map((row) => [row.row, row] as const));
-  const candidates: DashboardDragCandidate[] = [];
-  for (const [widgetId, placement] of placements) {
-    const row = rowMap.get(placement.row);
-    if (!row) continue;
-    candidates.push({
-      widgetId,
-      rect: {
-        left: gridRect.left + placement.col * (columnWidth + gap),
-        top: row.top,
-        width:
-          placement.span * columnWidth + (placement.span - 1) * gap,
-        height: row.bottom - row.top,
-      },
-    });
-  }
-  return candidates;
+  pendingDrag = null;
+  dragState.value = {
+    widgetId: pending.widgetId,
+    sourceHidden: pending.sourceHidden,
+    pointerX: event.clientX,
+    pointerY: event.clientY,
+    grabOffsetX: pending.grabOffsetX,
+    grabOffsetY: pending.grabOffsetY,
+    cardWidth: pending.cardWidth,
+    cardHeight: pending.cardHeight,
+    overHiddenTray: false,
+  };
+  previewWidgets.value = null;
+  setBodyClass("dashboard-dragging", true);
+  measureGridGeometry();
 }
 
-function pointInExpandedRect(
+function computeTargetCell(
   clientX: number,
   clientY: number,
-  rect: { left: number; top: number; width: number; height: number },
-  margin: number,
-): boolean {
-  return (
-    clientX >= rect.left - margin &&
-    clientX <= rect.left + rect.width + margin &&
-    clientY >= rect.top - margin &&
-    clientY <= rect.top + rect.height + margin
-  );
+  state: ActiveDrag,
+  widget: DashboardWidgetLayout,
+): { x: number; y: number } | null {
+  const metrics = readGridMetrics();
+  if (!metrics) return null;
+  const cardLeft = clientX - state.grabOffsetX;
+  const cardTop = clientY - state.grabOffsetY;
+  const columnStep = metrics.columnWidth + metrics.gap;
+  const rowStep = metrics.rowHeight + metrics.gap;
+  const rawX = Math.round((cardLeft - metrics.left) / columnStep);
+  const rawY = Math.round((cardTop - metrics.top) / rowStep);
+  const x = Math.max(0, Math.min(HEARTHGRID_COLUMNS - widget.span, rawX));
+  const y = Math.max(0, Math.min(HEARTHGRID_MAX_ROW - widget.h, rawY));
+  return { x, y };
 }
 
-function updateDragTarget(clientX: number, clientY: number) {
+function updateDragPreview(clientX: number, clientY: number) {
   const state = dragState.value;
   if (!state) return;
   state.pointerX = clientX;
   state.pointerY = clientY;
 
+  const widget = findWidget(state.widgetId);
+  if (!widget) return;
+
   if (pointInHiddenTray(clientX, clientY)) {
-    const highlight = !state.sourceHidden;
-    if (
-      state.overHiddenTray !== highlight ||
-      state.targetId !== null ||
-      state.requestedPlacement !== null ||
-      state.dropOnEmptyGrid
-    ) {
-      state.overHiddenTray = highlight;
-      state.targetId = null;
-      state.requestedPlacement = null;
-      state.placement = null;
-      state.sameRow = false;
-      state.dropOnEmptyGrid = false;
-      dragPreviewResized.value = [];
-      updatePreviewLayout(props.widgets, state.widgetId);
-    }
-    return;
-  }
-  state.overHiddenTray = false;
-
-  const insideGrid = pointInGrid(clientX, clientY);
-  const candidates = buildPreviewCandidates(measuredLayout.value);
-  let target: { widgetId: DashboardWidgetId; placement: DashboardWidgetPlacement } | null = null;
-
-  if (!state.sourceHidden || insideGrid) {
-    if (state.targetId && state.requestedPlacement) {
-      const currentTarget = candidates.find(
-        (candidate) => candidate.widgetId === state.targetId,
-      );
-      const sourceCandidate = candidates.find(
-        (candidate) => candidate.widgetId === state.widgetId,
-      );
-      const insideCurrent =
-        currentTarget &&
-        pointInExpandedRect(clientX, clientY, currentTarget.rect, dragEdgeMargin);
-      const insideSource =
-        sourceCandidate &&
-        pointInExpandedRect(clientX, clientY, sourceCandidate.rect, dragEdgeMargin);
-      if (insideCurrent || insideSource) {
-        const sameRow = currentTarget
-          ? clientY >= currentTarget.rect.top - dragEdgeMargin &&
-            clientY <=
-              currentTarget.rect.top + currentTarget.rect.height + dragEdgeMargin
-          : state.sameRow;
-        if (state.sameRow !== sameRow && state.requestedPlacement) {
-          state.sameRow = sameRow;
-          const preview = buildDashboardDropPreview(
-            dragBaseWidgets,
-            state.widgetId,
-            state.targetId,
-            state.requestedPlacement,
-            { allowTargetResize: allowsGridSharing() && sameRow },
-          );
-          state.placement = preview.placement;
-          dragPreviewResized.value = preview.resized;
-          updatePreviewLayout(preview.widgets, state.widgetId);
-        }
-        return;
-      }
-    }
-    target = findDashboardDropTarget(
-      { x: clientX, y: clientY },
-      candidates,
-      state.widgetId,
-    );
-  }
-
-  if (target) {
-    const candidate = candidates.find(
-      (item) => item.widgetId === target.widgetId,
-    );
-    const sameRow = candidate
-      ? clientY >= candidate.rect.top - dragEdgeMargin &&
-        clientY <= candidate.rect.top + candidate.rect.height + dragEdgeMargin
-      : true;
-    const nextTargetId = target.widgetId;
-    const nextRequestedPlacement = target.placement;
-    if (
-      state.targetId === nextTargetId &&
-      state.requestedPlacement === nextRequestedPlacement &&
-      state.sameRow === sameRow &&
-      !state.dropOnEmptyGrid
-    ) {
+    if (state.sourceHidden) {
+      state.overHiddenTray = false;
+      if (previewWidgets.value) clearPreviewLayout();
       return;
     }
-    state.targetId = nextTargetId;
-    state.requestedPlacement = nextRequestedPlacement;
-    state.sameRow = sameRow;
-    state.dropOnEmptyGrid = false;
-    const preview = buildDashboardDropPreview(
-      dragBaseWidgets,
-      state.widgetId,
-      nextTargetId,
-      nextRequestedPlacement,
-      { allowTargetResize: allowsGridSharing() && sameRow },
-    );
-    state.placement = preview.placement;
-    dragPreviewResized.value = preview.resized;
-    updatePreviewLayout(preview.widgets, state.widgetId);
+    state.overHiddenTray = true;
+    const others = props.widgets
+      .filter((item) => item.widgetId !== state.widgetId)
+      .map(toGridWidgetItem);
+    const resolution = hearthGridReflow(others, { allowShrink: true });
+    const othersLayout = resolutionToLayout(resolution);
+    const nextLayout = [...othersLayout, { ...widget }];
+    updatePreviewLayout(nextLayout, state.widgetId);
     return;
   }
 
-  if (state.sourceHidden && insideGrid) {
-    if (state.dropOnEmptyGrid && state.targetId === null) return;
-    state.targetId = null;
-    state.requestedPlacement = null;
-    state.placement = null;
-    state.sameRow = false;
-    state.dropOnEmptyGrid = true;
-    dragPreviewResized.value = [];
-    const sourceWidget = findWidget(state.widgetId);
-    updatePreviewLayout(sourceWidget ? [sourceWidget] : props.widgets, state.widgetId);
+  if (state.overHiddenTray) state.overHiddenTray = false;
+
+  if (state.sourceHidden && !pointInGrid(clientX, clientY)) {
+    if (previewWidgets.value) clearPreviewLayout();
     return;
   }
 
-  if (
-    state.dropOnEmptyGrid ||
-    state.targetId !== null ||
-    state.requestedPlacement !== null
-  ) {
-    state.targetId = null;
-    state.requestedPlacement = null;
-    state.placement = null;
-    state.sameRow = false;
-    state.dropOnEmptyGrid = false;
-    dragPreviewResized.value = [];
-    updatePreviewLayout(props.widgets, state.widgetId);
-  }
+  const target = computeTargetCell(clientX, clientY, state, widget);
+  if (!target) return;
+  const activeItem: GridWidgetItem = {
+    id: widget.widgetId,
+    x: target.x,
+    y: target.y,
+    w: widget.span,
+    h: widget.h,
+    widget: { ...widget, visible: true },
+  };
+  const baseItems = props.widgets.map(toGridWidgetItem);
+  const resolution = hearthGridResolveDrop(
+    baseItems,
+    activeItem,
+    target,
+    { allowShrink: true, compact: true },
+  );
+  const nextLayout = resolutionToLayout(resolution, state.sourceHidden ? state.widgetId : undefined);
+  updatePreviewLayout(nextLayout, state.sourceHidden ? null : state.widgetId);
 }
 
-function startResize(widgetId: DashboardWidgetId, event: PointerEvent) {
+function emitLayoutFromResolution(
+  resolution: HearthGridResolution<GridWidgetItem>,
+  activatingId?: DashboardWidgetId,
+) {
+  emit("applyLayout", resolutionToLayout(resolution, activatingId));
+}
+
+function startResize(
+  widgetId: DashboardWidgetId,
+  axis: "width" | "height",
+  event: PointerEvent,
+) {
   if (!props.editMode) return;
   if (event.pointerType === "mouse" && event.button !== 0) return;
   event.preventDefault();
   event.stopPropagation();
   cancelActiveInteraction();
-  const widget = props.widgets.find((item) => item.widgetId === widgetId);
+  const widget = findWidget(widgetId);
   if (!widget) return;
-  const metrics = readMetrics();
+  const metrics = readGridMetrics();
   if (!metrics) return;
   const handle = event.currentTarget as HTMLElement | null;
   resizeState.value = {
     widgetId,
+    axis,
     startSpan: widget.span,
+    startHeight: widget.h,
+    previewSpan: widget.span,
+    previewHeight: widget.h,
     startX: event.clientX,
+    startY: event.clientY,
     columnWidth: metrics.columnWidth,
+    rowHeight: metrics.rowHeight,
     gap: metrics.gap,
-    span: widget.span,
   };
+  previewWidgets.value = null;
   if (handle) bindHandle(handle, event.pointerId);
   setBodyClass("dashboard-resizing", true);
+  measureGridGeometry();
+}
+
+function snapColumnSpan(
+  startSpan: number,
+  deltaX: number,
+  columnWidth: number,
+  gap: number,
+): number {
+  const unit = columnWidth + gap;
+  if (!Number.isFinite(unit) || unit <= 0 || !Number.isFinite(deltaX)) return startSpan;
+  const raw = Math.round((startSpan * unit + deltaX) / unit);
+  return Math.max(1, Math.min(HEARTHGRID_COLUMNS, raw));
+}
+
+function snapHeightSpan(
+  startHeight: number,
+  deltaY: number,
+  rowHeight: number,
+  gap: number,
+): number {
+  const unit = rowHeight + gap;
+  if (!Number.isFinite(unit) || unit <= 0 || !Number.isFinite(deltaY)) return startHeight;
+  const raw = Math.round((startHeight * unit + deltaY) / unit);
+  return Math.max(HEARTHGRID_MIN_HEIGHT, Math.min(HEARTHGRID_MAX_HEIGHT, raw));
 }
 
 function updateResizeFromPointer(event: PointerEvent) {
-  const resize = resizeState.value;
-  if (!resize) return;
-  const nextSpan = snapDashboardWidgetSpan(
-    resize.startSpan,
-    event.clientX - resize.startX,
-    resize.columnWidth,
-    resize.gap,
-  );
-  if (nextSpan !== resize.span) {
-    resize.span = nextSpan;
-    emit("resize", resize.widgetId, nextSpan);
+  const state = resizeState.value;
+  if (!state) return;
+  const widget = findWidget(state.widgetId);
+  if (!widget) return;
+  let nextSpan = state.previewSpan;
+  let nextHeight = state.previewHeight;
+  if (state.axis === "width") {
+    const maxSpan = HEARTHGRID_COLUMNS - widget.x;
+    nextSpan = Math.min(
+      maxSpan,
+      snapColumnSpan(state.startSpan, event.clientX - state.startX, state.columnWidth, state.gap),
+    ) as DashboardWidgetSpan;
+  } else {
+    nextHeight = snapHeightSpan(
+      state.startHeight,
+      event.clientY - state.startY,
+      state.rowHeight,
+      state.gap,
+    );
   }
+  if (nextSpan === state.previewSpan && nextHeight === state.previewHeight) return;
+  state.previewSpan = nextSpan;
+  state.previewHeight = nextHeight;
+  const baseItems = props.widgets.map(toGridWidgetItem);
+  const resolution = hearthGridResolveResize(
+    baseItems,
+    state.widgetId,
+    nextSpan,
+    nextHeight,
+    { allowShrink: true, compact: true },
+  );
+  updatePreviewLayout(resolutionToLayout(resolution), state.widgetId);
 }
 
 function handlePointerMove(event: PointerEvent) {
@@ -700,7 +812,7 @@ function handlePointerMove(event: PointerEvent) {
     const deltaY = event.clientY - pendingDrag.startY;
     if (Math.hypot(deltaX, deltaY) < DRAG_ACTIVATION_DISTANCE) return;
     activatePendingDrag(event);
-    updateDragTarget(event.clientX, event.clientY);
+    updateDragPreview(event.clientX, event.clientY);
     return;
   }
   if (resizeState.value) {
@@ -708,8 +820,16 @@ function handlePointerMove(event: PointerEvent) {
     return;
   }
   if (dragState.value) {
-    updateDragTarget(event.clientX, event.clientY);
+    updateDragPreview(event.clientX, event.clientY);
   }
+}
+
+function finishResizeInteraction(commit: boolean) {
+  const preview = previewWidgets.value;
+  if (commit && preview) {
+    emit("applyLayout", preview.map((widget) => ({ ...widget })));
+  }
+  finishInteraction();
 }
 
 function handlePointerUp(event: PointerEvent) {
@@ -720,7 +840,7 @@ function handlePointerUp(event: PointerEvent) {
   }
   if (resizeState.value) {
     updateResizeFromPointer(event);
-    finishInteraction();
+    finishResizeInteraction(true);
     return;
   }
   const state = dragState.value;
@@ -728,36 +848,39 @@ function handlePointerUp(event: PointerEvent) {
     finishInteraction();
     return;
   }
-  updateDragTarget(event.clientX, event.clientY);
-  const sourceId = state.widgetId;
-  if (state.overHiddenTray) {
-    const sourceVisible = props.widgets.some((widget) => widget.widgetId === sourceId);
+  updateDragPreview(event.clientX, event.clientY);
+  const widget = findWidget(state.widgetId);
+  if (!widget) {
     finishInteraction();
-    if (sourceVisible) {
-      emit("toggle", sourceId);
-    }
     return;
   }
-  const targetId = state.targetId;
-  const placement = state.placement;
+
+  if (state.overHiddenTray && !state.sourceHidden) {
+    const others = props.widgets
+      .filter((item) => item.widgetId !== state.widgetId)
+      .map(toGridWidgetItem);
+    const resolution = hearthGridReflow(others, { allowShrink: true });
+    const updates: DashboardWidgetLayout[] = [
+      ...resolutionToLayout(resolution),
+      { ...widget, visible: false },
+    ];
+    finishInteraction();
+    emit("applyLayout", updates);
+    return;
+  }
+
+  const preview = previewWidgets.value;
   const sourceHidden = state.sourceHidden;
-  const dropOnEmptyGrid = state.dropOnEmptyGrid;
-  const resized = [...dragPreviewResized.value];
+  const widgetId = state.widgetId;
   finishInteraction();
-  if (dropOnEmptyGrid && sourceHidden) {
-    emit("toggle", sourceId);
-    return;
-  }
-  if (targetId && placement && targetId !== sourceId) {
-    for (const adjustment of resized) {
-      if (widgetSpan(adjustment.widgetId) !== adjustment.span) {
-        emit("resize", adjustment.widgetId, adjustment.span);
-      }
-    }
-    emit("reorder", sourceId, targetId, placement);
-    if (sourceHidden) {
-      emit("toggle", sourceId);
-    }
+  if (preview) {
+    emit(
+      "applyLayout",
+      preview.map((item) => ({
+        ...item,
+        visible: sourceHidden && item.widgetId === widgetId ? true : item.visible,
+      })),
+    );
   }
 }
 
@@ -766,103 +889,88 @@ function handlePointerCancel(event?: Event) {
   cancelActiveInteraction();
 }
 
-function onResizeKeydown(widgetId: DashboardWidgetId, event: KeyboardEvent) {
+function applyImmediateResize(
+  widgetId: DashboardWidgetId,
+  width: DashboardWidgetSpan,
+  height: number,
+) {
+  const widget = findWidget(widgetId);
+  if (!widget) return;
+  const baseItems = props.widgets.map(toGridWidgetItem);
+  const resolution = hearthGridResolveResize(
+    baseItems,
+    widgetId,
+    width,
+    height,
+    { allowShrink: true, compact: true },
+  );
+  emitLayoutFromResolution(resolution);
+}
+
+function onWidthKeydown(widgetId: DashboardWidgetId, event: KeyboardEvent) {
   if (!props.editMode) return;
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
   event.preventDefault();
-  const widget = props.widgets.find((item) => item.widgetId === widgetId);
+  const widget = findWidget(widgetId);
   if (!widget) return;
   const delta = event.key === "ArrowLeft" ? -1 : 1;
-  const nextSpan = Math.min(3, Math.max(1, widget.span + delta)) as DashboardWidgetSpan;
-  if (nextSpan !== widget.span) {
-    emit("resize", widgetId, nextSpan);
-  }
+  const maxSpan = HEARTHGRID_COLUMNS - widget.x;
+  const nextSpan = Math.max(1, Math.min(maxSpan, widget.span + delta)) as DashboardWidgetSpan;
+  if (nextSpan !== widget.span) applyImmediateResize(widgetId, nextSpan, widget.h);
 }
 
-function measureGridCells() {
-  if (!props.editMode) {
-    measuredLayout.value = null;
-    gridCells.value = [];
-    return;
-  }
-  const widgets = displayWidgets.value;
-  const measured = measureGridLayout(widgets);
-  if (!measured) {
-    measuredLayout.value = null;
-    gridCells.value = [];
-    return;
-  }
-  measuredLayout.value = measured;
-  const { gridRect, gap, placements, rows } = measured;
-  const columnWidth = (gridRect.width - gap * 2) / 3;
-  if (!Number.isFinite(columnWidth) || columnWidth <= 0) {
-    gridCells.value = [];
-    return;
-  }
-  const sourcePlacement =
-    dragState.value &&
-    dragPreviewWidgets.value &&
-    !dragState.value.overHiddenTray
-      ? placements.get(dragState.value.widgetId)
-      : undefined;
-  const cells: GridCellOverlay[] = [];
-  for (const rowGeometry of rows) {
-    for (let col = 0; col < 3; col += 1) {
-      cells.push({
-        key: `${rowGeometry.row}-${col}`,
-        left: col * (columnWidth + gap),
-        top: rowGeometry.top - gridRect.top,
-        width: columnWidth,
-        height: rowGeometry.bottom - rowGeometry.top,
-        active: Boolean(
-          sourcePlacement &&
-            sourcePlacement.row === rowGeometry.row &&
-            col >= sourcePlacement.col &&
-            col < sourcePlacement.col + sourcePlacement.span,
-        ),
-      });
-    }
-  }
-  gridCells.value = cells;
+function onHeightKeydown(widgetId: DashboardWidgetId, event: KeyboardEvent) {
+  if (!props.editMode) return;
+  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+  event.preventDefault();
+  const widget = findWidget(widgetId);
+  if (!widget) return;
+  const delta = event.key === "ArrowUp" ? -1 : 1;
+  const nextHeight = Math.max(
+    HEARTHGRID_MIN_HEIGHT,
+    Math.min(HEARTHGRID_MAX_HEIGHT, widget.h + delta),
+  );
+  if (nextHeight !== widget.h) applyImmediateResize(widgetId, widget.span, nextHeight);
+}
+
+let resizeObserver: ResizeObserver | null = null;
+
+function handleGridResize() {
+  measureGridGeometry();
 }
 
 watch(
   [
     () => props.editMode,
     displayWidgets,
-    dragPreviewWidgets,
+    previewWidgets,
     () => dragState.value?.widgetId ?? null,
+    () => dragState.value?.overHiddenTray ?? false,
+    () => resizeState.value?.widgetId ?? null,
   ],
   () => {
-    measureGridCells();
+    nextTick(measureGridGeometry);
   },
-  { flush: "post", immediate: true },
+  { immediate: true },
 );
-
-function handleGridResize() {
-  measureGridCells();
-}
-
-let gridResizeObserver: ResizeObserver | null = null;
 
 onMounted(() => {
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
     window.addEventListener("resize", handleGridResize);
   }
   if (typeof ResizeObserver !== "undefined" && gridRef.value) {
-    gridResizeObserver = new ResizeObserver(() => {
-      measureGridCells();
-    });
-    gridResizeObserver.observe(gridRef.value);
+    resizeObserver = new ResizeObserver(() => measureGridGeometry());
+    resizeObserver.observe(gridRef.value);
   }
+  measureGridGeometry();
 });
 
 onBeforeUnmount(() => {
   if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
     window.removeEventListener("resize", handleGridResize);
   }
-  gridResizeObserver?.disconnect();
-  gridResizeObserver = null;
+  resizeObserver?.disconnect();
+  resizeObserver = null;
   finishInteraction();
 });
 </script>
@@ -874,7 +982,8 @@ onBeforeUnmount(() => {
       class="dashboard-grid"
       :class="{
         'dashboard-grid--editing': props.editMode,
-        'dashboard-grid--empty': props.editMode && displayWidgets.length === 0,
+        'dashboard-grid--empty':
+          props.editMode && displayWidgets.length === 0,
         'dashboard-grid--dragging': Boolean(dragState),
         'dashboard-grid--resizing': Boolean(resizeState),
       }"
@@ -900,32 +1009,44 @@ onBeforeUnmount(() => {
       </div>
 
       <div
-        v-for="widget in displayWidgets"
+        v-if="activePreviewWidget && dragState && !dragState.overHiddenTray"
+        class="dashboard-grid-placeholder"
+        :style="gridPlacementStyle(activePreviewWidget)"
+        aria-hidden="true"
+      >
+        <span>Drop here</span>
+      </div>
+
+      <div
+        v-for="widget in gridDisplayWidgets"
         :key="widget.widgetId"
         class="dashboard-widget"
         :class="[
           `dashboard-widget--span-${widget.span}`,
           {
             'dashboard-widget--editing': props.editMode,
-            'dashboard-widget--dragging': dragState?.widgetId === widget.widgetId,
-            'dashboard-widget--drop-before':
-              dragState?.targetId === widget.widgetId && dragState.placement === 'before',
-            'dashboard-widget--drop-after':
-              dragState?.targetId === widget.widgetId && dragState.placement === 'after',
+            'dashboard-widget--dragging': isFloatingSource(widget.widgetId),
             'dashboard-widget--resizing': resizeState?.widgetId === widget.widgetId,
-            'dashboard-widget--auto-resized': isPreviewResized(widget.widgetId),
           },
         ]"
-        :style="{ '--widget-span': widget.span }"
+        :style="
+          isFloatingSource(widget.widgetId) && dragState
+            ? floatingStyle(dragState)
+            : gridPlacementStyle(widget)
+        "
         :data-widget-id="widget.widgetId"
         :data-span="widget.span"
+        :data-x="widget.x"
+        :data-y="widget.y"
+        :data-w="widget.span"
+        :data-h="widget.h"
         @pointerdown="onCardPointerDown(widget.widgetId, $event)"
       >
         <div class="dashboard-widget__content">
           <component :is="getDashboardWidgetDefinition(widget.widgetId).component" />
         </div>
 
-        <template v-if="props.editMode">
+        <template v-if="props.editMode && !isFloatingSource(widget.widgetId)">
           <div
             class="dashboard-widget__drag-handle"
             aria-hidden="true"
@@ -938,46 +1059,51 @@ onBeforeUnmount(() => {
             class="dashboard-widget__resize-handle"
             :aria-label="`Resize ${widgetTitle(widget.widgetId)} width (currently ${widgetWidthLabel(widget.span)})`"
             :title="`${widgetWidthLabel(widget.span)} — drag or use arrow keys`"
-            @pointerdown.stop="startResize(widget.widgetId, $event)"
-            @keydown="onResizeKeydown(widget.widgetId, $event)"
+            @pointerdown.stop="startResize(widget.widgetId, 'width', $event)"
+            @keydown="onWidthKeydown(widget.widgetId, $event)"
           >
             <Icon name="resize" :size="14" />
           </button>
-          <span
-            v-if="dragState?.widgetId === widget.widgetId"
-            class="dashboard-widget__drop-slot-label"
-            aria-hidden="true"
+          <button
+            type="button"
+            class="dashboard-widget__resize-height-handle"
+            :aria-label="`Resize ${widgetTitle(widget.widgetId)} height (currently ${widgetHeightLabel(widget.h)})`"
+            :title="`${widgetHeightLabel(widget.h)} — drag or use arrow keys`"
+            @pointerdown.stop="startResize(widget.widgetId, 'height', $event)"
+            @keydown="onHeightKeydown(widget.widgetId, $event)"
           >
-            Drop here
-          </span>
+            <Icon name="resize" :size="14" />
+          </button>
           <span
             v-if="resizeState?.widgetId === widget.widgetId"
             class="dashboard-widget__resize-badge"
             aria-hidden="true"
           >
-            {{ widgetWidthLabel(resizeState.span) }}
+            {{
+              resizeState.axis === "width"
+                ? widgetWidthLabel(resizeState.previewSpan)
+                : widgetHeightLabel(resizeState.previewHeight)
+            }}
           </span>
           <span
-            v-else-if="isPreviewResized(widget.widgetId)"
+            v-else-if="previewResizeLabel(widget)"
             class="dashboard-widget__auto-resize-badge"
             aria-hidden="true"
           >
-            Resized to {{ widgetWidthLabel(widget.span) }}
+            {{ previewResizeLabel(widget) }}
           </span>
         </template>
       </div>
 
       <div
-        v-if="dragState"
-        class="dashboard-drag-ghost"
-        :style="{
-          transform: `translate3d(${dragState.pointerX + 16}px, ${dragState.pointerY + 16}px, 0)`,
-        }"
+        v-if="floatingHiddenWidget && dragState"
+        class="dashboard-widget dashboard-widget--dragging dashboard-widget--floating"
+        :style="floatingStyle(dragState)"
         aria-hidden="true"
       >
-        <Icon name="grip" :size="16" />
-        <span class="dashboard-drag-ghost__title">{{ widgetTitle(dragState.widgetId) }}</span>
-        <span class="dashboard-drag-ghost__width">{{ widgetWidthLabel(widgetSpan(dragState.widgetId)) }}</span>
+        <div class="dashboard-widget__content">
+          <component :is="getDashboardWidgetDefinition(floatingHiddenWidget.widgetId).component" />
+        </div>
       </div>
     </section>
 
@@ -1023,7 +1149,9 @@ onBeforeUnmount(() => {
           >
             <Icon name="grip" :size="14" />
             <span class="dashboard-hidden-tray__name">{{ widgetTitle(hidden.widgetId) }}</span>
-            <span class="dashboard-hidden-tray__width">{{ widgetWidthLabel(hidden.span) }}</span>
+            <span class="dashboard-hidden-tray__width">
+              {{ widgetWidthLabel(hidden.span) }} × {{ widgetHeightLabel(hidden.h) }}
+            </span>
           </div>
         </div>
       </div>

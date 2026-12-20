@@ -32,8 +32,9 @@ const {
   cancelEditing,
   toggleWidget,
   moveWidget,
-  reorderWidget,
+  applyGridLayout,
   setWidgetSpan,
+  setWidgetRowSpan,
   saveLayout,
   resetToDefault,
   setView,
@@ -121,6 +122,7 @@ watch([editMode, view], async (values, previousValues) => {
       @toggle="toggleWidget"
       @move="moveWidget"
       @span="setWidgetSpan"
+      @row-span="setWidgetRowSpan"
       @save="saveLayout"
       @cancel="cancelEditing"
       @reset="resetToDefault"
@@ -131,9 +133,7 @@ watch([editMode, view], async (values, previousValues) => {
       :widgets="visibleWidgets"
       :hidden-widgets="hiddenWidgets"
       :edit-mode="editMode"
-      @reorder="reorderWidget"
-      @resize="setWidgetSpan"
-      @toggle="toggleWidget"
+      @apply-layout="applyGridLayout"
     />
     <DashboardWidgetList v-else :widgets="visibleWidgets" />
 

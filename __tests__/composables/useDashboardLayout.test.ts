@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ref } from "vue";
 import { useConvexMutation, useConvexQuery } from "convex-vue";
+import { createDefaultLayout } from "../../app/utils/dashboardLayout";
 
 vi.mock("convex-vue", () => ({
   useConvexQuery: vi.fn(),
@@ -75,13 +76,7 @@ describe("useDashboardLayout", () => {
     const { useDashboardLayout } = await import("../../app/composables/useDashboardLayout");
     const result = useDashboardLayout();
 
-    expect(result.layout.value).toEqual([
-      { widgetId: "balance", visible: true, span: 1 },
-      { widgetId: "monthly-spend", visible: true, span: 1 },
-      { widgetId: "needs-attention", visible: true, span: 1 },
-      { widgetId: "recent-activity", visible: true, span: 3 },
-      { widgetId: "upcoming-bills", visible: true, span: 3 },
-    ]);
+    expect(result.layout.value).toEqual(createDefaultLayout());
     expect(result.visibleWidgets.value).toHaveLength(5);
     expect(result.view.value).toBe("grid");
     expect(result.editMode.value).toBe(false);
@@ -127,11 +122,13 @@ describe("useDashboardLayout", () => {
     const { useDashboardLayout } = await import("../../app/composables/useDashboardLayout");
     const result = useDashboardLayout();
 
-    expect(result.layout.value[0]).toEqual({
-      widgetId: "upcoming-bills",
-      visible: false,
-      span: 2,
-    });
+    expect(result.layout.value[0]).toEqual(
+      expect.objectContaining({
+        widgetId: "upcoming-bills",
+        visible: false,
+        span: 2,
+      }),
+    );
     expect(result.layout.value).toHaveLength(5);
     expect(result.visibleWidgets.value.some((widget) => widget.widgetId === "upcoming-bills")).toBe(
       false,
@@ -152,11 +149,13 @@ describe("useDashboardLayout", () => {
     result.moveWidget("monthly-spend", -1);
     result.setWidgetSpan("monthly-spend", 2);
 
-    expect(result.draftLayout.value[0]).toEqual({
-      widgetId: "monthly-spend",
-      visible: true,
-      span: 2,
-    });
+    expect(result.draftLayout.value[0]).toEqual(
+      expect.objectContaining({
+        widgetId: "monthly-spend",
+        visible: true,
+        span: 2,
+      }),
+    );
     expect(result.draftLayout.value[1]?.visible).toBe(false);
 
     result.cancelEditing();
@@ -165,29 +164,22 @@ describe("useDashboardLayout", () => {
     expect(result.layout.value[0]?.visible).toBe(true);
   });
 
-  it("reorders a widget in the local draft and discards it on cancel", async () => {
+  it("applies grid layout updates in the local draft and discards them on cancel", async () => {
     setup();
     const { useDashboardLayout } = await import("../../app/composables/useDashboardLayout");
     const result = useDashboardLayout();
 
     result.startEditing();
-    result.reorderWidget("upcoming-bills", "balance", "before");
-    expect(result.draftLayout.value.map((widget) => widget.widgetId)).toEqual([
-      "upcoming-bills",
-      "balance",
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-    ]);
+    const balance = result.draftLayout.value.find((widget) => widget.widgetId === "balance")!;
+    result.applyGridLayout([{ ...balance, x: 2, y: 0 }]);
+    expect(result.draftLayout.value.find((widget) => widget.widgetId === "balance")?.x).toBe(2);
+
+    result.setWidgetRowSpan("balance", 4);
+    expect(result.draftLayout.value.find((widget) => widget.widgetId === "balance")?.h).toBe(4);
 
     result.cancelEditing();
-    expect(result.draftLayout.value.map((widget) => widget.widgetId)).toEqual([
-      "balance",
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
+    expect(result.draftLayout.value.find((widget) => widget.widgetId === "balance")?.x).toBe(0);
+    expect(result.draftLayout.value.find((widget) => widget.widgetId === "balance")?.h).toBe(2);
   });
 
   it("saves the draft layout and leaves edit mode", async () => {
@@ -211,8 +203,8 @@ describe("useDashboardLayout", () => {
       expect.objectContaining({
         view: "grid",
         widgets: expect.arrayContaining([
-          { widgetId: "needs-attention", visible: false, span: 1 },
-          { widgetId: "balance", visible: true, span: 2 },
+          expect.objectContaining({ widgetId: "needs-attention", visible: false, span: 1 }),
+          expect.objectContaining({ widgetId: "balance", visible: true, span: 2 }),
         ]),
       }),
     );
@@ -264,13 +256,7 @@ describe("useDashboardLayout", () => {
 
     expect(resetMutate).toHaveBeenCalledWith({});
     expect(result.editMode.value).toBe(false);
-    expect(result.layout.value).toEqual([
-      { widgetId: "balance", visible: true, span: 1 },
-      { widgetId: "monthly-spend", visible: true, span: 1 },
-      { widgetId: "needs-attention", visible: true, span: 1 },
-      { widgetId: "recent-activity", visible: true, span: 3 },
-      { widgetId: "upcoming-bills", visible: true, span: 3 },
-    ]);
+    expect(result.layout.value).toEqual(createDefaultLayout());
   });
 
   it("keeps edit mode and exposes an error when resetting fails", async () => {
@@ -297,7 +283,9 @@ describe("useDashboardLayout", () => {
 
     expect(result.error.value).toBe("Reset failed");
     expect(result.editMode.value).toBe(true);
-    expect(result.layout.value[0]).toEqual({ widgetId: "balance", visible: false, span: 3 });
+    expect(result.layout.value[0]).toEqual(
+      expect.objectContaining({ widgetId: "balance", visible: false, span: 3 }),
+    );
   });
 
   it("surfaces loading errors and saving state", async () => {

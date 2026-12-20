@@ -120,27 +120,46 @@ function makeRect(left: number, top: number, width: number, height: number): DOM
   } as DOMRect;
 }
 
-function setGridRects(wrapper: ReturnType<typeof mount>) {
+const GRID_WIDTH = 900;
+const GRID_GAP = 16;
+const GRID_ROW_HEIGHT = 84;
+
+function columnWidth() {
+  return (GRID_WIDTH - GRID_GAP * 2) / 3;
+}
+
+function gridStepX() {
+  return columnWidth() + GRID_GAP;
+}
+
+function gridStepY() {
+  return GRID_ROW_HEIGHT + GRID_GAP;
+}
+
+function setGridGeometry(wrapper: ReturnType<typeof mount>) {
   const grid = wrapper.find(".dashboard-grid").element as HTMLElement;
-  const gridWidth = 900;
-  const gap = 16;
-  const columnWidth = (gridWidth - gap * 2) / 3;
-  grid.getBoundingClientRect = () => makeRect(0, 0, gridWidth, 400);
+  grid.getBoundingClientRect = () => makeRect(0, 0, GRID_WIDTH, 900);
+}
 
-  const rects: Record<string, DOMRect> = {
-    balance: makeRect(0, 0, columnWidth, 100),
-    "monthly-spend": makeRect(columnWidth + gap, 0, columnWidth, 100),
-    "needs-attention": makeRect((columnWidth + gap) * 2, 0, columnWidth, 100),
-    "recent-activity": makeRect(0, 116, gridWidth, 120),
-    "upcoming-bills": makeRect(0, 252, gridWidth, 120),
-  };
-
+function setWidgetRectsFromData(wrapper: ReturnType<typeof mount>) {
   for (const widget of wrapper.findAll(".dashboard-widget")) {
-    const widgetId = widget.attributes("data-widget-id") ?? "";
-    const rect = rects[widgetId];
-    if (!rect) continue;
+    const x = Number(widget.attributes("data-x") ?? "0");
+    const y = Number(widget.attributes("data-y") ?? "0");
+    const span = Number(widget.attributes("data-w") ?? "1");
+    const h = Number(widget.attributes("data-h") ?? "2");
+    const rect = makeRect(
+      x * gridStepX(),
+      y * gridStepY(),
+      span * columnWidth() + (span - 1) * GRID_GAP,
+      h * GRID_ROW_HEIGHT + (h - 1) * GRID_GAP,
+    );
     (widget.element as HTMLElement).getBoundingClientRect = () => rect;
   }
+}
+
+function setHiddenTrayRect(wrapper: ReturnType<typeof mount>) {
+  const tray = wrapper.find(".dashboard-hidden-tray").element as HTMLElement;
+  tray.getBoundingClientRect = () => makeRect(0, 700, 900, 120);
 }
 
 function captureWindowEvents(types: string[]) {
@@ -168,33 +187,6 @@ function captureWindowEvents(types: string[]) {
       for (const handler of handlers.get(type) ?? []) {
         handler(event);
       }
-    },
-    restore() {
-      window.addEventListener = originalAdd;
-      window.removeEventListener = originalRemove;
-    },
-  };
-}
-
-function captureWindowKeydown() {
-  const handlers = new Set<EventListener>();
-  const originalAdd = window.addEventListener;
-  const originalRemove = window.removeEventListener;
-  window.addEventListener = ((type: string, listener: EventListenerOrEventListenerObject | null) => {
-    if (type === "keydown" && typeof listener === "function") {
-      handlers.add(listener as EventListener);
-    }
-  }) as typeof window.addEventListener;
-  window.removeEventListener = ((type: string, listener: EventListenerOrEventListenerObject | null) => {
-    if (type === "keydown" && typeof listener === "function") {
-      handlers.delete(listener as EventListener);
-    }
-  }) as typeof window.removeEventListener;
-  return {
-    handlers,
-    triggerEscape() {
-      const event = { key: "Escape", preventDefault: vi.fn() } as unknown as Event;
-      for (const handler of handlers) handler(event);
     },
     restore() {
       window.addEventListener = originalAdd;
@@ -238,62 +230,110 @@ async function changeSpan(wrapper: ReturnType<typeof mount>, widgetId: string, s
   await nextTick();
 }
 
-function setHiddenTrayRect(wrapper: ReturnType<typeof mount>) {
-  const tray = wrapper.find(".dashboard-hidden-tray").element as HTMLElement;
-  tray.getBoundingClientRect = () => makeRect(0, 500, 900, 120);
+async function changeHeight(wrapper: ReturnType<typeof mount>, widgetId: string, height: string) {
+  const select = wrapper.find(`#dashboard-height-${widgetId}`);
+  (select.element as HTMLSelectElement).value = height;
+  select.element.dispatchEvent(new Event("change", { bubbles: true }));
+  await nextTick();
 }
 
-async function dragWidgetToHiddenTray(
+function startCardPointerDrag(
   wrapper: ReturnType<typeof mount>,
   widgetId: string,
-  options: { release?: boolean } = {},
-) {
-  setGridRects(wrapper);
-  setHiddenTrayRect(wrapper);
-  const handle = wrapper.find(
-    `.dashboard-widget[data-widget-id="${widgetId}"] .dashboard-widget__drag-handle`,
+): { element: Element; startX: number; startY: number } {
+  setGridGeometry(wrapper);
+  setWidgetRectsFromData(wrapper);
+  const content = wrapper.find(
+    `.dashboard-widget[data-widget-id="${widgetId}"] .dashboard-widget__content`,
   );
-  handle.element.dispatchEvent(
+  const wrapperElement = wrapper.find(
+    `.dashboard-widget[data-widget-id="${widgetId}"]`,
+  ).element as HTMLElement;
+  const rect = wrapperElement.getBoundingClientRect();
+  const startX = rect.left + 50;
+  const startY = rect.top + 50;
+  content.element.dispatchEvent(
     new MouseEvent("pointerdown", {
       bubbles: true,
       cancelable: true,
-      clientX: 50,
-      clientY: 50,
+      clientX: startX,
+      clientY: startY,
       button: 0,
     }),
   );
-  handle.element.dispatchEvent(
-    new MouseEvent("pointermove", { bubbles: true, clientX: 100, clientY: 550 }),
+  return { element: content.element, startX, startY };
+}
+
+function cellPointer(startX: number, startY: number, cellX: number, cellY: number) {
+  void startX;
+  void startY;
+  return {
+    clientX: cellX * gridStepX() + 50,
+    clientY: cellY * gridStepY() + 50,
+  };
+}
+
+async function dragCardToCell(
+  wrapper: ReturnType<typeof mount>,
+  widgetId: string,
+  cellX: number,
+  cellY: number,
+  options: { release?: boolean } = {},
+) {
+  const drag = startCardPointerDrag(wrapper, widgetId);
+  const point = cellPointer(drag.startX, drag.startY, cellX, cellY);
+  drag.element.dispatchEvent(
+    new MouseEvent("pointermove", { bubbles: true, ...point }),
   );
   await nextTick();
-  if (options.release === false) return;
-  handle.element.dispatchEvent(
-    new MouseEvent("pointerup", { bubbles: true, clientX: 100, clientY: 550 }),
+  if (options.release !== false) {
+    drag.element.dispatchEvent(
+      new MouseEvent("pointerup", { bubbles: true, ...point }),
+    );
+    await nextTick();
+  }
+  return { ...drag, point };
+}
+
+async function dragCardToHiddenTray(
+  wrapper: ReturnType<typeof mount>,
+  widgetId: string,
+) {
+  const drag = startCardPointerDrag(wrapper, widgetId);
+  setHiddenTrayRect(wrapper);
+  drag.element.dispatchEvent(
+    new MouseEvent("pointermove", { bubbles: true, clientX: 100, clientY: 760 }),
+  );
+  await nextTick();
+  drag.element.dispatchEvent(
+    new MouseEvent("pointerup", { bubbles: true, clientX: 100, clientY: 760 }),
   );
   await nextTick();
 }
 
-async function dragHiddenWidgetToTarget(
+async function dragHiddenCardToCell(
   wrapper: ReturnType<typeof mount>,
   hiddenWidgetId: string,
-  targetWidgetId: string,
-  placement: "before" | "after",
+  span: number,
+  height: number,
+  cellX: number,
+  cellY: number,
 ) {
-  setGridRects(wrapper);
+  setGridGeometry(wrapper);
   setHiddenTrayRect(wrapper);
   const chip = wrapper.find(
     `.dashboard-hidden-tray__item[data-widget-id="${hiddenWidgetId}"] .dashboard-hidden-tray__chip`,
   );
-  const target = wrapper.find(`.dashboard-widget[data-widget-id="${targetWidgetId}"]`).element as HTMLElement;
-  const rect = target.getBoundingClientRect();
-  const clientX = placement === "before" ? rect.left + rect.width * 0.25 : rect.left + rect.width * 0.75;
-  const clientY = rect.top + rect.height / 2;
+  const cardWidth = span * columnWidth() + (span - 1) * GRID_GAP;
+  const cardHeight = height * GRID_ROW_HEIGHT + (height - 1) * GRID_GAP;
+  const clientX = cellX * gridStepX() + cardWidth / 2;
+  const clientY = cellY * gridStepY() + cardHeight / 2;
   chip.element.dispatchEvent(
     new MouseEvent("pointerdown", {
       bubbles: true,
       cancelable: true,
       clientX: 50,
-      clientY: 550,
+      clientY: 760,
       button: 0,
     }),
   );
@@ -306,35 +346,6 @@ async function dragHiddenWidgetToTarget(
   );
   await nextTick();
 }
-
-async function dragHiddenWidgetToEmptyGrid(
-  wrapper: ReturnType<typeof mount>,
-  hiddenWidgetId: string,
-) {
-  setGridRects(wrapper);
-  setHiddenTrayRect(wrapper);
-  const chip = wrapper.find(
-    `.dashboard-hidden-tray__item[data-widget-id="${hiddenWidgetId}"] .dashboard-hidden-tray__chip`,
-  );
-  chip.element.dispatchEvent(
-    new MouseEvent("pointerdown", {
-      bubbles: true,
-      cancelable: true,
-      clientX: 50,
-      clientY: 550,
-      button: 0,
-    }),
-  );
-  chip.element.dispatchEvent(
-    new MouseEvent("pointermove", { bubbles: true, clientX: 100, clientY: 100 }),
-  );
-  await nextTick();
-  chip.element.dispatchEvent(
-    new MouseEvent("pointerup", { bubbles: true, clientX: 100, clientY: 100 }),
-  );
-  await nextTick();
-}
-
 describe("Dashboard page", () => {
   beforeEach(() => {
     mockBalance.value = 25;
@@ -537,292 +548,110 @@ describe("Dashboard page", () => {
     expect(wrapper.findAll(".dashboard-widget__resize-handle")).toHaveLength(5);
   });
 
-  it("renders cell drop targets and highlights the cells the dragged card will occupy", async () => {
+  it("renders cell drop targets and highlights the previewed card cells", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
+    setGridGeometry(wrapper);
     await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
-
-    const dragHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 50,
-        clientY: 50,
-        button: 0,
-      }),
-    );
     await nextTick();
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 600, clientY: 170 }),
-    );
-    await nextTick();
-    expect(wrapper.findAll(".dashboard-grid-cell")).toHaveLength(9);
-    expect(wrapper.findAll(".dashboard-grid-cell--active")).toHaveLength(1);
+    expect(wrapper.findAll(".dashboard-grid-cell")).toHaveLength(24);
 
-    dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    const drag = await dragCardToCell(wrapper, "balance", 0, 2, { release: false });
+    expect(wrapper.findAll(".dashboard-grid-cell--active")).toHaveLength(2);
+    expect(wrapper.find(".dashboard-grid-placeholder").exists()).toBe(true);
+    drag.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
     await nextTick();
   });
 
-  it("highlights every cell covered by a multi-column dragged card", async () => {
+  it("keeps the dragged card dominant and adapts the target card", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
+    const drag = await dragCardToCell(wrapper, "balance", 0, 2, { release: false });
+    const balance = wrapper.find('.dashboard-widget[data-widget-id="balance"]');
+    const recent = wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]');
 
-    const dragHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="upcoming-bills"] .dashboard-widget__drag-handle',
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 50,
-        clientY: 300,
-        button: 0,
-      }),
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 680, clientY: 50 }),
-    );
-    await nextTick();
-
-    expect(wrapper.findAll(".dashboard-grid-cell--active")).toHaveLength(3);
-    expect(widgetOrder(wrapper)).toEqual([
-      "upcoming-bills",
-      "balance",
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-    ]);
-
-    dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
-    await nextTick();
-  });
-
-  it("appends from the outer gutter without shrinking a full-width last card", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-    await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
-
-    const dragHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 50,
-        clientY: 50,
-        button: 0,
-      }),
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 400, clientY: 420 }),
-    );
-    await nextTick();
-
-    expect(widgetOrder(wrapper)).toEqual([
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "upcoming-bills",
-      "balance",
-    ]);
-    expect(
-      wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').classes(),
-    ).toContain("dashboard-widget--span-3");
-    expect(wrapper.find(".dashboard-widget__auto-resize-badge").exists()).toBe(false);
-
-    dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
-    await nextTick();
-  });
-
-  it("resizes and repositions the hovered target card when dragging over it", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-    await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
-
-    const dragHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 50,
-        clientY: 50,
-        button: 0,
-      }),
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 450, clientY: 176 }),
-    );
-    await nextTick();
-
-    expect(widgetOrder(wrapper)).toEqual([
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "balance",
-      "upcoming-bills",
-    ]);
-    expect(
-      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
-    ).toEqual(
-      expect.arrayContaining([
-        "dashboard-widget--span-2",
-        "dashboard-widget--drop-after",
-      ]),
-    );
+    expect(balance.classes()).toContain("dashboard-widget--dragging");
+    expect(balance.attributes("style")).toContain("position: fixed");
+    expect(recent.attributes("data-x")).toBe("1");
+    expect(recent.attributes("data-y")).toBe("2");
+    expect(recent.attributes("data-w")).toBe("2");
+    expect(recent.attributes("data-h")).toBe("3");
     expect(wrapper.find(".dashboard-widget__auto-resize-badge").text()).toBe(
       "Resized to 2 columns",
     );
+    const placeholder = wrapper.find(".dashboard-grid-placeholder");
+    expect(placeholder.attributes("style")).toContain("--grid-col-start");
 
-    dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
-    await nextTick();
-  });
-
-  it("retargets cards from the refreshed preview layout after adaptive reflow", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-    await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
-
-    const dragHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 50,
-        clientY: 50,
-        button: 0,
-      }),
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 450, clientY: 176 }),
+    drag.element.dispatchEvent(
+      new MouseEvent("pointerup", { bubbles: true, ...drag.point }),
     );
     await nextTick();
-    await nextTick();
-    expect(widgetOrder(wrapper)).toEqual([
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "balance",
-      "upcoming-bills",
-    ]);
 
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 450, clientY: 300 }),
-    );
-    await nextTick();
-    await nextTick();
-
-    expect(widgetOrder(wrapper)).toEqual([
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "upcoming-bills",
-      "balance",
-    ]);
     expect(
-      wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').classes(),
-    ).toContain("dashboard-widget--span-2");
-
-    dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
-    await nextTick();
-  });
-
-  it("maps gutter hover to the nearest target card and previews its displacement", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-    await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
-
-    const dragHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 50,
-        clientY: 50,
-        button: 0,
-      }),
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 603, clientY: 50 }),
-    );
-    await nextTick();
-
-    expect(widgetOrder(wrapper)).toEqual([
-      "monthly-spend",
-      "balance",
-      "needs-attention",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-x"),
+    ).toBe("0");
     expect(
-      wrapper.find('.dashboard-widget[data-widget-id="needs-attention"]').classes(),
-    ).toContain("dashboard-widget--drop-before");
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-y"),
+    ).toBe("2");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').attributes("data-w"),
+    ).toBe("2");
+    expect(widgetOrder(wrapper)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "balance",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
 
-    dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
-    await nextTick();
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+    const payload = mockSaveMutate.mock.calls[0]?.[0] as {
+      widgets: Array<{ widgetId: string; x: number; y: number; span: number; h: number }>;
+    };
+    expect(payload.widgets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ widgetId: "balance", x: 0, y: 2, span: 1, h: 2 }),
+        expect.objectContaining({ widgetId: "recent-activity", x: 1, y: 2, span: 2, h: 3 }),
+      ]),
+    );
   });
-  it("drags a card from anywhere on its body in edit mode", async () => {
+
+  it("retargets the dragged card to a new grid cell without stale geometry", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
+    const drag = await dragCardToCell(wrapper, "balance", 1, 0, { release: false });
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-x"),
+    ).toBe("1");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-y"),
+    ).toBe("0");
 
-    const cardContent = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__content',
-    );
-    cardContent.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 120,
-        clientY: 60,
-        button: 0,
-      }),
-    );
-    cardContent.element.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 850, clientY: 50 }),
-    );
+    const point = cellPointer(drag.startX, drag.startY, 0, 2);
+    drag.element.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, ...point }));
     await nextTick();
-    expect(widgetOrder(wrapper)).toEqual([
-      "monthly-spend",
-      "needs-attention",
-      "balance",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
-
-    cardContent.element.dispatchEvent(
-      new MouseEvent("pointerup", { bubbles: true, clientX: 850, clientY: 50 }),
-    );
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-x"),
+    ).toBe("0");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-y"),
+    ).toBe("2");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').attributes("data-w"),
+    ).toBe("2");
+    drag.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
     await nextTick();
-
-    expect(widgetOrder(wrapper)).toEqual([
-      "monthly-spend",
-      "needs-attention",
-      "balance",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
   });
 
   it("does not start dragging or reordering on a click without movement", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
-
-    const cardContent = wrapper.find(
+    setGridGeometry(wrapper);
+    setWidgetRectsFromData(wrapper);
+    const content = wrapper.find(
       '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__content',
     );
-    cardContent.element.dispatchEvent(
+    content.element.dispatchEvent(
       new MouseEvent("pointerdown", {
         bubbles: true,
         cancelable: true,
@@ -833,106 +662,55 @@ describe("Dashboard page", () => {
     );
     await nextTick();
     expect(wrapper.find(".dashboard-widget--dragging").exists()).toBe(false);
-    expect(wrapper.find(".dashboard-drag-ghost").exists()).toBe(false);
-    expect(wrapper.find(".dashboard-grid-gutter-indicator").exists()).toBe(false);
+    expect(wrapper.find(".dashboard-grid-placeholder").exists()).toBe(false);
 
-    cardContent.element.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 123, clientY: 62 }),
+    content.element.dispatchEvent(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 122, clientY: 61 }),
     );
     await nextTick();
     expect(wrapper.find(".dashboard-widget--dragging").exists()).toBe(false);
 
-    cardContent.element.dispatchEvent(
-      new MouseEvent("pointerup", { bubbles: true, clientX: 123, clientY: 62 }),
+    content.element.dispatchEvent(
+      new MouseEvent("pointerup", { bubbles: true, clientX: 122, clientY: 61 }),
     );
     await nextTick();
-
-    expect(widgetOrder(wrapper)).toEqual([
-      "balance",
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-x"),
+    ).toBe("0");
     expect(mockSaveMutate).not.toHaveBeenCalled();
   });
 
-  it("reorders widgets by dragging with a highlighted drop target", async () => {
+  it("restores the layout when a drag is cancelled", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
-
-    const dragHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 50,
-        clientY: 50,
-        button: 0,
-      }),
-    );
-    await nextTick();
+    const drag = await dragCardToCell(wrapper, "balance", 0, 2, { release: false });
     expect(
-      wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes(),
-    ).not.toContain("dashboard-widget--dragging");
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').attributes("data-w"),
+    ).toBe("2");
 
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", {
-        bubbles: true,
-        clientX: 850,
-        clientY: 50,
-      }),
-    );
-    await nextTick();
-    expect(
-      wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes(),
-    ).toContain("dashboard-widget--dragging");
-    expect(
-      wrapper.find('.dashboard-widget[data-widget-id="needs-attention"]').classes(),
-    ).toEqual(expect.arrayContaining(["dashboard-widget--drop-after"]));
-    expect(widgetOrder(wrapper)).toEqual([
-      "monthly-spend",
-      "needs-attention",
-      "balance",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
-    expect(wrapper.find(".dashboard-drag-ghost").text()).toContain("Household balance");
-    expect(wrapper.find(".dashboard-drag-ghost").text()).toContain("1 column");
-
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerup", {
-        bubbles: true,
-        clientX: 850,
-        clientY: 50,
-      }),
-    );
+    drag.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
     await nextTick();
 
-    expect(widgetOrder(wrapper)).toEqual([
-      "monthly-spend",
-      "needs-attention",
-      "balance",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
-    expect(mockSaveMutate).not.toHaveBeenCalled();
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-y"),
+    ).toBe("0");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').attributes("data-w"),
+    ).toBe("3");
+    expect(wrapper.find(".dashboard-widget--dragging").exists()).toBe(false);
   });
 
-  it("continues an active drag when pointer events arrive via the window fallback", async () => {
+  it("continues a drag when pointer events arrive via the window fallback", async () => {
     const windowEvents = captureWindowEvents(["pointermove", "pointerup", "pointercancel"]);
     try {
       const wrapper = mount(Dashboard, { global: { stubs } });
       await clickButton(wrapper, "Edit dashboard");
-      setGridRects(wrapper);
-
-      const dragHandle = wrapper.find(
-        '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
+      setGridGeometry(wrapper);
+      setWidgetRectsFromData(wrapper);
+      const content = wrapper.find(
+        '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__content',
       );
-      dragHandle.element.dispatchEvent(
+      content.element.dispatchEvent(
         new MouseEvent("pointerdown", {
           bubbles: true,
           cancelable: true,
@@ -941,354 +719,39 @@ describe("Dashboard page", () => {
           button: 0,
         }),
       );
-      await nextTick();
       expect(windowEvents.count("pointermove")).toBe(1);
-      expect(windowEvents.count("pointerup")).toBe(1);
 
+      const point = cellPointer(50, 50, 0, 2);
       windowEvents.trigger(
         "pointermove",
-        new MouseEvent("pointermove", { clientX: 850, clientY: 50 }),
+        new MouseEvent("pointermove", point),
       );
       await nextTick();
-      expect(widgetOrder(wrapper)).toEqual([
-        "monthly-spend",
-        "needs-attention",
-        "balance",
-        "recent-activity",
-        "upcoming-bills",
-      ]);
-      expect(wrapper.find(".dashboard-drag-ghost").exists()).toBe(true);
+      expect(
+        wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-y"),
+      ).toBe("2");
 
-      windowEvents.trigger(
-        "pointerup",
-        new MouseEvent("pointerup", { clientX: 850, clientY: 50 }),
-      );
+      windowEvents.trigger("pointerup", new MouseEvent("pointerup", point));
       await nextTick();
-
+      expect(
+        wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').attributes("data-w"),
+      ).toBe("2");
       expect(windowEvents.count("pointermove")).toBe(0);
-      expect(windowEvents.count("pointerup")).toBe(0);
-      expect(widgetOrder(wrapper)).toEqual([
-        "monthly-spend",
-        "needs-attention",
-        "balance",
-        "recent-activity",
-        "upcoming-bills",
-      ]);
     } finally {
       windowEvents.restore();
     }
   });
 
-  it("resizes a full-width target to create a shared drop row while dragging", async () => {
+  it("resizes width and height with snap preview and cancel restore", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
+    setGridGeometry(wrapper);
+    setWidgetRectsFromData(wrapper);
 
-    const dragHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 50,
-        clientY: 50,
-        button: 0,
-      }),
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", {
-        bubbles: true,
-        clientX: 600,
-        clientY: 170,
-      }),
-    );
-    await nextTick();
-
-    expect(widgetOrder(wrapper)).toEqual([
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "balance",
-      "upcoming-bills",
-    ]);
-    expect(
-      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
-    ).toEqual(expect.arrayContaining(["dashboard-widget--span-2", "dashboard-widget--drop-after"]));
-    expect(wrapper.find(".dashboard-widget__auto-resize-badge").text()).toBe(
-      "Resized to 2 columns",
-    );
-    expect(wrapper.find(".dashboard-widget__drop-slot-label").text()).toBe("Drop here");
-
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerup", {
-        bubbles: true,
-        clientX: 600,
-        clientY: 170,
-      }),
-    );
-    await nextTick();
-
-    expect(
-      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
-    ).toContain("dashboard-widget--span-2");
-    expect(widgetOrder(wrapper)).toEqual([
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "balance",
-      "upcoming-bills",
-    ]);
-
-    await clickButton(wrapper, "Save");
-    await flushPromises();
-
-    expect(mockSaveMutate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        view: "grid",
-        widgets: expect.arrayContaining([
-          { widgetId: "recent-activity", visible: true, span: 2 },
-          { widgetId: "balance", visible: true, span: 1 },
-        ]),
-      }),
-    );
-  });
-
-  it("animates cards from their previous positions when the preview layout changes", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-    await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
-
-    const previewRects: Record<string, DOMRect> = {
-      balance: makeRect(600, 0, 280, 100),
-      "monthly-spend": makeRect(0, 0, 280, 100),
-      "needs-attention": makeRect(300, 0, 280, 100),
-      "recent-activity": makeRect(0, 116, 900, 120),
-      "upcoming-bills": makeRect(0, 252, 900, 120),
-    };
-    const initialRects = new Map<string, DOMRect>();
-    const elements: Array<{ element: HTMLElement; widgetId: string }> = [];
-    for (const widget of wrapper.findAll(".dashboard-widget")) {
-      const widgetId = widget.attributes("data-widget-id") ?? "";
-      const element = widget.element as HTMLElement;
-      initialRects.set(widgetId, element.getBoundingClientRect());
-      elements.push({ element, widgetId });
-    }
-    let previewed = false;
-    for (const { element, widgetId } of elements) {
-      const initialRect = initialRects.get(widgetId) ?? makeRect(0, 0, 280, 100);
-      const previewRect = previewRects[widgetId] ?? initialRect;
-      element.getBoundingClientRect = () => (previewed ? previewRect : initialRect);
-    }
-
-    const animateSpy = vi.fn(() => ({
-      cancel: vi.fn(),
-      addEventListener: vi.fn(),
-    }));
-    const elementPrototype = HTMLElement.prototype as unknown as { animate?: unknown };
-    const originalAnimate = elementPrototype.animate;
-    elementPrototype.animate = animateSpy;
-    try {
-      const dragHandle = wrapper.find(
-        '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
-      );
-      dragHandle.element.dispatchEvent(
-        new MouseEvent("pointerdown", {
-          bubbles: true,
-          cancelable: true,
-          clientX: 50,
-          clientY: 50,
-          button: 0,
-        }),
-      );
-      dragHandle.element.dispatchEvent(
-        new MouseEvent("pointermove", { bubbles: true, clientX: 850, clientY: 50 }),
-      );
-      previewed = true;
-      await nextTick();
-      await nextTick();
-
-      expect(animateSpy).toHaveBeenCalled();
-      const frames = animateSpy.mock.calls[0]?.[0] as Array<{ transform?: string }> | undefined;
-      const options = animateSpy.mock.calls[0]?.[1] as { duration?: number } | undefined;
-      expect(frames?.[0]?.transform).toContain("translate(");
-      expect(frames?.[0]?.transform).not.toBe("translate(0px, 0px)");
-      expect(options?.duration).toBe(220);
-
-      dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
-      await nextTick();
-    } finally {
-      if (originalAnimate === undefined) {
-        delete elementPrototype.animate;
-      } else {
-        elementPrototype.animate = originalAnimate;
-      }
-    }
-  });
-
-  it("restores an auto-resized target when a drag is cancelled", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-    await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
-
-    const dragHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 50,
-        clientY: 50,
-        button: 0,
-      }),
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 600, clientY: 170 }),
-    );
-    await nextTick();
-    expect(
-      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
-    ).toContain("dashboard-widget--span-2");
-
-    dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
-    await nextTick();
-
-    expect(
-      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
-    ).toContain("dashboard-widget--span-3");
-    expect(widgetOrder(wrapper)).toEqual([
-      "balance",
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
-    expect(wrapper.find(".dashboard-widget__auto-resize-badge").exists()).toBe(false);
-  });
-
-  it("cancels an in-progress drag without reordering", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-    await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
-
-    const dragHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 50,
-        clientY: 50,
-        button: 0,
-      }),
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 850, clientY: 50 }),
-    );
-    await nextTick();
-    dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
-    await nextTick();
-
-    expect(widgetOrder(wrapper)).toEqual([
-      "balance",
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
-    expect(wrapper.find(".dashboard-widget--dragging").exists()).toBe(false);
-  });
-
-  it("cancels an in-progress drag with Escape", async () => {
-    const keydown = captureWindowKeydown();
-    try {
-      const wrapper = mount(Dashboard, { global: { stubs } });
-      await clickButton(wrapper, "Edit dashboard");
-      setGridRects(wrapper);
-
-      const dragHandle = wrapper.find(
-        '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
-      );
-      dragHandle.element.dispatchEvent(
-        new MouseEvent("pointerdown", {
-          bubbles: true,
-          cancelable: true,
-          clientX: 50,
-          clientY: 50,
-          button: 0,
-        }),
-      );
-      dragHandle.element.dispatchEvent(
-        new MouseEvent("pointermove", { bubbles: true, clientX: 850, clientY: 50 }),
-      );
-      await nextTick();
-      expect(keydown.handlers.size).toBe(1);
-      expect(wrapper.find(".dashboard-widget--dragging").exists()).toBe(true);
-
-      keydown.triggerEscape();
-      await nextTick();
-
-      expect(keydown.handlers.size).toBe(0);
-      expect(wrapper.find(".dashboard-widget--dragging").exists()).toBe(false);
-      expect(widgetOrder(wrapper)).toEqual([
-        "balance",
-        "monthly-spend",
-        "needs-attention",
-        "recent-activity",
-        "upcoming-bills",
-      ]);
-    } finally {
-      keydown.restore();
-    }
-  });
-
-  it("cancels an in-progress drag on lost pointer capture", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-    await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
-
-    const dragHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 50,
-        clientY: 50,
-        button: 0,
-      }),
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 850, clientY: 50 }),
-    );
-    await nextTick();
-    wrapper
-      .find('.dashboard-widget[data-widget-id="balance"]')
-      .element.dispatchEvent(new Event("lostpointercapture"));
-    await nextTick();
-
-    expect(wrapper.find(".dashboard-widget--dragging").exists()).toBe(false);
-    expect(widgetOrder(wrapper)).toEqual([
-      "balance",
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
-  });
-
-  it("resizes widgets by dragging with snap preview and restores on pointer cancel", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-    await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
-
-    const resizeHandle = wrapper.find(
+    const widthHandle = wrapper.find(
       '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-handle',
     );
-    resizeHandle.element.dispatchEvent(
+    widthHandle.element.dispatchEvent(
       new MouseEvent("pointerdown", {
         bubbles: true,
         cancelable: true,
@@ -1297,29 +760,25 @@ describe("Dashboard page", () => {
         button: 0,
       }),
     );
-    resizeHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", {
-        bubbles: true,
-        clientX: 210,
-        clientY: 50,
-      }),
+    widthHandle.element.dispatchEvent(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 210, clientY: 50 }),
     );
     await nextTick();
-
-    const balanceWidget = wrapper.find('.dashboard-widget[data-widget-id="balance"]');
-    expect(balanceWidget.classes()).toContain("dashboard-widget--span-2");
-    expect(wrapper.find(".dashboard-widget__resize-badge").text()).toBe("2 columns");
-
-    resizeHandle.element.dispatchEvent(
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-w"),
+    ).toBe("2");
+    widthHandle.element.dispatchEvent(
       new MouseEvent("pointerup", { bubbles: true, clientX: 210, clientY: 50 }),
     );
     await nextTick();
-    expect(balanceWidget.classes()).toContain("dashboard-widget--span-2");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-w"),
+    ).toBe("2");
 
-    const nextHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-handle',
+    const heightHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-height-handle',
     );
-    nextHandle.element.dispatchEvent(
+    heightHandle.element.dispatchEvent(
       new MouseEvent("pointerdown", {
         bubbles: true,
         cancelable: true,
@@ -1328,314 +787,119 @@ describe("Dashboard page", () => {
         button: 0,
       }),
     );
-    nextHandle.element.dispatchEvent(
-      new MouseEvent("pointermove", {
-        bubbles: true,
-        clientX: 210,
-        clientY: 50,
-      }),
+    heightHandle.element.dispatchEvent(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 50, clientY: 250 }),
     );
     await nextTick();
-    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
-      "dashboard-widget--span-3",
-    );
-
-    nextHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-h"),
+    ).toBe("4");
+    heightHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
     await nextTick();
-    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
-      "dashboard-widget--span-2",
-    );
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-h"),
+    ).toBe("2");
   });
 
-  it("applies the final snap position on resize pointer release", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-    await clickButton(wrapper, "Edit dashboard");
-    setGridRects(wrapper);
-
-    const resizeHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-handle',
-    );
-    resizeHandle.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 50,
-        clientY: 50,
-        button: 0,
-      }),
-    );
-    resizeHandle.element.dispatchEvent(
-      new MouseEvent("pointerup", { bubbles: true, clientX: 210, clientY: 50 }),
-    );
-    await nextTick();
-
-    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
-      "dashboard-widget--span-2",
-    );
-  });
-
-  it("cancels an in-progress resize with Escape", async () => {
-    const keydown = captureWindowKeydown();
-    try {
-      const wrapper = mount(Dashboard, { global: { stubs } });
-      await clickButton(wrapper, "Edit dashboard");
-      setGridRects(wrapper);
-
-      const resizeHandle = wrapper.find(
-        '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-handle',
-      );
-      resizeHandle.element.dispatchEvent(
-        new MouseEvent("pointerdown", {
-          bubbles: true,
-          cancelable: true,
-          clientX: 50,
-          clientY: 50,
-          button: 0,
-        }),
-      );
-      resizeHandle.element.dispatchEvent(
-        new MouseEvent("pointermove", { bubbles: true, clientX: 210, clientY: 50 }),
-      );
-      await nextTick();
-      expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
-        "dashboard-widget--span-2",
-      );
-      expect(keydown.handlers.size).toBe(1);
-
-      keydown.triggerEscape();
-      await nextTick();
-
-      expect(keydown.handlers.size).toBe(0);
-      expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
-        "dashboard-widget--span-1",
-      );
-      expect(wrapper.find(".dashboard-widget__resize-badge").exists()).toBe(false);
-    } finally {
-      keydown.restore();
-    }
-  });
-
-  it("resizes widgets with the keyboard on the resize handle", async () => {
+  it("resizes width and height with the keyboard on the handles", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
 
-    const resizeHandle = wrapper.find(
+    const widthHandle = wrapper.find(
       '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-handle',
     );
-    expect(resizeHandle.attributes("aria-label")).toContain("currently 1 column");
-    resizeHandle.element.dispatchEvent(
+    widthHandle.element.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
     );
     await nextTick();
-    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
-      "dashboard-widget--span-2",
-    );
-    expect(resizeHandle.attributes("aria-label")).toContain("currently 2 columns");
-
-    resizeHandle.element.dispatchEvent(
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-w"),
+    ).toBe("2");
+    widthHandle.element.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
     );
     await nextTick();
-    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
-      "dashboard-widget--span-1",
-    );
-    expect(resizeHandle.attributes("aria-label")).toContain("currently 1 column");
-  });
-
-  it("edits visibility, order and width before saving", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-
-    expect(wrapper.find(".dashboard-grid-editor").exists()).toBe(false);
-    await clickButton(wrapper, "Edit dashboard");
-    expect(wrapper.find(".dashboard-grid-editor").exists()).toBe(true);
-    expect(wrapper.find(".dashboard-widget__edit-controls").exists()).toBe(false);
-    expect(wrapper.findAll(".dashboard-hidden-tray__item")).toHaveLength(0);
-
-    await dragWidgetToHiddenTray(wrapper, "upcoming-bills");
-    expect(wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').exists()).toBe(false);
     expect(
-      wrapper.find('.dashboard-hidden-tray__item[data-widget-id="upcoming-bills"]').text(),
-    ).toContain("Upcoming bills");
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-w"),
+    ).toBe("1");
 
-    const resizeHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-handle',
+    const heightHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-height-handle',
     );
-    resizeHandle.element.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    heightHandle.element.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
     );
     await nextTick();
-    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
-      "dashboard-widget--span-2",
-    );
-
-    await clickButton(wrapper, "Save");
-    await flushPromises();
-
-    expect(mockSaveMutate).toHaveBeenCalledTimes(1);
-    const payload = mockSaveMutate.mock.calls[0]?.[0] as {
-      widgets: Array<{ widgetId: string; visible: boolean; span: number }>;
-      view: string;
-    };
-    expect(payload.view).toBe("grid");
-    expect(payload.widgets.map((widget) => widget.widgetId)).toEqual([
-      "balance",
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
-    expect(payload.widgets.find((widget) => widget.widgetId === "balance")?.span).toBe(2);
-    expect(payload.widgets.find((widget) => widget.widgetId === "upcoming-bills")?.visible).toBe(
-      false,
-    );
-    expect(wrapper.find(".dashboard-grid-editor").exists()).toBe(false);
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-h"),
+    ).toBe("3");
   });
 
-  it("hides cards by dragging them to the hidden tray and shows them again by dragging back", async () => {
+  it("hides cards by dragging to the hidden tray and drags them back into a cell", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
-
-    await dragWidgetToHiddenTray(wrapper, "upcoming-bills", { release: false });
-    expect(wrapper.find(".dashboard-hidden-tray").classes()).toEqual(
-      expect.arrayContaining([
-        "dashboard-hidden-tray--drop-active",
-        "dashboard-hidden-tray--floating",
-      ]),
-    );
-    expect(wrapper.find(".dashboard-hidden-tray").text()).toContain("Release to hide");
-    expect(wrapper.findAll(".dashboard-grid-cell--active")).toHaveLength(0);
-
-    const dragHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="upcoming-bills"] .dashboard-widget__drag-handle',
-    );
-    dragHandle.element.dispatchEvent(
-      new MouseEvent("pointerup", { bubbles: true, clientX: 100, clientY: 550 }),
-    );
-    await nextTick();
+    await dragCardToHiddenTray(wrapper, "upcoming-bills");
 
     expect(wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').exists()).toBe(false);
     expect(
       wrapper.find('.dashboard-hidden-tray__item[data-widget-id="upcoming-bills"]').exists(),
     ).toBe(true);
 
-    await dragHiddenWidgetToTarget(wrapper, "upcoming-bills", "needs-attention", "before");
+    await dragHiddenCardToCell(wrapper, "upcoming-bills", 3, 3, 0, 2);
     expect(wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').exists()).toBe(true);
     expect(
       wrapper.find('.dashboard-hidden-tray__item[data-widget-id="upcoming-bills"]').exists(),
     ).toBe(false);
-    expect(widgetOrder(wrapper)).toEqual([
-      "balance",
-      "monthly-spend",
-      "upcoming-bills",
-      "needs-attention",
-      "recent-activity",
-    ]);
-  });
-
-  it("auto-shrinks a target when dragging a hidden widget back into the grid", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-    await clickButton(wrapper, "Edit dashboard");
-    await dragWidgetToHiddenTray(wrapper, "balance");
-
-    await dragHiddenWidgetToTarget(wrapper, "balance", "recent-activity", "after");
-
-    expect(widgetOrder(wrapper)).toEqual([
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "balance",
-      "upcoming-bills",
-    ]);
     expect(
-      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
-    ).toContain("dashboard-widget--span-2");
-    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').exists()).toBe(true);
-  });
-
-  it("cancels a hidden widget drag without showing or resizing it", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-    await clickButton(wrapper, "Edit dashboard");
-    await dragWidgetToHiddenTray(wrapper, "balance");
-
-    setGridRects(wrapper);
-    setHiddenTrayRect(wrapper);
-    const chip = wrapper.find(
-      '.dashboard-hidden-tray__item[data-widget-id="balance"] .dashboard-hidden-tray__chip',
-    );
-    chip.element.dispatchEvent(
-      new MouseEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: 50,
-        clientY: 550,
-        button: 0,
-      }),
-    );
-    chip.element.dispatchEvent(
-      new MouseEvent("pointermove", { bubbles: true, clientX: 675, clientY: 176 }),
-    );
-    await nextTick();
+      wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').attributes("data-x"),
+    ).toBe("0");
     expect(
-      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
-    ).toContain("dashboard-widget--span-2");
-
-    chip.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
-    await nextTick();
-
-    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').exists()).toBe(false);
+      wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').attributes("data-y"),
+    ).toBe("2");
     expect(
-      wrapper.find('.dashboard-hidden-tray__item[data-widget-id="balance"]').exists(),
-    ).toBe(true);
-    expect(
-      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
-    ).toContain("dashboard-widget--span-3");
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').attributes("data-y"),
+    ).toBe("5");
   });
 
   it("discards unsaved edits on cancel", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
-    await dragWidgetToHiddenTray(wrapper, "balance");
+    await dragCardToHiddenTray(wrapper, "balance");
     expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').exists()).toBe(false);
 
     await clickButton(wrapper, "Cancel");
     expect(wrapper.find(".dashboard-grid-editor").exists()).toBe(false);
     expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').exists()).toBe(true);
     expect(mockSaveMutate).not.toHaveBeenCalled();
-    expect(mockResetMutate).not.toHaveBeenCalled();
   });
 
   it("resets to the default layout", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
-    await dragWidgetToHiddenTray(wrapper, "balance");
-    const resizeHandle = wrapper.find(
-      '.dashboard-widget[data-widget-id="recent-activity"] .dashboard-widget__resize-handle',
+    await dragCardToHiddenTray(wrapper, "balance");
+    const heightHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="recent-activity"] .dashboard-widget__resize-height-handle',
     );
-    resizeHandle.element.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+    heightHandle.element.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
     );
     await nextTick();
-    expect(wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes()).toContain(
-      "dashboard-widget--span-2",
-    );
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').attributes("data-h"),
+    ).toBe("4");
 
     await clickButton(wrapper, "Reset to default");
     await flushPromises();
 
     expect(mockResetMutate).toHaveBeenCalledWith({});
     expect(wrapper.find(".dashboard-grid-editor").exists()).toBe(false);
-    expect(widgetOrder(wrapper)).toEqual([
-      "balance",
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
-    expect(wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes()).toContain(
-      "dashboard-widget--span-3",
-    );
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-x"),
+    ).toBe("0");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').attributes("data-h"),
+    ).toBe("3");
   });
-
   it("keeps the grid edit mode reachable when every widget is hidden", async () => {
     mockLayoutData.value = {
       widgets: createDefaultLayout().map((widget) => ({ ...widget, visible: false })),
@@ -1654,7 +918,7 @@ describe("Dashboard page", () => {
     );
     expect(wrapper.find(".dashboard-grid").classes()).toContain("dashboard-grid--empty");
 
-    await dragHiddenWidgetToEmptyGrid(wrapper, "balance");
+    await dragHiddenCardToCell(wrapper, "balance", 1, 2, 0, 0);
     expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').exists()).toBe(true);
     expect(wrapper.find(".dashboard-grid").classes()).not.toContain("dashboard-grid--empty");
   });
@@ -1734,6 +998,7 @@ describe("Dashboard page", () => {
     ).toEqual(["balance", "monthly-spend", "recent-activity", "needs-attention"]);
 
     await changeSpan(wrapper, "balance", "2");
+    await changeHeight(wrapper, "balance", "3");
     await clickButton(wrapper, "Save");
     await flushPromises();
 
@@ -1741,8 +1006,8 @@ describe("Dashboard page", () => {
       expect.objectContaining({
         view: "list",
         widgets: expect.arrayContaining([
-          { widgetId: "balance", visible: true, span: 2 },
-          { widgetId: "upcoming-bills", visible: false, span: 3 },
+          expect.objectContaining({ widgetId: "balance", visible: true, span: 2, h: 3 }),
+          expect.objectContaining({ widgetId: "upcoming-bills", visible: false, span: 3 }),
         ]),
       }),
     );
