@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { internal, api } from "./_generated/api";
 import { promisify } from "node:util";
 import { randomBytes, scrypt as _scrypt, timingSafeEqual, createHash } from "node:crypto";
+import { logResendFailure, sendResendEmail } from "./lib/resend";
 
 const scrypt = promisify(_scrypt) as (
   password: string,
@@ -165,36 +166,27 @@ export const signUp = action({
   },
 });
 
-async function sendVerificationEmail(ctx: unknown, userId: string, email: string) {
+async function sendVerificationEmail(ctx: unknown, userId: string, email: string): Promise<boolean> {
   // Generate a secure token for the email verification link
   const token = randomBytes(32).toString("hex");
   await (ctx as { runMutation: (ref: unknown, args: unknown) => Promise<void> })
     .runMutation(internal.authMutations.createEmailToken, { userId: userId as never, token });
 
-  const resendKey = process.env.RESEND_API_KEY;
-  const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@tallyduo.com";
   const baseUrl = process.env.PUBLIC_URL || "https://tallyduo.com";
   const verifyUrl = `${baseUrl}/verify-email?token=${token}`;
 
-  if (resendKey) {
-    try {
-      await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: fromEmail,
-          to: email,
-          subject: "Verify your TallyDuo email",
-          html: `<p>Welcome to TallyDuo!</p><p>Click the link below to verify your email:</p><p><a href="${verifyUrl}" style="display:inline-block;padding:12px 24px;background:#F97316;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;">Verify Email</a></p><p style="color:#999;font-size:12px;margin-top:16px;">Or paste this link: ${verifyUrl}</p><p style="color:#999;font-size:12px;">This link expires in 24 hours. If you didn't create a TallyDuo account, ignore this email.</p>`,
-        }),
-      });
-    } catch {
-      /* Non-critical — user can request a new link */
-    }
+  const result = await sendResendEmail({
+    to: email,
+    subject: "Verify your TallyDuo email",
+    html: `<p>Welcome to TallyDuo!</p><p>Click the link below to verify your email:</p><p><a href="${verifyUrl}" style="display:inline-block;padding:12px 24px;background:#F97316;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;">Verify Email</a></p><p style="color:#999;font-size:12px;margin-top:16px;">Or paste this link: ${verifyUrl}</p><p style="color:#999;font-size:12px;">This link expires in 24 hours. If you didn't create a TallyDuo account, ignore this email.</p>`,
+  });
+
+  if (!result.ok) {
+    logResendFailure("verification_email", result, { userId, email });
+    return false;
   }
+
+  return true;
 }
 
 export const sendVerificationCode = action({
@@ -215,7 +207,10 @@ export const sendVerificationCode = action({
     if (!user) throw new Error("User not found");
     if (user.emailVerified) throw new Error("Email already verified");
 
-    await sendVerificationEmail(ctx, session.userId as never, user.email);
+    const sent = await sendVerificationEmail(ctx, session.userId as never, user.email);
+    if (!sent) {
+      throw new Error("Could not send verification email. Please try again.");
+    }
     return { success: true };
   },
 });
@@ -476,29 +471,17 @@ export const requestPasswordReset = action({
       userId: user._id as never,
     });
 
-    // Send the reset email via Resend
-    const resendKey = process.env.RESEND_API_KEY;
-    const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@tallyduo.com";
     const resetUrl = `${process.env.PUBLIC_URL || "https://tallyduo.com"}/reset-password?token=${token}`;
-
-    if (resendKey) {
-      try {
-        await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${resendKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: fromEmail,
-            to: email,
-            subject: "Reset your TallyDuo password",
-            html: `<p>Click the link below to reset your password:</p><p><a href="${resetUrl}">${resetUrl}</a></p><p>This link expires in 15 minutes. If you didn't request a reset, ignore this email.</p>`,
-          }),
-        });
-      } catch {
-        /* Non-critical — email send failure doesn't block reset token creation */
-      }
+    const emailResult = await sendResendEmail({
+      to: email,
+      subject: "Reset your TallyDuo password",
+      html: `<p>Click the link below to reset your password:</p><p><a href="${resetUrl}">${resetUrl}</a></p><p>This link expires in 15 minutes. If you didn't request a reset, ignore this email.</p>`,
+    });
+    if (!emailResult.ok) {
+      logResendFailure("password_reset_email", emailResult, {
+        userId: user._id as string,
+        email,
+      });
     }
 
     return { success: true };
@@ -559,27 +542,16 @@ export const resetPassword = action({
       userId: userId as never,
     });
 
-    // Send "password changed" notification email
-    const resendKey = process.env.RESEND_API_KEY;
-    const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@tallyduo.com";
-    if (resendKey) {
-      try {
-        await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${resendKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: fromEmail,
-            to: user!.email,
-            subject: "Your TallyDuo password was changed",
-            html: `<p>Your TallyDuo password was just changed.</p><p>If this was you, no action is needed.</p><p>If this was <strong>not</strong> you, please reset your password immediately by going to TallyDuo and clicking "Forgot password".</p>`,
-          }),
-        });
-      } catch {
-        /* Non-critical */
-      }
+    const emailResult = await sendResendEmail({
+      to: user!.email,
+      subject: "Your TallyDuo password was changed",
+      html: `<p>Your TallyDuo password was just changed.</p><p>If this was you, no action is needed.</p><p>If this was <strong>not</strong> you, please reset your password immediately by going to TallyDuo and clicking "Forgot password".</p>`,
+    });
+    if (!emailResult.ok) {
+      logResendFailure("password_changed_email", emailResult, {
+        userId,
+        email: user!.email,
+      });
     }
 
     return {
@@ -664,27 +636,17 @@ export const requestExportCode = action({
       codeHash,
     });
 
-    const resendKey = process.env.RESEND_API_KEY;
-    const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@tallyduo.com";
-
-    if (resendKey) {
-      try {
-        await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${resendKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: fromEmail,
-            to: user.email,
-            subject: "Your TallyDuo export verification code",
-            html: `<p>You requested a data export from TallyDuo.</p><p>Your verification code is: <strong style="font-size:24px;letter-spacing:4px;">${code}</strong></p><p>This code expires in 15 minutes. If you didn't request this export, please ignore this email and consider changing your password.</p>`,
-          }),
-        });
-      } catch {
-        /* Non-critical — user can retry */
-      }
+    const emailResult = await sendResendEmail({
+      to: user.email,
+      subject: "Your TallyDuo export verification code",
+      html: `<p>You requested a data export from TallyDuo.</p><p>Your verification code is: <strong style="font-size:24px;letter-spacing:4px;">${code}</strong></p><p>This code expires in 15 minutes. If you didn't request this export, please ignore this email and consider changing your password.</p>`,
+    });
+    if (!emailResult.ok) {
+      logResendFailure("export_verification_code", emailResult, {
+        userId: user._id as string,
+        email: user.email,
+      });
+      throw new Error("Could not send export verification code. Please try again.");
     }
 
     return { success: true };

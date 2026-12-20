@@ -3,6 +3,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { v } from "convex/values";
 import { formatCurrency } from "./formatting";
+import { sendResendEmail } from "../lib/resend";
 
 export { formatCurrency };
 
@@ -13,11 +14,6 @@ interface SendEmailArgs {
   from?: string;
   orgId?: string;
   userId?: string;
-}
-
-interface ResendErrorResponse {
-  name: string;
-  message: string;
 }
 
 export function escapeHtml(value: string): string {
@@ -125,12 +121,6 @@ export async function sendEmail(
   args: SendEmailArgs,
   ctx?: MutationCtx,
 ): Promise<{ id: string }> {
-  const resendKey = process.env.RESEND_API_KEY;
-  if (!resendKey) {
-    throw new Error("RESEND_API_KEY not configured");
-  }
-
-  const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@tallyduo.com";
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.tallyduo.com";
 
   if (appUrl && !appUrl.startsWith("https://")) {
@@ -143,29 +133,22 @@ export async function sendEmail(
     await checkAndIncrementRateLimit(ctx, args.orgId, args.userId);
   }
 
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
+  const result = await sendResendEmail({
+    to: args.to,
+    subject: args.subject,
+    html: args.html,
     headers: {
-      Authorization: `Bearer ${resendKey}`,
-      "Content-Type": "application/json",
+      "List-Unsubscribe": `<${appUrl}/settings/notifications>`,
     },
-    body: JSON.stringify({
-      from: fromEmail,
-      to: args.to,
-      subject: args.subject,
-      html: args.html,
-      headers: {
-        "List-Unsubscribe": `<${appUrl}/settings/notifications>`,
-      },
-    }),
   });
 
-  if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({} as ResendErrorResponse));
-    throw new Error(`Resend API error: ${response.status} ${errorBody.message || response.statusText}`);
+  if (!result.ok) {
+    if (result.name === "config_error" || result.status === 0) {
+      throw new Error(result.message);
+    }
+    throw new Error(`Resend API error: ${result.status} ${result.message}`);
   }
 
-  const result = await response.json() as { id: string };
   return { id: result.id };
 }
 

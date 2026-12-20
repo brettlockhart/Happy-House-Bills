@@ -3,7 +3,7 @@ status: Draft
 package: backend
 priority: medium
 created: 25-October-2026
-updated: 25-October-2026
+updated: 20-December-2026
 tags: [backend, email, resend, notifications, onboarding]
 ---
 
@@ -114,3 +114,36 @@ Define the transactional email system for Happy House Bills. Emails are sent via
 | `RESEND_API_KEY` | Resend API key (server-side Convex env) |
 | `RESEND_FROM_EMAIL` | Verified sender address (e.g. `noreply@tallyduo.com`) |
 | `NEXT_PUBLIC_APP_URL` | Base URL for deep links (e.g. `https://app.tallyduo.com`) |
+
+## 10. Resend Failure Handling
+
+All Resend API requests must go through `convex/lib/resend.ts` (`sendResendEmail`). Do not add ad-hoc `fetch("https://api.resend.com/emails")` calls in new code.
+
+- Only `2xx` responses are treated as success. Non-2xx responses are parsed for `name` and `message` and returned as structured failures with `status`, `name`, `message`, and `retryable`.
+- Retry only `429` and `5xx` responses once (two attempts total). Do not retry `400`, `401`, `403`, or `422` responses; these indicate configuration or request problems that require a fix.
+- Network failures are retried once and reported as `status: 0` and `name: "network_error"`.
+- Requests time out after 10 seconds; timeouts are retried once and reported as `status: 0` and `name: "timeout_error"`.
+- Missing `RESEND_API_KEY` returns `name: "config_error"` and no request is sent.
+
+### Caller policy
+
+| Flow | Function | Behaviour on send failure |
+|------|----------|---------------------------|
+| Sign-up verification | `authAuth:signUp` | Account is created and returned; log the failure. The user can request a new email. |
+| Resend verification | `authAuth:sendVerificationCode` | Throw a generic error: `Could not send verification email. Please try again.` |
+| Password reset request | `authAuth:requestPasswordReset` | Always return `{ success: true }` to prevent account enumeration; log the failure. |
+| Password changed notice | `authAuth:resetPassword` | The password reset completes; log the notification failure only. |
+| Export verification code | `authAuth:requestExportCode` | Throw a generic error: `Could not send export verification code. Please try again.` |
+| Notification emails | `functions/email:sendEmail` | Throw a provider error so the caller or scheduler can handle it. |
+
+### Logging
+
+Use `logResendFailure(flow, result, context)` from `convex/lib/resend.ts`. It logs `[email] Resend send failed` with `flow`, `status`, `name`, `message`, `retryable`, an optional `userId`, and a masked recipient `email`. Provider messages are redacted for email addresses and truncated to 200 characters before logging.
+
+Never log the API key, verification token, reset link, or full email HTML. Never return the raw provider error message to the client; user-facing errors must be generic.
+
+### Verification
+
+- Resend dashboard logs are the first place to check delivery failures.
+- A valid test send can use `to: "delivered@resend.dev"` against the verified `tallyduo.com` domain; a `422` response identifies request validation errors.
+- Unit tests cover the helper in `__tests__/convex/resend.test.ts` and the auth flows in `__tests__/convex/auth-email.test.ts`.

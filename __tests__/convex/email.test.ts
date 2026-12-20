@@ -101,7 +101,7 @@ describe("sendEmail", () => {
   });
 
   it("throws when Resend API returns 500 without message", async () => {
-    mockFetch.mockResolvedValueOnce({
+    mockFetch.mockResolvedValue({
       ok: false,
       status: 500,
       statusText: "Internal Server Error",
@@ -118,7 +118,7 @@ describe("sendEmail", () => {
   });
 
   it("throws when fetch itself fails (network error)", async () => {
-    mockFetch.mockRejectedValueOnce(new Error("Network error"));
+    mockFetch.mockRejectedValue(new Error("Network error"));
 
     await expect(
       sendEmail({

@@ -179,13 +179,26 @@ describe("SEC-009: Export verification — requestExportCode", () => {
 
   it("allows request when under rate limit", async () => {
     const { requestExportCode } = await import("../../convex/authAuth");
+    process.env.RESEND_API_KEY = "test_key";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ id: "email_123" }),
+    } as Response);
     const ctx = createMockCtx({ recentCodeCount: 4 });
     const result = await requestExportCode.handler(ctx as never, { sessionToken: "valid_token" });
     expect(result).toEqual({ success: true });
+    fetchSpy.mockRestore();
   });
 
   it("creates export code with hashed code and returns success", async () => {
     const { requestExportCode } = await import("../../convex/authAuth");
+    process.env.RESEND_API_KEY = "test_key";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ id: "email_123" }),
+    } as Response);
     const ctx = createMockCtx();
     const result = await requestExportCode.handler(ctx as never, { sessionToken: "valid_token" });
     expect(result).toEqual({ success: true });
@@ -198,6 +211,7 @@ describe("SEC-009: Export verification — requestExportCode", () => {
     );
     const callArgs = ctx.runMutation.mock.calls[0]![1] as { codeHash: string };
     expect(callArgs.codeHash).toHaveLength(64);
+    fetchSpy.mockRestore();
   });
 
   it("sends email via Resend when API key is configured", async () => {
@@ -207,7 +221,7 @@ describe("SEC-009: Export verification — requestExportCode", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
       status: 200,
-      text: () => Promise.resolve("{}"),
+      json: async () => ({ id: "email_123" }),
     } as Response);
     const ctx = createMockCtx();
     await requestExportCode.handler(ctx as never, { sessionToken: "valid_token" });
@@ -227,14 +241,18 @@ describe("SEC-009: Export verification — requestExportCode", () => {
     fetchSpy.mockRestore();
   });
 
-  it("does not send email when RESEND_API_KEY is unset", async () => {
+  it("throws and does not call Resend when RESEND_API_KEY is unset", async () => {
     const { requestExportCode } = await import("../../convex/authAuth");
     delete process.env.RESEND_API_KEY;
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({} as Response);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const ctx = createMockCtx();
-    await requestExportCode.handler(ctx as never, { sessionToken: "valid_token" });
+    await expect(
+      requestExportCode.handler(ctx as never, { sessionToken: "valid_token" }),
+    ).rejects.toThrow("Could not send export verification code. Please try again.");
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
+    errorSpy.mockRestore();
   });
 });
 

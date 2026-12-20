@@ -2,13 +2,47 @@
 description: Maintenance log for cross-cutting fixes, dead code removal, and standardisation work
 status: Active
 created: 13-December-2026
-updated: 17-December-2026
+updated: 20-December-2026
 tags: [maintenance, test-fixes, dead-code-removal, standardisation]
 ---
 
 # Maintenance Log
 
 Records cross-cutting maintenance work that does not belong to a single implementation slice.
+
+---
+
+## 20-December-2026 — Resend failure handling
+
+### Summary
+
+Centralised Resend API calls in a shared helper that treats non-2xx responses as failures, retries only transient errors, and logs structured failure details without leaking secrets. Auth emails no longer fail silently.
+
+### Changes
+
+- Added `convex/lib/resend.ts` — shared `sendResendEmail()` helper with structured `ResendSendResult`, one retry for `429`/`5xx`/network/timeout errors, no retry for `400`/`401`/`403`/`422`, and a 10-second request timeout.
+- Provider error messages are sanitised: email addresses are redacted and messages are truncated to 200 characters before logging.
+- Updated `convex/authAuth.ts` — all four auth email paths use the shared helper:
+  - `signUp`: logs verification-email failures but still returns the created account.
+  - `sendVerificationCode`: throws `Could not send verification email. Please try again.` on failure.
+  - `requestPasswordReset`: logs failures and still returns `{ success: true }` to prevent account enumeration.
+  - `resetPassword`: completes the password change and logs password-changed notification failures only.
+  - `requestExportCode`: logs failures and throws `Could not send export verification code. Please try again.`
+- Updated `convex/functions/email.ts` — `sendEmail()` delegates to the shared helper and preserves existing error messages for callers.
+- Added `logResendFailure()` — logs `[email] Resend send failed` with flow, status, provider error name/message, `retryable`, optional `userId`, and masked recipient email. Never logs API keys, tokens, reset links, or full HTML.
+
+### Verification
+
+| Check | Result |
+|-------|--------|
+| `npx vitest run __tests__/convex/resend.test.ts __tests__/convex/auth-email.test.ts __tests__/convex/email.test.ts __tests__/convex/export-verification.test.ts` | 4 files / 73 tests passed |
+| `npx vitest run --reporter=dot` | 90 files / 1,379 tests passed |
+| `npm run lint` | 0 problems |
+| `npx tsc --noEmit -p convex` | clean |
+| `npm run docs:lint` | clean |
+| Resend manual check | Test send to `delivered@resend.dev` returned `200 OK`; invalid recipient `not-an-email` returned the expected `422` validation error |
+
+Reference: `docs/3-reference/tech-specs/backend/email-notifications.md` §10.
 
 ---
 
