@@ -46,6 +46,7 @@ import type * as functions_teams from "../functions/teams.js";
 import type * as functions_uploadReceipt from "../functions/uploadReceipt.js";
 import type * as health from "../health.js";
 import type * as http from "../http.js";
+import type * as lib_resend from "../lib/resend.js";
 import type * as reports from "../reports.js";
 import type * as seedData from "../seedData.js";
 import type * as settleUpReminders from "../settleUpReminders.js";
@@ -95,6 +96,7 @@ declare const fullApi: ApiFromModules<{
   "functions/uploadReceipt": typeof functions_uploadReceipt;
   health: typeof health;
   http: typeof http;
+  "lib/resend": typeof lib_resend;
   reports: typeof reports;
   seedData: typeof seedData;
   settleUpReminders: typeof settleUpReminders;
