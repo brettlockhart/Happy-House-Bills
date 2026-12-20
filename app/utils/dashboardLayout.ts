@@ -98,24 +98,49 @@ export function reorderDashboardWidget(
   return next;
 }
 
+export interface DashboardWidgetGridPlacement {
+  widgetId: DashboardWidgetId;
+  row: number;
+  col: number;
+  span: DashboardWidgetSpan;
+}
+
+export function computeDashboardWidgetPlacements(
+  widgets: readonly DashboardWidgetLayout[],
+  columns = 3,
+): Map<DashboardWidgetId, DashboardWidgetGridPlacement> {
+  const placements = new Map<DashboardWidgetId, DashboardWidgetGridPlacement>();
+  let row = 0;
+  let col = 0;
+  for (const widget of widgets) {
+    const span = Math.max(1, Math.min(columns, widget.span)) as DashboardWidgetSpan;
+    if (col + span > columns) {
+      row += 1;
+      col = 0;
+    }
+    placements.set(widget.widgetId, {
+      widgetId: widget.widgetId,
+      row,
+      col,
+      span,
+    });
+    col += span;
+    if (col >= columns) {
+      row += 1;
+      col = 0;
+    }
+  }
+  return placements;
+}
+
 export function computeDashboardWidgetRows(
   widgets: readonly DashboardWidgetLayout[],
   columns = 3,
 ): Map<DashboardWidgetId, number> {
+  const placements = computeDashboardWidgetPlacements(widgets, columns);
   const rows = new Map<DashboardWidgetId, number>();
-  let row = 0;
-  let usedColumns = 0;
-  for (const widget of widgets) {
-    if (usedColumns + widget.span > columns) {
-      row += 1;
-      usedColumns = 0;
-    }
-    rows.set(widget.widgetId, row);
-    usedColumns += widget.span;
-    if (usedColumns >= columns) {
-      row += 1;
-      usedColumns = 0;
-    }
+  for (const [widgetId, placement] of placements) {
+    rows.set(widgetId, placement.row);
   }
   return rows;
 }

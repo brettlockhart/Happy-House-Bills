@@ -887,11 +887,42 @@ img { max-width: 100%; display: block; }
 
 /* ---------- Dashboard widgets ---------- */
 .dashboard-grid {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-auto-flow: row;
   gap: var(--hhb-space-4);
   align-items: stretch;
+}
+
+.dashboard-grid-drop-cells {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.dashboard-grid-cell {
+  position: absolute;
+  border: 1px dashed var(--hhb-color-border-strong);
+  border-radius: var(--hhb-radius-card);
+  background: color-mix(in srgb, var(--hhb-color-bg-elevated) 55%, transparent);
+  transition:
+    border-color var(--hhb-transition),
+    background var(--hhb-transition),
+    box-shadow var(--hhb-transition);
+}
+
+.dashboard-grid-cell--active {
+  border: 1px solid var(--hhb-color-primary);
+  background: var(--hhb-color-primary-subtle);
+  box-shadow:
+    0 0 0 calc(var(--hhb-space-4) / 2) var(--hhb-color-primary-subtle),
+    var(--hhb-ring);
+}
+
+.dashboard-grid > .dashboard-widget {
+  z-index: 1;
 }
 
 .dashboard-widget {

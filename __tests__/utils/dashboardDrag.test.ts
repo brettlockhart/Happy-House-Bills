@@ -2,8 +2,11 @@ import { describe, it, expect } from "vitest";
 import {
   findDashboardDropTarget,
   getDashboardDropPlacement,
+  resolveDashboardGridDropTarget,
   snapDashboardWidgetSpan,
   type DashboardDragCandidate,
+  type DashboardGridGeometry,
+  type DashboardGridPlacementEntry,
 } from "../../app/utils/dashboardDrag";
 
 const candidates: DashboardDragCandidate[] = [
@@ -76,6 +79,119 @@ describe("findDashboardDropTarget", () => {
   it("returns null when there are no other targets", () => {
     expect(findDashboardDropTarget({ x: 10, y: 10 }, [candidates[0]!], "balance")).toBeNull();
     expect(findDashboardDropTarget({ x: 10, y: 10 }, [], "balance")).toBeNull();
+  });
+});
+
+const gridGeometry: DashboardGridGeometry = {
+  left: 0,
+  top: 0,
+  width: 900,
+  gap: 16,
+  rows: [
+    { row: 0, top: 0, bottom: 100 },
+    { row: 1, top: 116, bottom: 236 },
+    { row: 2, top: 252, bottom: 372 },
+  ],
+};
+
+const gridEntries: DashboardGridPlacementEntry[] = [
+  { widgetId: "balance", row: 0, col: 0, span: 1 },
+  { widgetId: "monthly-spend", row: 0, col: 1, span: 1 },
+  { widgetId: "needs-attention", row: 0, col: 2, span: 1 },
+  { widgetId: "recent-activity", row: 1, col: 0, span: 3 },
+  { widgetId: "upcoming-bills", row: 2, col: 0, span: 3 },
+];
+
+describe("resolveDashboardGridDropTarget", () => {
+  it("maps cells to before/after targets on the matching row", () => {
+    expect(
+      resolveDashboardGridDropTarget({ x: 850, y: 50 }, gridGeometry, gridEntries, "upcoming-bills"),
+    ).toEqual({
+      widgetId: "needs-attention",
+      placement: "after",
+      row: 0,
+      col: 2,
+      sameRow: true,
+    });
+
+    expect(
+      resolveDashboardGridDropTarget({ x: 750, y: 50 }, gridGeometry, gridEntries, "upcoming-bills"),
+    ).toEqual({
+      widgetId: "needs-attention",
+      placement: "before",
+      row: 0,
+      col: 2,
+      sameRow: true,
+    });
+  });
+
+  it("treats column and row gutters as drop zones", () => {
+    expect(
+      resolveDashboardGridDropTarget({ x: 604, y: 50 }, gridGeometry, gridEntries, "upcoming-bills"),
+    ).toEqual({
+      widgetId: "needs-attention",
+      placement: "before",
+      row: 0,
+      col: 2,
+      sameRow: true,
+    });
+
+    expect(
+      resolveDashboardGridDropTarget({ x: 400, y: 110 }, gridGeometry, gridEntries, "upcoming-bills"),
+    ).toEqual({
+      widgetId: "recent-activity",
+      placement: "before",
+      row: 1,
+      col: 1,
+      sameRow: true,
+    });
+  });
+
+  it("targets before the first row and after the last row from outer gutters", () => {
+    expect(
+      resolveDashboardGridDropTarget({ x: 400, y: -40 }, gridGeometry, gridEntries, "upcoming-bills"),
+    ).toEqual({
+      widgetId: "balance",
+      placement: "before",
+      row: 0,
+      col: 0,
+      sameRow: false,
+    });
+
+    expect(
+      resolveDashboardGridDropTarget({ x: 400, y: 420 }, gridGeometry, gridEntries, "upcoming-bills"),
+    ).toEqual({
+      widgetId: "recent-activity",
+      placement: "after",
+      row: 1,
+      col: 2,
+      sameRow: false,
+    });
+  });
+
+  it("uses empty cells in a row and ignores the dragged source", () => {
+    const entries: DashboardGridPlacementEntry[] = [
+      { widgetId: "balance", row: 0, col: 0, span: 1 },
+      { widgetId: "monthly-spend", row: 0, col: 1, span: 1 },
+      { widgetId: "recent-activity", row: 1, col: 0, span: 3 },
+    ];
+    expect(
+      resolveDashboardGridDropTarget({ x: 850, y: 50 }, gridGeometry, entries, "recent-activity"),
+    ).toEqual({
+      widgetId: "monthly-spend",
+      placement: "after",
+      row: 0,
+      col: 2,
+      sameRow: true,
+    });
+
+    const singleRowEntries: DashboardGridPlacementEntry[] = [
+      { widgetId: "balance", row: 0, col: 0, span: 1 },
+      { widgetId: "recent-activity", row: 1, col: 0, span: 3 },
+    ];
+    expect(
+      resolveDashboardGridDropTarget({ x: 400, y: 50 }, gridGeometry, singleRowEntries, "balance"),
+    ).toBeNull();
   });
 });
 

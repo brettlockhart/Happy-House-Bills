@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   buildDashboardDropPreview,
+  computeDashboardWidgetPlacements,
   computeDashboardWidgetRows,
   createDefaultLayout,
   mergeDashboardLayout,
@@ -185,6 +186,38 @@ describe("layout editing helpers", () => {
   });
 
   it("computes ordered three-column rows for spans", () => {
+    const placements = computeDashboardWidgetPlacements(createDefaultLayout());
+    expect(placements.get("balance")).toEqual({
+      widgetId: "balance",
+      row: 0,
+      col: 0,
+      span: 1,
+    });
+    expect(placements.get("monthly-spend")).toEqual({
+      widgetId: "monthly-spend",
+      row: 0,
+      col: 1,
+      span: 1,
+    });
+    expect(placements.get("needs-attention")).toEqual({
+      widgetId: "needs-attention",
+      row: 0,
+      col: 2,
+      span: 1,
+    });
+    expect(placements.get("recent-activity")).toEqual({
+      widgetId: "recent-activity",
+      row: 1,
+      col: 0,
+      span: 3,
+    });
+    expect(placements.get("upcoming-bills")).toEqual({
+      widgetId: "upcoming-bills",
+      row: 2,
+      col: 0,
+      span: 3,
+    });
+
     const rows = computeDashboardWidgetRows(createDefaultLayout());
     expect(rows.get("balance")).toBe(0);
     expect(rows.get("monthly-spend")).toBe(0);

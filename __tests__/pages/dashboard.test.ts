@@ -537,6 +537,110 @@ describe("Dashboard page", () => {
     expect(wrapper.findAll(".dashboard-widget__resize-handle")).toHaveLength(5);
   });
 
+  it("renders cell drop targets and highlights the cells the dragged card will occupy", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    setGridRects(wrapper);
+
+    const dragHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 50,
+        button: 0,
+      }),
+    );
+    await nextTick();
+    expect(wrapper.findAll(".dashboard-grid-cell")).toHaveLength(9);
+
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 600, clientY: 170 }),
+    );
+    await nextTick();
+    expect(wrapper.findAll(".dashboard-grid-cell")).toHaveLength(9);
+    expect(wrapper.findAll(".dashboard-grid-cell--active")).toHaveLength(1);
+
+    dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    await nextTick();
+  });
+
+  it("highlights every cell covered by a multi-column dragged card", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    setGridRects(wrapper);
+
+    const dragHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="upcoming-bills"] .dashboard-widget__drag-handle',
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 300,
+        button: 0,
+      }),
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 680, clientY: 50 }),
+    );
+    await nextTick();
+
+    expect(wrapper.findAll(".dashboard-grid-cell--active")).toHaveLength(3);
+    expect(widgetOrder(wrapper)).toEqual([
+      "balance",
+      "monthly-spend",
+      "upcoming-bills",
+      "needs-attention",
+      "recent-activity",
+    ]);
+
+    dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    await nextTick();
+  });
+
+  it("appends from the outer gutter without shrinking a full-width last card", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    setGridRects(wrapper);
+
+    const dragHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 50,
+        button: 0,
+      }),
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 400, clientY: 420 }),
+    );
+    await nextTick();
+
+    expect(widgetOrder(wrapper)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+      "upcoming-bills",
+      "balance",
+    ]);
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').classes(),
+    ).toContain("dashboard-widget--span-3");
+    expect(wrapper.find(".dashboard-widget__auto-resize-badge").exists()).toBe(false);
+
+    dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    await nextTick();
+  });
+
   it("reorders widgets by dragging with a highlighted drop target", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
@@ -1178,6 +1282,7 @@ describe("Dashboard page", () => {
       ]),
     );
     expect(wrapper.find(".dashboard-hidden-tray").text()).toContain("Release to hide");
+    expect(wrapper.findAll(".dashboard-grid-cell--active")).toHaveLength(0);
 
     const dragHandle = wrapper.find(
       '.dashboard-widget[data-widget-id="upcoming-bills"] .dashboard-widget__drag-handle',

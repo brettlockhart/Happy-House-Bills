@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Icon from "~/components/Icon.vue";
 import { getDashboardWidgetDefinition } from "~/components/dashboard/registry";
 import {
-  findDashboardDropTarget,
+  resolveDashboardGridDropTarget,
   snapDashboardWidgetSpan,
-  type DashboardDragCandidate,
+  type DashboardGridGeometry,
+  type DashboardGridPlacementEntry,
+  type DashboardGridRowGeometry,
 } from "~/utils/dashboardDrag";
 import {
   buildDashboardDropPreview,
+  computeDashboardWidgetPlacements,
+  type DashboardWidgetGridPlacement,
   type DashboardWidgetId,
   type DashboardWidgetLayout,
   type DashboardWidgetPlacement,
@@ -21,11 +25,26 @@ interface DragState {
   targetId: DashboardWidgetId | null;
   requestedPlacement: DashboardWidgetPlacement | null;
   placement: DashboardWidgetPlacement | null;
+  sameRow: boolean;
   pointerX: number;
   pointerY: number;
   overHiddenTray: boolean;
   sourceHidden: boolean;
   dropOnEmptyGrid: boolean;
+}
+
+interface DragGridContext {
+  geometry: DashboardGridGeometry;
+  entries: DashboardGridPlacementEntry[];
+}
+
+interface GridCellOverlay {
+  key: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  active: boolean;
 }
 
 interface ResizeState {
@@ -58,9 +77,10 @@ const dragState = ref<DragState | null>(null);
 const dragPreviewWidgets = ref<DashboardWidgetLayout[] | null>(null);
 const dragPreviewResized = ref<DashboardWidgetResizeAdjustment[]>([]);
 const resizeState = ref<ResizeState | null>(null);
+const gridCells = ref<GridCellOverlay[]>([]);
 let activeHandle: HTMLElement | null = null;
 let activePointerId: number | null = null;
-let dragOriginCandidates: DashboardDragCandidate[] = [];
+let dragGridContext: DragGridContext | null = null;
 let dragBaseWidgets: DashboardWidgetLayout[] = [];
 let lastPointerEvent: Event | null = null;
 let previewAnimationToken = 0;
@@ -138,26 +158,66 @@ function readMetrics(): { columnWidth: number; gap: number } | null {
   return { columnWidth, gap };
 }
 
-function readCandidates(): DashboardDragCandidate[] {
+interface MeasuredGridLayout {
+  gridRect: DOMRect;
+  gap: number;
+  placements: Map<DashboardWidgetId, DashboardWidgetGridPlacement>;
+  rows: DashboardGridRowGeometry[];
+}
+
+function measureGridLayout(widgets: readonly DashboardWidgetLayout[]): MeasuredGridLayout | null {
   const grid = gridRef.value;
-  if (!grid) return [];
-  const candidates: DashboardDragCandidate[] = [];
+  if (!grid || widgets.length === 0) return null;
+  const gridRect = grid.getBoundingClientRect();
+  if (gridRect.width <= 0) return null;
+  const gap = readGap();
+  const placements = computeDashboardWidgetPlacements(widgets);
+  const rowBounds = new Map<number, { top: number; bottom: number }>();
   const elements = Array.from(grid.querySelectorAll<HTMLElement>(".dashboard-widget[data-widget-id]"));
   for (const element of elements) {
-    const widgetId = element.dataset.widgetId;
+    const widgetId = element.dataset.widgetId as DashboardWidgetId | undefined;
     if (!widgetId) continue;
+    const placement = placements.get(widgetId);
+    if (!placement) continue;
     const rect = element.getBoundingClientRect();
-    candidates.push({
-      widgetId: widgetId as DashboardWidgetId,
-      rect: {
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: rect.height,
-      },
+    if (rect.height <= 0) continue;
+    const current = rowBounds.get(placement.row);
+    rowBounds.set(placement.row, {
+      top: Math.min(current?.top ?? rect.top, rect.top),
+      bottom: Math.max(current?.bottom ?? rect.bottom, rect.bottom),
     });
   }
-  return candidates;
+  const rows = [...rowBounds.entries()]
+    .map(([row, bounds]) => ({ row, ...bounds }))
+    .sort((left, right) => left.row - right.row);
+  if (rows.length === 0) return null;
+  return { gridRect, gap, placements, rows };
+}
+
+function readGridContext(): DragGridContext | null {
+  const measured = measureGridLayout(props.widgets);
+  if (!measured) return null;
+  const entries: DashboardGridPlacementEntry[] = [];
+  for (const widget of props.widgets) {
+    const placement = measured.placements.get(widget.widgetId);
+    if (!placement) continue;
+    entries.push({
+      widgetId: widget.widgetId,
+      row: placement.row,
+      col: placement.col,
+      span: placement.span,
+    });
+  }
+  return {
+    geometry: {
+      left: measured.gridRect.left,
+      top: measured.gridRect.top,
+      width: measured.gridRect.width,
+      gap: measured.gap,
+      rows: measured.rows,
+    },
+    entries,
+  };
 }
 
 function captureCurrentRects(): Map<string, DOMRect> {
@@ -347,7 +407,7 @@ function finishInteraction() {
   dragState.value = null;
   dragPreviewWidgets.value = null;
   dragPreviewResized.value = [];
-  dragOriginCandidates = [];
+  dragGridContext = null;
   dragBaseWidgets = [];
   resizeState.value = null;
   cancelPreviewAnimations();
@@ -372,13 +432,14 @@ function startDrag(widgetId: DashboardWidgetId, event: PointerEvent) {
   if (!widget) return;
   const sourceHidden = !props.widgets.some((item) => item.widgetId === widgetId);
   const handle = event.currentTarget as HTMLElement | null;
-  dragOriginCandidates = readCandidates();
+  dragGridContext = readGridContext();
   dragBaseWidgets = sourceHidden ? [...props.widgets, widget] : props.widgets;
   dragState.value = {
     widgetId,
     targetId: null,
     requestedPlacement: null,
     placement: null,
+    sameRow: false,
     pointerX: event.clientX,
     pointerY: event.clientY,
     overHiddenTray: false,
@@ -407,6 +468,7 @@ function updateDragTarget(clientX: number, clientY: number) {
       state.targetId = null;
       state.requestedPlacement = null;
       state.placement = null;
+      state.sameRow = false;
       state.dropOnEmptyGrid = false;
       dragPreviewResized.value = [];
       updatePreviewLayout(props.widgets, state.widgetId);
@@ -416,34 +478,38 @@ function updateDragTarget(clientX: number, clientY: number) {
   state.overHiddenTray = false;
 
   const insideGrid = pointInGrid(clientX, clientY);
-  const target =
-    !state.sourceHidden || insideGrid
-      ? findDashboardDropTarget(
+  const gridTarget =
+    dragGridContext && (!state.sourceHidden || insideGrid)
+      ? resolveDashboardGridDropTarget(
           { x: clientX, y: clientY },
-          dragOriginCandidates,
+          dragGridContext.geometry,
+          dragGridContext.entries,
           state.widgetId,
         )
       : null;
 
-  if (target) {
-    const nextTargetId = target.widgetId;
-    const nextRequestedPlacement = target.placement;
+  if (gridTarget) {
+    const nextTargetId = gridTarget.widgetId;
+    const nextRequestedPlacement = gridTarget.placement;
+    const nextSameRow = gridTarget.sameRow;
     if (
       state.targetId === nextTargetId &&
       state.requestedPlacement === nextRequestedPlacement &&
+      state.sameRow === nextSameRow &&
       !state.dropOnEmptyGrid
     ) {
       return;
     }
     state.targetId = nextTargetId;
     state.requestedPlacement = nextRequestedPlacement;
+    state.sameRow = nextSameRow;
     state.dropOnEmptyGrid = false;
     const preview = buildDashboardDropPreview(
       dragBaseWidgets,
       state.widgetId,
       nextTargetId,
       nextRequestedPlacement,
-      { allowTargetResize: allowsGridSharing() },
+      { allowTargetResize: allowsGridSharing() && nextSameRow },
     );
     state.placement = preview.placement;
     dragPreviewResized.value = preview.resized;
@@ -456,6 +522,7 @@ function updateDragTarget(clientX: number, clientY: number) {
     state.targetId = null;
     state.requestedPlacement = null;
     state.placement = null;
+    state.sameRow = false;
     state.dropOnEmptyGrid = true;
     dragPreviewResized.value = [];
     const sourceWidget = findWidget(state.widgetId);
@@ -471,6 +538,7 @@ function updateDragTarget(clientX: number, clientY: number) {
     state.targetId = null;
     state.requestedPlacement = null;
     state.placement = null;
+    state.sameRow = false;
     state.dropOnEmptyGrid = false;
     dragPreviewResized.value = [];
     updatePreviewLayout(props.widgets, state.widgetId);
@@ -589,7 +657,87 @@ function onResizeKeydown(widgetId: DashboardWidgetId, event: KeyboardEvent) {
   }
 }
 
+function measureGridCells() {
+  if (!props.editMode) {
+    gridCells.value = [];
+    return;
+  }
+  const widgets = displayWidgets.value;
+  const measured = measureGridLayout(widgets);
+  if (!measured) {
+    gridCells.value = [];
+    return;
+  }
+  const { gridRect, gap, placements, rows } = measured;
+  const columnWidth = (gridRect.width - gap * 2) / 3;
+  if (!Number.isFinite(columnWidth) || columnWidth <= 0) {
+    gridCells.value = [];
+    return;
+  }
+  const sourcePlacement =
+    dragState.value &&
+    dragPreviewWidgets.value &&
+    !dragState.value.overHiddenTray
+      ? placements.get(dragState.value.widgetId)
+      : undefined;
+  const cells: GridCellOverlay[] = [];
+  for (const rowGeometry of rows) {
+    for (let col = 0; col < 3; col += 1) {
+      cells.push({
+        key: `${rowGeometry.row}-${col}`,
+        left: col * (columnWidth + gap),
+        top: rowGeometry.top - gridRect.top,
+        width: columnWidth,
+        height: rowGeometry.bottom - rowGeometry.top,
+        active: Boolean(
+          sourcePlacement &&
+            sourcePlacement.row === rowGeometry.row &&
+            col >= sourcePlacement.col &&
+            col < sourcePlacement.col + sourcePlacement.span,
+        ),
+      });
+    }
+  }
+  gridCells.value = cells;
+}
+
+watch(
+  [
+    () => props.editMode,
+    displayWidgets,
+    dragPreviewWidgets,
+    () => dragState.value?.widgetId ?? null,
+  ],
+  () => {
+    measureGridCells();
+  },
+  { flush: "post", immediate: true },
+);
+
+function handleGridResize() {
+  measureGridCells();
+}
+
+let gridResizeObserver: ResizeObserver | null = null;
+
+onMounted(() => {
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("resize", handleGridResize);
+  }
+  if (typeof ResizeObserver !== "undefined" && gridRef.value) {
+    gridResizeObserver = new ResizeObserver(() => {
+      measureGridCells();
+    });
+    gridResizeObserver.observe(gridRef.value);
+  }
+});
+
 onBeforeUnmount(() => {
+  if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+    window.removeEventListener("resize", handleGridResize);
+  }
+  gridResizeObserver?.disconnect();
+  gridResizeObserver = null;
   finishInteraction();
 });
 </script>
@@ -607,6 +755,25 @@ onBeforeUnmount(() => {
       }"
       aria-label="Household summary"
     >
+      <div
+        v-if="props.editMode && gridCells.length > 0"
+        class="dashboard-grid-drop-cells"
+        aria-hidden="true"
+      >
+        <span
+          v-for="cell in gridCells"
+          :key="cell.key"
+          class="dashboard-grid-cell"
+          :class="{ 'dashboard-grid-cell--active': cell.active }"
+          :style="{
+            left: `${cell.left}px`,
+            top: `${cell.top}px`,
+            width: `${cell.width}px`,
+            height: `${cell.height}px`,
+          }"
+        />
+      </div>
+
       <div
         v-for="widget in displayWidgets"
         :key="widget.widgetId"
