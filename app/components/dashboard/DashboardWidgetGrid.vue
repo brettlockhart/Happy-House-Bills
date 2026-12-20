@@ -63,6 +63,14 @@ interface HorizontalGutter {
 
 type ActiveGutter = VerticalGutter | HorizontalGutter;
 
+interface GutterIndicator {
+  axis: "vertical" | "horizontal";
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 interface ResizeState {
   widgetId: DashboardWidgetId;
   startSpan: DashboardWidgetSpan;
@@ -71,6 +79,15 @@ interface ResizeState {
   gap: number;
   span: DashboardWidgetSpan;
 }
+
+interface PendingDrag {
+  widgetId: DashboardWidgetId;
+  sourceHidden: boolean;
+  startX: number;
+  startY: number;
+}
+
+const DRAG_ACTIVATION_DISTANCE = 5;
 
 const props = withDefaults(defineProps<{
   widgets: DashboardWidgetLayout[];
@@ -97,6 +114,7 @@ const gridCells = ref<GridCellOverlay[]>([]);
 const measuredLayout = ref<MeasuredGridLayout | null>(null);
 let activeHandle: HTMLElement | null = null;
 let activePointerId: number | null = null;
+let pendingDrag: PendingDrag | null = null;
 let dragGridContext: DragGridContext | null = null;
 let dragBaseWidgets: DashboardWidgetLayout[] = [];
 let lastPointerEvent: Event | null = null;
@@ -421,6 +439,7 @@ function unbindHandle() {
 function finishInteraction() {
   previewAnimationToken += 1;
   lastPointerEvent = null;
+  pendingDrag = null;
   dragState.value = null;
   dragPreviewWidgets.value = null;
   dragPreviewResized.value = [];
@@ -439,6 +458,37 @@ function cancelActiveInteraction() {
   finishInteraction();
 }
 
+function onCardPointerDown(widgetId: DashboardWidgetId, event: PointerEvent) {
+  startDrag(widgetId, event);
+}
+
+function activatePendingDrag(event: PointerEvent) {
+  const pending = pendingDrag;
+  if (!pending) return;
+  const widget = findWidget(pending.widgetId);
+  if (!widget) {
+    pendingDrag = null;
+    finishInteraction();
+    return;
+  }
+  pendingDrag = null;
+  dragGridContext = readGridContext();
+  dragBaseWidgets = pending.sourceHidden ? [...props.widgets, widget] : props.widgets;
+  dragState.value = {
+    widgetId: pending.widgetId,
+    targetId: null,
+    requestedPlacement: null,
+    placement: null,
+    sameRow: false,
+    pointerX: event.clientX,
+    pointerY: event.clientY,
+    overHiddenTray: false,
+    sourceHidden: pending.sourceHidden,
+    dropOnEmptyGrid: false,
+  };
+  setBodyClass("dashboard-dragging", true);
+}
+
 function startDrag(widgetId: DashboardWidgetId, event: PointerEvent) {
   if (!props.editMode) return;
   if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -449,22 +499,13 @@ function startDrag(widgetId: DashboardWidgetId, event: PointerEvent) {
   if (!widget) return;
   const sourceHidden = !props.widgets.some((item) => item.widgetId === widgetId);
   const handle = event.currentTarget as HTMLElement | null;
-  dragGridContext = readGridContext();
-  dragBaseWidgets = sourceHidden ? [...props.widgets, widget] : props.widgets;
-  dragState.value = {
+  pendingDrag = {
     widgetId,
-    targetId: null,
-    requestedPlacement: null,
-    placement: null,
-    sameRow: false,
-    pointerX: event.clientX,
-    pointerY: event.clientY,
-    overHiddenTray: false,
     sourceHidden,
-    dropOnEmptyGrid: false,
+    startX: event.clientX,
+    startY: event.clientY,
   };
   if (handle) bindHandle(handle, event.pointerId);
-  setBodyClass("dashboard-dragging", true);
 }
 
 function updateDragTarget(clientX: number, clientY: number) {
@@ -602,6 +643,14 @@ function updateResizeFromPointer(event: PointerEvent) {
 
 function handlePointerMove(event: PointerEvent) {
   if (isDuplicatePointerEvent(event)) return;
+  if (pendingDrag) {
+    const deltaX = event.clientX - pendingDrag.startX;
+    const deltaY = event.clientY - pendingDrag.startY;
+    if (Math.hypot(deltaX, deltaY) < DRAG_ACTIVATION_DISTANCE) return;
+    activatePendingDrag(event);
+    updateDragTarget(event.clientX, event.clientY);
+    return;
+  }
   if (resizeState.value) {
     updateResizeFromPointer(event);
     return;
@@ -613,6 +662,10 @@ function handlePointerMove(event: PointerEvent) {
 
 function handlePointerUp(event: PointerEvent) {
   if (isDuplicatePointerEvent(event)) return;
+  if (pendingDrag) {
+    finishInteraction();
+    return;
+  }
   if (resizeState.value) {
     updateResizeFromPointer(event);
     finishInteraction();
@@ -742,6 +795,10 @@ function pointerRowForGutter(
   return last.row;
 }
 
+function gutterPushDistance(gap: number): number {
+  return Math.max(8, Math.min(16, gap * 0.65));
+}
+
 const activeGutter = computed<ActiveGutter | null>(() => {
   const state = dragState.value;
   const measured = measuredLayout.value;
@@ -752,7 +809,7 @@ const activeGutter = computed<ActiveGutter | null>(() => {
   if (rows.length === 0) return null;
   const columnWidth = (gridRect.width - gap * 2) / 3;
   if (!Number.isFinite(columnWidth) || columnWidth <= 0) return null;
-  const threshold = gap * 0.65;
+  const threshold = gap * 0.8;
   let best: ActiveGutter | null = null;
 
   const pointerRow = pointerRowForGutter(rows, state.pointerY);
@@ -794,12 +851,48 @@ const activeGutter = computed<ActiveGutter | null>(() => {
   return best;
 });
 
+const gutterIndicator = computed<GutterIndicator | null>(() => {
+  const gutter = activeGutter.value;
+  const measured = measuredLayout.value;
+  if (!gutter || !measured) return null;
+  const { gridRect, gap, rows } = measured;
+  const push = gutterPushDistance(gap);
+  if (gutter.axis === "vertical") {
+    const columnWidth = (gridRect.width - gap * 2) / 3;
+    if (!Number.isFinite(columnWidth) || columnWidth <= 0) return null;
+    const row = rows.find((item) => item.row === gutter.row);
+    if (!row) return null;
+    const boundaryX =
+      gridRect.left + gutter.boundaryCol * (columnWidth + gap) - gap / 2;
+    const width = gap + push * 2;
+    return {
+      axis: "vertical",
+      left: boundaryX - gridRect.left - width / 2,
+      top: row.top - gridRect.top,
+      width,
+      height: row.bottom - row.top,
+    };
+  }
+  const topRow = rows.find((item) => item.row === gutter.topRow);
+  const bottomRow = rows.find((item) => item.row === gutter.bottomRow);
+  if (!topRow || !bottomRow) return null;
+  const boundaryY = (topRow.bottom + bottomRow.top) / 2;
+  const height = gap + push * 2;
+  return {
+    axis: "horizontal",
+    left: 0,
+    top: boundaryY - gridRect.top - height / 2,
+    width: gridRect.width,
+    height,
+  };
+});
+
 const pushOffsets = computed<Record<string, { x: number; y: number }>>(() => {
   const gutter = activeGutter.value;
   const measured = measuredLayout.value;
   const state = dragState.value;
   if (!gutter || !measured || !state) return {};
-  const push = Math.max(6, Math.min(12, measured.gap * 0.65));
+  const push = gutterPushDistance(measured.gap);
   const offsets: Record<string, { x: number; y: number }> = {};
   for (const [widgetId, placement] of measured.placements) {
     if (widgetId === state.widgetId) continue;
@@ -908,6 +1001,19 @@ onBeforeUnmount(() => {
       </div>
 
       <div
+        v-if="gutterIndicator"
+        class="dashboard-grid-gutter-indicator"
+        :class="`dashboard-grid-gutter-indicator--${gutterIndicator.axis}`"
+        :style="{
+          left: `${gutterIndicator.left}px`,
+          top: `${gutterIndicator.top}px`,
+          width: `${gutterIndicator.width}px`,
+          height: `${gutterIndicator.height}px`,
+        }"
+        aria-hidden="true"
+      />
+
+      <div
         v-for="widget in displayWidgets"
         :key="widget.widgetId"
         class="dashboard-widget"
@@ -927,6 +1033,7 @@ onBeforeUnmount(() => {
         :style="widgetStyle(widget.widgetId, widget.span)"
         :data-widget-id="widget.widgetId"
         :data-span="widget.span"
+        @pointerdown="onCardPointerDown(widget.widgetId, $event)"
       >
         <div class="dashboard-widget__content">
           <component :is="getDashboardWidgetDefinition(widget.widgetId).component" />
@@ -937,7 +1044,6 @@ onBeforeUnmount(() => {
             class="dashboard-widget__drag-handle"
             aria-hidden="true"
             title="Drag to reorder"
-            @pointerdown="startDrag(widget.widgetId, $event)"
           >
             <Icon name="grip" :size="16" />
           </div>

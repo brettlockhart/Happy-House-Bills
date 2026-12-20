@@ -35,7 +35,7 @@ defineExpose({ focusEditor });
           Edit grid dashboard
         </h2>
         <p class="dashboard-grid-editor__hint">
-          Drag cards by the left grip to reorder, resize from the side handles, or drag cards to the hidden widgets tray below the grid. Keyboard users can switch to List view for full button and select controls.
+          Drag any card by its body to reorder, resize from the side handle, or drag cards to the hidden widgets tray below the grid. Keyboard users can switch to List view for full button and select controls.
         </p>
       </div>
       <div class="dashboard-grid-editor__actions">
