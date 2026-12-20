@@ -41,6 +41,7 @@ const {
 
 const editorRef = ref<{ focusEditor: () => void } | null>(null);
 const editButtonRef = ref<HTMLButtonElement | null>(null);
+const hiddenWidgets = computed(() => draftLayout.value.filter((widget) => !widget.visible));
 
 watch([editMode, view], async (values, previousValues) => {
   const [isEditing, currentView] = values;
@@ -106,11 +107,7 @@ watch([editMode, view], async (values, previousValues) => {
     <DashboardGridEditorPanel
       v-if="editMode && view === 'grid'"
       ref="editorRef"
-      :widgets="draftLayout"
       :saving="isSaving"
-      @toggle="toggleWidget"
-      @move="moveWidget"
-      @span="setWidgetSpan"
       @save="saveLayout"
       @cancel="cancelEditing"
       @reset="resetToDefault"
@@ -132,6 +129,7 @@ watch([editMode, view], async (values, previousValues) => {
     <DashboardWidgetGrid
       v-if="view === 'grid'"
       :widgets="visibleWidgets"
+      :hidden-widgets="hiddenWidgets"
       :edit-mode="editMode"
       @reorder="reorderWidget"
       @resize="setWidgetSpan"

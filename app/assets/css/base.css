@@ -915,6 +915,27 @@ img { max-width: 100%; display: block; }
   flex: 1;
 }
 
+.dashboard-grid--editing {
+  min-height: 9.5rem;
+}
+
+.dashboard-grid--editing.dashboard-grid--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--hhb-space-4);
+  border: 1px dashed var(--hhb-color-border-strong);
+  border-radius: var(--hhb-radius-card);
+  background: var(--hhb-color-bg-elevated);
+}
+
+.dashboard-grid--editing.dashboard-grid--empty::before {
+  content: "Drag a hidden widget here to show it";
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+  text-align: center;
+}
+
 .dashboard-grid--editing .dashboard-widget {
   outline: 1px dashed var(--hhb-color-border-strong);
   outline-offset: 2px;
@@ -1114,33 +1135,109 @@ img { max-width: 100%; display: block; }
   white-space: nowrap;
 }
 
-.dashboard-widget__edit-controls {
+.dashboard-grid-shell {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--hhb-space-2);
-  margin-top: var(--hhb-space-2);
-  padding: var(--hhb-space-2) var(--hhb-space-3);
-  border: 1px solid var(--hhb-color-border);
-  border-radius: var(--hhb-radius);
-  background: var(--hhb-color-bg-elevated);
+  flex-direction: column;
+  gap: var(--hhb-space-3);
 }
 
-.dashboard-widget__width-label {
+.dashboard-hidden-tray {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
+  padding: var(--hhb-space-3);
+  border: 1px dashed var(--hhb-color-border-strong);
+  border-radius: var(--hhb-radius-card);
+  background: var(--hhb-color-bg-elevated);
+  transition:
+    border-color var(--hhb-transition),
+    background var(--hhb-transition),
+    box-shadow var(--hhb-transition);
+}
+
+.dashboard-hidden-tray--drop-active {
+  border-color: var(--hhb-color-primary);
+  background: var(--hhb-color-primary-subtle);
+  box-shadow: var(--hhb-ring);
+}
+
+.dashboard-hidden-tray--empty {
+  background: var(--hhb-color-bg-alt);
+}
+
+.dashboard-hidden-tray--floating {
+  position: fixed;
+  left: 50%;
+  bottom: var(--hhb-space-4);
+  z-index: var(--hhb-z-overlay);
+  width: min(32rem, calc(100vw - 2rem));
+  transform: translateX(-50%);
+  box-shadow: var(--hhb-shadow-lg);
+  pointer-events: none;
+}
+
+.dashboard-hidden-tray__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--hhb-space-2);
+}
+
+.dashboard-hidden-tray__title {
   font-size: var(--hhb-text-xs);
-  font-weight: var(--hhb-font-medium);
+  font-weight: var(--hhb-font-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--hhb-color-text-secondary);
 }
 
-.dashboard-widget__width-select {
-  min-height: 2rem;
-  padding: var(--hhb-space-1) var(--hhb-space-2);
-  border: 1px solid var(--hhb-color-border);
-  border-radius: var(--hhb-radius-input);
-  background: var(--hhb-color-bg);
-  color: var(--hhb-color-text);
+.dashboard-hidden-tray__hint {
   font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-secondary);
+}
+
+.dashboard-hidden-tray--drop-active .dashboard-hidden-tray__hint {
+  color: var(--hhb-color-primary-dark);
+  font-weight: var(--hhb-font-semibold);
+}
+
+.dashboard-hidden-tray__items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hhb-space-2);
+}
+
+.dashboard-hidden-tray__item {
+  display: flex;
+}
+
+.dashboard-hidden-tray__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  padding: var(--hhb-space-2) var(--hhb-space-3);
+  border: 1px solid var(--hhb-color-border-strong);
+  border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-bg-alt);
+  color: var(--hhb-color-text);
+  font-size: var(--hhb-text-sm);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.dashboard-hidden-tray__chip:active {
+  cursor: grabbing;
+}
+
+.dashboard-hidden-tray__name {
+  font-weight: var(--hhb-font-semibold);
+}
+
+.dashboard-hidden-tray__width {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-secondary);
 }
 
 .dashboard-list {

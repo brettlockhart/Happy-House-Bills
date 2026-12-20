@@ -23,6 +23,9 @@ interface DragState {
   placement: DashboardWidgetPlacement | null;
   pointerX: number;
   pointerY: number;
+  overHiddenTray: boolean;
+  sourceHidden: boolean;
+  dropOnEmptyGrid: boolean;
 }
 
 interface ResizeState {
@@ -36,8 +39,10 @@ interface ResizeState {
 
 const props = withDefaults(defineProps<{
   widgets: DashboardWidgetLayout[];
+  hiddenWidgets?: DashboardWidgetLayout[];
   editMode?: boolean;
 }>(), {
+  hiddenWidgets: () => [],
   editMode: false,
 });
 
@@ -48,6 +53,7 @@ const emit = defineEmits<{
 }>();
 
 const gridRef = ref<HTMLElement | null>(null);
+const hiddenTrayRef = ref<HTMLElement | null>(null);
 const dragState = ref<DragState | null>(null);
 const dragPreviewWidgets = ref<DashboardWidgetLayout[] | null>(null);
 const dragPreviewResized = ref<DashboardWidgetResizeAdjustment[]>([]);
@@ -55,6 +61,7 @@ const resizeState = ref<ResizeState | null>(null);
 let activeHandle: HTMLElement | null = null;
 let activePointerId: number | null = null;
 let dragOriginCandidates: DashboardDragCandidate[] = [];
+let dragBaseWidgets: DashboardWidgetLayout[] = [];
 let lastPointerEvent: Event | null = null;
 let previewAnimationToken = 0;
 const runningAnimations = new Map<HTMLElement, Animation>();
@@ -67,8 +74,15 @@ function widgetWidthLabel(span: DashboardWidgetSpan): string {
   return `${span} ${span === 1 ? "column" : "columns"}`;
 }
 
+function findWidget(widgetId: DashboardWidgetId): DashboardWidgetLayout | undefined {
+  return (
+    props.widgets.find((widget) => widget.widgetId === widgetId) ??
+    props.hiddenWidgets.find((widget) => widget.widgetId === widgetId)
+  );
+}
+
 function widgetSpan(widgetId: DashboardWidgetId): DashboardWidgetSpan {
-  return props.widgets.find((widget) => widget.widgetId === widgetId)?.span ?? 1;
+  return findWidget(widgetId)?.span ?? 1;
 }
 
 function isPreviewResized(widgetId: DashboardWidgetId): boolean {
@@ -157,6 +171,24 @@ function captureCurrentRects(): Map<string, DOMRect> {
     rects.set(widgetId, element.getBoundingClientRect());
   }
   return rects;
+}
+
+function pointInRect(clientX: number, clientY: number, rect: DOMRect | undefined): boolean {
+  if (!rect || rect.width <= 0 || rect.height <= 0) return false;
+  return (
+    clientX >= rect.left &&
+    clientX <= rect.left + rect.width &&
+    clientY >= rect.top &&
+    clientY <= rect.top + rect.height
+  );
+}
+
+function pointInHiddenTray(clientX: number, clientY: number): boolean {
+  return pointInRect(clientX, clientY, hiddenTrayRef.value?.getBoundingClientRect());
+}
+
+function pointInGrid(clientX: number, clientY: number): boolean {
+  return pointInRect(clientX, clientY, gridRef.value?.getBoundingClientRect());
 }
 
 function cancelPreviewAnimations() {
@@ -316,6 +348,7 @@ function finishInteraction() {
   dragPreviewWidgets.value = null;
   dragPreviewResized.value = [];
   dragOriginCandidates = [];
+  dragBaseWidgets = [];
   resizeState.value = null;
   cancelPreviewAnimations();
   unbindHandle();
@@ -335,8 +368,12 @@ function startDrag(widgetId: DashboardWidgetId, event: PointerEvent) {
   event.preventDefault();
   event.stopPropagation();
   cancelActiveInteraction();
+  const widget = findWidget(widgetId);
+  if (!widget) return;
+  const sourceHidden = !props.widgets.some((item) => item.widgetId === widgetId);
   const handle = event.currentTarget as HTMLElement | null;
   dragOriginCandidates = readCandidates();
+  dragBaseWidgets = sourceHidden ? [...props.widgets, widget] : props.widgets;
   dragState.value = {
     widgetId,
     targetId: null,
@@ -344,6 +381,9 @@ function startDrag(widgetId: DashboardWidgetId, event: PointerEvent) {
     placement: null,
     pointerX: event.clientX,
     pointerY: event.clientY,
+    overHiddenTray: false,
+    sourceHidden,
+    dropOnEmptyGrid: false,
   };
   if (handle) bindHandle(handle, event.pointerId);
   setBodyClass("dashboard-dragging", true);
@@ -354,24 +394,52 @@ function updateDragTarget(clientX: number, clientY: number) {
   if (!state) return;
   state.pointerX = clientX;
   state.pointerY = clientY;
-  const target = findDashboardDropTarget(
-    { x: clientX, y: clientY },
-    dragOriginCandidates,
-    state.widgetId,
-  );
-  const nextTargetId = target?.widgetId ?? null;
-  const nextRequestedPlacement = target?.placement ?? null;
-  if (
-    state.targetId === nextTargetId &&
-    state.requestedPlacement === nextRequestedPlacement
-  ) {
+
+  if (pointInHiddenTray(clientX, clientY)) {
+    const highlight = !state.sourceHidden;
+    if (
+      state.overHiddenTray !== highlight ||
+      state.targetId !== null ||
+      state.requestedPlacement !== null ||
+      state.dropOnEmptyGrid
+    ) {
+      state.overHiddenTray = highlight;
+      state.targetId = null;
+      state.requestedPlacement = null;
+      state.placement = null;
+      state.dropOnEmptyGrid = false;
+      dragPreviewResized.value = [];
+      updatePreviewLayout(props.widgets, state.widgetId);
+    }
     return;
   }
-  state.targetId = nextTargetId;
-  state.requestedPlacement = nextRequestedPlacement;
-  if (nextTargetId && nextRequestedPlacement) {
+  state.overHiddenTray = false;
+
+  const insideGrid = pointInGrid(clientX, clientY);
+  const target =
+    !state.sourceHidden || insideGrid
+      ? findDashboardDropTarget(
+          { x: clientX, y: clientY },
+          dragOriginCandidates,
+          state.widgetId,
+        )
+      : null;
+
+  if (target) {
+    const nextTargetId = target.widgetId;
+    const nextRequestedPlacement = target.placement;
+    if (
+      state.targetId === nextTargetId &&
+      state.requestedPlacement === nextRequestedPlacement &&
+      !state.dropOnEmptyGrid
+    ) {
+      return;
+    }
+    state.targetId = nextTargetId;
+    state.requestedPlacement = nextRequestedPlacement;
+    state.dropOnEmptyGrid = false;
     const preview = buildDashboardDropPreview(
-      props.widgets,
+      dragBaseWidgets,
       state.widgetId,
       nextTargetId,
       nextRequestedPlacement,
@@ -380,8 +448,30 @@ function updateDragTarget(clientX: number, clientY: number) {
     state.placement = preview.placement;
     dragPreviewResized.value = preview.resized;
     updatePreviewLayout(preview.widgets, state.widgetId);
-  } else {
+    return;
+  }
+
+  if (state.sourceHidden && insideGrid) {
+    if (state.dropOnEmptyGrid && state.targetId === null) return;
+    state.targetId = null;
+    state.requestedPlacement = null;
     state.placement = null;
+    state.dropOnEmptyGrid = true;
+    dragPreviewResized.value = [];
+    const sourceWidget = findWidget(state.widgetId);
+    updatePreviewLayout(sourceWidget ? [sourceWidget] : props.widgets, state.widgetId);
+    return;
+  }
+
+  if (
+    state.dropOnEmptyGrid ||
+    state.targetId !== null ||
+    state.requestedPlacement !== null
+  ) {
+    state.targetId = null;
+    state.requestedPlacement = null;
+    state.placement = null;
+    state.dropOnEmptyGrid = false;
     dragPreviewResized.value = [];
     updatePreviewLayout(props.widgets, state.widgetId);
   }
@@ -449,11 +539,25 @@ function handlePointerUp(event: PointerEvent) {
     return;
   }
   updateDragTarget(event.clientX, event.clientY);
+  const sourceId = state.widgetId;
+  if (state.overHiddenTray) {
+    const sourceVisible = props.widgets.some((widget) => widget.widgetId === sourceId);
+    finishInteraction();
+    if (sourceVisible) {
+      emit("toggle", sourceId);
+    }
+    return;
+  }
   const targetId = state.targetId;
   const placement = state.placement;
-  const sourceId = state.widgetId;
+  const sourceHidden = state.sourceHidden;
+  const dropOnEmptyGrid = state.dropOnEmptyGrid;
   const resized = [...dragPreviewResized.value];
   finishInteraction();
+  if (dropOnEmptyGrid && sourceHidden) {
+    emit("toggle", sourceId);
+    return;
+  }
   if (targetId && placement && targetId !== sourceId) {
     for (const adjustment of resized) {
       if (widgetSpan(adjustment.widgetId) !== adjustment.span) {
@@ -461,6 +565,9 @@ function handlePointerUp(event: PointerEvent) {
       }
     }
     emit("reorder", sourceId, targetId, placement);
+    if (sourceHidden) {
+      emit("toggle", sourceId);
+    }
   }
 }
 
@@ -482,164 +589,152 @@ function onResizeKeydown(widgetId: DashboardWidgetId, event: KeyboardEvent) {
   }
 }
 
-function onWidthChange(widgetId: DashboardWidgetId, event: Event) {
-  const value = Number((event.target as HTMLSelectElement).value);
-  if (value === 1 || value === 2 || value === 3) {
-    emit("resize", widgetId, value);
-  }
-}
-
-function moveVisibleWidget(widgetId: DashboardWidgetId, direction: -1 | 1) {
-  if (!props.editMode) return;
-  const index = props.widgets.findIndex((widget) => widget.widgetId === widgetId);
-  if (index < 0) return;
-  const neighbor = props.widgets[index + direction];
-  if (!neighbor) return;
-  emit("reorder", widgetId, neighbor.widgetId, direction < 0 ? "before" : "after");
-}
-
 onBeforeUnmount(() => {
   finishInteraction();
 });
 </script>
 
 <template>
-  <section
-    ref="gridRef"
-    class="dashboard-grid"
-    :class="{
-      'dashboard-grid--editing': props.editMode,
-      'dashboard-grid--dragging': Boolean(dragState),
-      'dashboard-grid--resizing': Boolean(resizeState),
-    }"
-    aria-label="Household summary"
-  >
-    <div
-      v-for="(widget, index) in displayWidgets"
-      :key="widget.widgetId"
-      class="dashboard-widget"
-      :class="[
-        `dashboard-widget--span-${widget.span}`,
-        {
-          'dashboard-widget--editing': props.editMode,
-          'dashboard-widget--dragging': dragState?.widgetId === widget.widgetId,
-          'dashboard-widget--drop-before':
-            dragState?.targetId === widget.widgetId && dragState.placement === 'before',
-          'dashboard-widget--drop-after':
-            dragState?.targetId === widget.widgetId && dragState.placement === 'after',
-          'dashboard-widget--resizing': resizeState?.widgetId === widget.widgetId,
-          'dashboard-widget--auto-resized': isPreviewResized(widget.widgetId),
-        },
-      ]"
-      :style="{ '--widget-span': widget.span }"
-      :data-widget-id="widget.widgetId"
-      :data-span="widget.span"
-    >
-      <div class="dashboard-widget__content">
-        <component :is="getDashboardWidgetDefinition(widget.widgetId).component" />
-      </div>
-
-      <template v-if="props.editMode">
-        <div
-          class="dashboard-widget__drag-handle"
-          aria-hidden="true"
-          title="Drag to reorder"
-          @pointerdown="startDrag(widget.widgetId, $event)"
-        >
-          <Icon name="grip" :size="16" />
-        </div>
-        <button
-          type="button"
-          class="dashboard-widget__resize-handle"
-          :aria-label="`Resize ${widgetTitle(widget.widgetId)} width (currently ${widgetWidthLabel(widget.span)})`"
-          :title="`${widgetWidthLabel(widget.span)} — drag or use arrow keys`"
-          @pointerdown.stop="startResize(widget.widgetId, $event)"
-          @keydown="onResizeKeydown(widget.widgetId, $event)"
-        >
-          <Icon name="resize" :size="14" />
-        </button>
-        <span
-          v-if="dragState?.widgetId === widget.widgetId"
-          class="dashboard-widget__drop-slot-label"
-          aria-hidden="true"
-        >
-          Drop here
-        </span>
-        <span
-          v-if="resizeState?.widgetId === widget.widgetId"
-          class="dashboard-widget__resize-badge"
-          aria-hidden="true"
-        >
-          {{ widgetWidthLabel(resizeState.span) }}
-        </span>
-        <span
-          v-else-if="isPreviewResized(widget.widgetId)"
-          class="dashboard-widget__auto-resize-badge"
-          aria-hidden="true"
-        >
-          Resized to {{ widgetWidthLabel(widget.span) }}
-        </span>
-      </template>
-
-      <div v-if="props.editMode" class="dashboard-widget__edit-controls">
-        <button
-          type="button"
-          class="hhb-btn hhb-btn--secondary hhb-btn--sm"
-          :aria-label="`Hide ${widgetTitle(widget.widgetId)}`"
-          @click="emit('toggle', widget.widgetId)"
-        >
-          <Icon name="eye-off" :size="14" />
-          Hide
-        </button>
-        <button
-          type="button"
-          class="hhb-btn hhb-btn--secondary hhb-btn--sm"
-          :disabled="index === 0"
-          :aria-label="`Move ${widgetTitle(widget.widgetId)} up`"
-          @click="moveVisibleWidget(widget.widgetId, -1)"
-        >
-          <Icon name="arrow-up" :size="14" />
-        </button>
-        <button
-          type="button"
-          class="hhb-btn hhb-btn--secondary hhb-btn--sm"
-          :disabled="index === displayWidgets.length - 1"
-          :aria-label="`Move ${widgetTitle(widget.widgetId)} down`"
-          @click="moveVisibleWidget(widget.widgetId, 1)"
-        >
-          <Icon name="arrow-down" :size="14" />
-        </button>
-        <label
-          :for="`dashboard-span-${widget.widgetId}`"
-          class="dashboard-widget__width-label"
-        >
-          Width
-        </label>
-        <select
-          :id="`dashboard-span-${widget.widgetId}`"
-          class="dashboard-widget__width-select"
-          :value="widget.span"
-          :aria-label="`Width for ${widgetTitle(widget.widgetId)}`"
-          @change="onWidthChange(widget.widgetId, $event)"
-        >
-          <option :value="1">1 column</option>
-          <option :value="2">2 columns</option>
-          <option :value="3">3 columns</option>
-        </select>
-      </div>
-    </div>
-
-    <div
-      v-if="dragState"
-      class="dashboard-drag-ghost"
-      :style="{
-        transform: `translate3d(${dragState.pointerX + 16}px, ${dragState.pointerY + 16}px, 0)`,
+  <div class="dashboard-grid-shell">
+    <section
+      ref="gridRef"
+      class="dashboard-grid"
+      :class="{
+        'dashboard-grid--editing': props.editMode,
+        'dashboard-grid--empty': props.editMode && displayWidgets.length === 0,
+        'dashboard-grid--dragging': Boolean(dragState),
+        'dashboard-grid--resizing': Boolean(resizeState),
       }"
-      aria-hidden="true"
+      aria-label="Household summary"
     >
-      <Icon name="grip" :size="16" />
-      <span class="dashboard-drag-ghost__title">{{ widgetTitle(dragState.widgetId) }}</span>
-      <span class="dashboard-drag-ghost__width">{{ widgetWidthLabel(widgetSpan(dragState.widgetId)) }}</span>
+      <div
+        v-for="widget in displayWidgets"
+        :key="widget.widgetId"
+        class="dashboard-widget"
+        :class="[
+          `dashboard-widget--span-${widget.span}`,
+          {
+            'dashboard-widget--editing': props.editMode,
+            'dashboard-widget--dragging': dragState?.widgetId === widget.widgetId,
+            'dashboard-widget--drop-before':
+              dragState?.targetId === widget.widgetId && dragState.placement === 'before',
+            'dashboard-widget--drop-after':
+              dragState?.targetId === widget.widgetId && dragState.placement === 'after',
+            'dashboard-widget--resizing': resizeState?.widgetId === widget.widgetId,
+            'dashboard-widget--auto-resized': isPreviewResized(widget.widgetId),
+          },
+        ]"
+        :style="{ '--widget-span': widget.span }"
+        :data-widget-id="widget.widgetId"
+        :data-span="widget.span"
+      >
+        <div class="dashboard-widget__content">
+          <component :is="getDashboardWidgetDefinition(widget.widgetId).component" />
+        </div>
+
+        <template v-if="props.editMode">
+          <div
+            class="dashboard-widget__drag-handle"
+            aria-hidden="true"
+            title="Drag to reorder"
+            @pointerdown="startDrag(widget.widgetId, $event)"
+          >
+            <Icon name="grip" :size="16" />
+          </div>
+          <button
+            type="button"
+            class="dashboard-widget__resize-handle"
+            :aria-label="`Resize ${widgetTitle(widget.widgetId)} width (currently ${widgetWidthLabel(widget.span)})`"
+            :title="`${widgetWidthLabel(widget.span)} — drag or use arrow keys`"
+            @pointerdown.stop="startResize(widget.widgetId, $event)"
+            @keydown="onResizeKeydown(widget.widgetId, $event)"
+          >
+            <Icon name="resize" :size="14" />
+          </button>
+          <span
+            v-if="dragState?.widgetId === widget.widgetId"
+            class="dashboard-widget__drop-slot-label"
+            aria-hidden="true"
+          >
+            Drop here
+          </span>
+          <span
+            v-if="resizeState?.widgetId === widget.widgetId"
+            class="dashboard-widget__resize-badge"
+            aria-hidden="true"
+          >
+            {{ widgetWidthLabel(resizeState.span) }}
+          </span>
+          <span
+            v-else-if="isPreviewResized(widget.widgetId)"
+            class="dashboard-widget__auto-resize-badge"
+            aria-hidden="true"
+          >
+            Resized to {{ widgetWidthLabel(widget.span) }}
+          </span>
+        </template>
+      </div>
+
+      <div
+        v-if="dragState"
+        class="dashboard-drag-ghost"
+        :style="{
+          transform: `translate3d(${dragState.pointerX + 16}px, ${dragState.pointerY + 16}px, 0)`,
+        }"
+        aria-hidden="true"
+      >
+        <Icon name="grip" :size="16" />
+        <span class="dashboard-drag-ghost__title">{{ widgetTitle(dragState.widgetId) }}</span>
+        <span class="dashboard-drag-ghost__width">{{ widgetWidthLabel(widgetSpan(dragState.widgetId)) }}</span>
+      </div>
+    </section>
+
+    <div
+      v-if="props.editMode"
+      ref="hiddenTrayRef"
+      class="dashboard-hidden-tray"
+      :class="{
+        'dashboard-hidden-tray--drop-active': dragState?.overHiddenTray,
+        'dashboard-hidden-tray--empty': props.hiddenWidgets.length === 0,
+        'dashboard-hidden-tray--floating': Boolean(dragState) && !dragState?.sourceHidden,
+      }"
+      role="group"
+      aria-label="Hidden widgets"
+    >
+      <div class="dashboard-hidden-tray__header">
+        <span class="dashboard-hidden-tray__title">Hidden widgets</span>
+        <span class="dashboard-hidden-tray__hint">
+          {{
+            dragState?.overHiddenTray
+              ? "Release to hide"
+              : props.hiddenWidgets.length > 0
+                ? "Drag a hidden widget into the grid to show it, or drag a card here to hide it"
+                : "Drag a card here to hide it"
+          }}
+        </span>
+      </div>
+      <div
+        v-if="props.hiddenWidgets.length > 0"
+        class="dashboard-hidden-tray__items"
+        role="list"
+      >
+        <div
+          v-for="hidden in props.hiddenWidgets"
+          :key="hidden.widgetId"
+          class="dashboard-hidden-tray__item"
+          role="listitem"
+          :data-widget-id="hidden.widgetId"
+        >
+          <div
+            class="dashboard-hidden-tray__chip"
+            @pointerdown="startDrag(hidden.widgetId, $event)"
+          >
+            <Icon name="grip" :size="14" />
+            <span class="dashboard-hidden-tray__name">{{ widgetTitle(hidden.widgetId) }}</span>
+            <span class="dashboard-hidden-tray__width">{{ widgetWidthLabel(hidden.span) }}</span>
+          </div>
+        </div>
+      </div>
     </div>
-  </section>
+  </div>
 </template>

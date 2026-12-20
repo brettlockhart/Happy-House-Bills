@@ -238,6 +238,103 @@ async function changeSpan(wrapper: ReturnType<typeof mount>, widgetId: string, s
   await nextTick();
 }
 
+function setHiddenTrayRect(wrapper: ReturnType<typeof mount>) {
+  const tray = wrapper.find(".dashboard-hidden-tray").element as HTMLElement;
+  tray.getBoundingClientRect = () => makeRect(0, 500, 900, 120);
+}
+
+async function dragWidgetToHiddenTray(
+  wrapper: ReturnType<typeof mount>,
+  widgetId: string,
+  options: { release?: boolean } = {},
+) {
+  setGridRects(wrapper);
+  setHiddenTrayRect(wrapper);
+  const handle = wrapper.find(
+    `.dashboard-widget[data-widget-id="${widgetId}"] .dashboard-widget__drag-handle`,
+  );
+  handle.element.dispatchEvent(
+    new MouseEvent("pointerdown", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 50,
+      clientY: 50,
+      button: 0,
+    }),
+  );
+  handle.element.dispatchEvent(
+    new MouseEvent("pointermove", { bubbles: true, clientX: 100, clientY: 550 }),
+  );
+  await nextTick();
+  if (options.release === false) return;
+  handle.element.dispatchEvent(
+    new MouseEvent("pointerup", { bubbles: true, clientX: 100, clientY: 550 }),
+  );
+  await nextTick();
+}
+
+async function dragHiddenWidgetToTarget(
+  wrapper: ReturnType<typeof mount>,
+  hiddenWidgetId: string,
+  targetWidgetId: string,
+  placement: "before" | "after",
+) {
+  setGridRects(wrapper);
+  setHiddenTrayRect(wrapper);
+  const chip = wrapper.find(
+    `.dashboard-hidden-tray__item[data-widget-id="${hiddenWidgetId}"] .dashboard-hidden-tray__chip`,
+  );
+  const target = wrapper.find(`.dashboard-widget[data-widget-id="${targetWidgetId}"]`).element as HTMLElement;
+  const rect = target.getBoundingClientRect();
+  const clientX = placement === "before" ? rect.left + rect.width * 0.25 : rect.left + rect.width * 0.75;
+  const clientY = rect.top + rect.height / 2;
+  chip.element.dispatchEvent(
+    new MouseEvent("pointerdown", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 50,
+      clientY: 550,
+      button: 0,
+    }),
+  );
+  chip.element.dispatchEvent(
+    new MouseEvent("pointermove", { bubbles: true, clientX, clientY }),
+  );
+  await nextTick();
+  chip.element.dispatchEvent(
+    new MouseEvent("pointerup", { bubbles: true, clientX, clientY }),
+  );
+  await nextTick();
+}
+
+async function dragHiddenWidgetToEmptyGrid(
+  wrapper: ReturnType<typeof mount>,
+  hiddenWidgetId: string,
+) {
+  setGridRects(wrapper);
+  setHiddenTrayRect(wrapper);
+  const chip = wrapper.find(
+    `.dashboard-hidden-tray__item[data-widget-id="${hiddenWidgetId}"] .dashboard-hidden-tray__chip`,
+  );
+  chip.element.dispatchEvent(
+    new MouseEvent("pointerdown", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 50,
+      clientY: 550,
+      button: 0,
+    }),
+  );
+  chip.element.dispatchEvent(
+    new MouseEvent("pointermove", { bubbles: true, clientX: 100, clientY: 100 }),
+  );
+  await nextTick();
+  chip.element.dispatchEvent(
+    new MouseEvent("pointerup", { bubbles: true, clientX: 100, clientY: 100 }),
+  );
+  await nextTick();
+}
+
 describe("Dashboard page", () => {
   beforeEach(() => {
     mockBalance.value = 25;
@@ -412,6 +509,8 @@ describe("Dashboard page", () => {
 
   it("exposes disabled reorder controls at the list boundaries", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "List");
+    await flushPromises();
     await clickButton(wrapper, "Edit dashboard");
 
     expect(
@@ -1024,24 +1123,22 @@ describe("Dashboard page", () => {
     expect(wrapper.find(".dashboard-grid-editor").exists()).toBe(false);
     await clickButton(wrapper, "Edit dashboard");
     expect(wrapper.find(".dashboard-grid-editor").exists()).toBe(true);
-    expect(wrapper.findAll(".dashboard-grid-editor__item")).toHaveLength(0);
+    expect(wrapper.find(".dashboard-widget__edit-controls").exists()).toBe(false);
+    expect(wrapper.findAll(".dashboard-hidden-tray__item")).toHaveLength(0);
 
-    await clickButtonByLabel(wrapper, "Hide Upcoming bills");
+    await dragWidgetToHiddenTray(wrapper, "upcoming-bills");
     expect(wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').exists()).toBe(false);
     expect(
-      wrapper.find('.dashboard-grid-editor__item[data-widget-id="upcoming-bills"]').text(),
-    ).toContain("Hidden");
-    expect(findButtonByLabel(wrapper, "Show Upcoming bills").exists()).toBe(true);
+      wrapper.find('.dashboard-hidden-tray__item[data-widget-id="upcoming-bills"]').text(),
+    ).toContain("Upcoming bills");
 
-    await clickButtonByLabel(wrapper, "Move Recent activity up");
-    expect(widgetOrder(wrapper)).toEqual([
-      "balance",
-      "monthly-spend",
-      "recent-activity",
-      "needs-attention",
-    ]);
-
-    await changeSpan(wrapper, "balance", "2");
+    const resizeHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-handle',
+    );
+    resizeHandle.element.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
+    await nextTick();
     expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
       "dashboard-widget--span-2",
     );
@@ -1058,8 +1155,8 @@ describe("Dashboard page", () => {
     expect(payload.widgets.map((widget) => widget.widgetId)).toEqual([
       "balance",
       "monthly-spend",
-      "recent-activity",
       "needs-attention",
+      "recent-activity",
       "upcoming-bills",
     ]);
     expect(payload.widgets.find((widget) => widget.widgetId === "balance")?.span).toBe(2);
@@ -1069,10 +1166,109 @@ describe("Dashboard page", () => {
     expect(wrapper.find(".dashboard-grid-editor").exists()).toBe(false);
   });
 
+  it("hides cards by dragging them to the hidden tray and shows them again by dragging back", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+
+    await dragWidgetToHiddenTray(wrapper, "upcoming-bills", { release: false });
+    expect(wrapper.find(".dashboard-hidden-tray").classes()).toEqual(
+      expect.arrayContaining([
+        "dashboard-hidden-tray--drop-active",
+        "dashboard-hidden-tray--floating",
+      ]),
+    );
+    expect(wrapper.find(".dashboard-hidden-tray").text()).toContain("Release to hide");
+
+    const dragHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="upcoming-bills"] .dashboard-widget__drag-handle',
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointerup", { bubbles: true, clientX: 100, clientY: 550 }),
+    );
+    await nextTick();
+
+    expect(wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').exists()).toBe(false);
+    expect(
+      wrapper.find('.dashboard-hidden-tray__item[data-widget-id="upcoming-bills"]').exists(),
+    ).toBe(true);
+
+    await dragHiddenWidgetToTarget(wrapper, "upcoming-bills", "needs-attention", "before");
+    expect(wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').exists()).toBe(true);
+    expect(
+      wrapper.find('.dashboard-hidden-tray__item[data-widget-id="upcoming-bills"]').exists(),
+    ).toBe(false);
+    expect(widgetOrder(wrapper)).toEqual([
+      "balance",
+      "monthly-spend",
+      "upcoming-bills",
+      "needs-attention",
+      "recent-activity",
+    ]);
+  });
+
+  it("auto-shrinks a target when dragging a hidden widget back into the grid", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    await dragWidgetToHiddenTray(wrapper, "balance");
+
+    await dragHiddenWidgetToTarget(wrapper, "balance", "recent-activity", "after");
+
+    expect(widgetOrder(wrapper)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+      "balance",
+      "upcoming-bills",
+    ]);
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
+    ).toContain("dashboard-widget--span-2");
+    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').exists()).toBe(true);
+  });
+
+  it("cancels a hidden widget drag without showing or resizing it", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    await dragWidgetToHiddenTray(wrapper, "balance");
+
+    setGridRects(wrapper);
+    setHiddenTrayRect(wrapper);
+    const chip = wrapper.find(
+      '.dashboard-hidden-tray__item[data-widget-id="balance"] .dashboard-hidden-tray__chip',
+    );
+    chip.element.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 550,
+        button: 0,
+      }),
+    );
+    chip.element.dispatchEvent(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 675, clientY: 176 }),
+    );
+    await nextTick();
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
+    ).toContain("dashboard-widget--span-2");
+
+    chip.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    await nextTick();
+
+    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').exists()).toBe(false);
+    expect(
+      wrapper.find('.dashboard-hidden-tray__item[data-widget-id="balance"]').exists(),
+    ).toBe(true);
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
+    ).toContain("dashboard-widget--span-3");
+  });
+
   it("discards unsaved edits on cancel", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
-    await clickButtonByLabel(wrapper, "Hide Household balance");
+    await dragWidgetToHiddenTray(wrapper, "balance");
     expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').exists()).toBe(false);
 
     await clickButton(wrapper, "Cancel");
@@ -1085,8 +1281,17 @@ describe("Dashboard page", () => {
   it("resets to the default layout", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
-    await clickButtonByLabel(wrapper, "Hide Household balance");
-    await changeSpan(wrapper, "balance", "3");
+    await dragWidgetToHiddenTray(wrapper, "balance");
+    const resizeHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="recent-activity"] .dashboard-widget__resize-handle',
+    );
+    resizeHandle.element.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+    );
+    await nextTick();
+    expect(wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes()).toContain(
+      "dashboard-widget--span-2",
+    );
 
     await clickButton(wrapper, "Reset to default");
     await flushPromises();
@@ -1100,49 +1305,12 @@ describe("Dashboard page", () => {
       "recent-activity",
       "upcoming-bills",
     ]);
-    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
-      "dashboard-widget--span-1",
+    expect(wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes()).toContain(
+      "dashboard-widget--span-3",
     );
   });
 
-  it("supports reordering and resizing hidden widgets from the grid hidden tray", async () => {
-    const wrapper = mount(Dashboard, { global: { stubs } });
-    await clickButton(wrapper, "Edit dashboard");
-    await clickButtonByLabel(wrapper, "Hide Household balance");
-
-    const hiddenItem = wrapper.find(
-      '.dashboard-grid-editor__item[data-widget-id="balance"]',
-    );
-    expect(hiddenItem.exists()).toBe(true);
-    expect(hiddenItem.text()).toContain("Hidden");
-
-    await clickButtonByLabel(wrapper, "Move Household balance down");
-    await changeSpan(wrapper, "balance", "2");
-    expect(
-      (wrapper.find("#dashboard-span-balance").element as HTMLSelectElement).value,
-    ).toBe("2");
-
-    await clickButton(wrapper, "Save");
-    await flushPromises();
-
-    const payload = mockSaveMutate.mock.calls[0]?.[0] as {
-      widgets: Array<{ widgetId: string; visible: boolean; span: number }>;
-    };
-    expect(payload.widgets.map((widget) => widget.widgetId)).toEqual([
-      "monthly-spend",
-      "balance",
-      "needs-attention",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
-    expect(payload.widgets.find((widget) => widget.widgetId === "balance")).toEqual({
-      widgetId: "balance",
-      visible: false,
-      span: 2,
-    });
-  });
-
-  it("keeps the edit control reachable when every widget is hidden", async () => {
+  it("keeps the grid edit mode reachable when every widget is hidden", async () => {
     mockLayoutData.value = {
       widgets: createDefaultLayout().map((widget) => ({ ...widget, visible: false })),
     };
@@ -1153,9 +1321,16 @@ describe("Dashboard page", () => {
     expect(wrapper.text()).toContain("No widgets are visible");
 
     await clickButton(wrapper, "Edit dashboard");
-    const items = wrapper.findAll(".dashboard-grid-editor__item");
+    const items = wrapper.findAll(".dashboard-hidden-tray__item");
     expect(items).toHaveLength(5);
-    expect(items.every((item) => item.text().includes("Hidden"))).toBe(true);
+    expect(items.map((item) => item.text())).toEqual(
+      expect.arrayContaining([expect.stringContaining("Household balance")]),
+    );
+    expect(wrapper.find(".dashboard-grid").classes()).toContain("dashboard-grid--empty");
+
+    await dragHiddenWidgetToEmptyGrid(wrapper, "balance");
+    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').exists()).toBe(true);
+    expect(wrapper.find(".dashboard-grid").classes()).not.toContain("dashboard-grid--empty");
   });
 
   it("switches between grid and list views and persists the selection", async () => {
@@ -1182,7 +1357,7 @@ describe("Dashboard page", () => {
     expect(wrapper.find(".dashboard-grid").exists()).toBe(true);
   });
 
-  it("shows only the grid edit mode in grid view and keeps keyboard controls", async () => {
+  it("shows only the grid edit mode in grid view", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
 

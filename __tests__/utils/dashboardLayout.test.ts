@@ -322,6 +322,9 @@ describe("dashboard layout styles", () => {
     expect(css).toMatch(/\.dashboard-drag-ghost\s*\{/);
     expect(css).toMatch(/\.dashboard-list\s*\{/);
     expect(css).toMatch(/\.dashboard-card__hint \+ \.dashboard-card__link\s*\{/);
+    expect(css).toMatch(/\.dashboard-grid--editing\s*\{[^}]*min-height:/s);
+    expect(css).toMatch(/\.dashboard-grid--editing\.dashboard-grid--empty\s*\{/);
+    expect(css).toMatch(/\.dashboard-hidden-tray--floating\s*\{[^}]*position:\s*fixed/s);
   });
 });
 
