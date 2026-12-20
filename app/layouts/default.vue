@@ -5,6 +5,7 @@ import FlyoutMenu from "~/components/FlyoutMenu.vue";
 import HouseholdSwitcher from "~/components/HouseholdSwitcher.vue";
 import CommandPalette from "~/components/CommandPalette.vue";
 import ExpenseDialogHost from "~/components/ExpenseDialogHost.vue";
+import VerifyEmailBanner from "~/components/VerifyEmailBanner.vue";
 import Icon from "~/components/Icon.vue";
 import { useExpenseDialog } from "~/composables/useExpenseDialog";
 
@@ -269,6 +270,7 @@ if (typeof document !== "undefined") {
       <!-- Main content (centered, max-width 900px) -->
       <main id="hhb-main-content" class="hhb-app-main" tabindex="-1">
         <div class="hhb-content">
+          <VerifyEmailBanner />
           <slot />
         </div>
       </main>
