@@ -619,6 +619,11 @@ img { max-width: 100%; display: block; }
 
 .hhb-flyout--teleported {
   position: fixed;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  margin: 0;
   z-index: var(--hhb-z-dropdown);
   box-shadow: var(--hhb-shadow-xl);
   max-height: 70vh;
