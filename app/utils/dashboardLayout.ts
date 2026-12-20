@@ -41,6 +41,17 @@ export type DashboardWidgetLayout = DashboardWidgetState;
 export type DashboardWidgetPlacement = "before" | "after";
 export type { DashboardView, DashboardWidgetDefault, DashboardWidgetId, DashboardWidgetSpan };
 
+export interface DashboardWidgetResizeAdjustment {
+  widgetId: DashboardWidgetId;
+  span: DashboardWidgetSpan;
+}
+
+export interface DashboardDropPreview {
+  widgets: DashboardWidgetLayout[];
+  resized: DashboardWidgetResizeAdjustment[];
+  placement: DashboardWidgetPlacement;
+}
+
 export function createDefaultLayout(): DashboardWidgetLayout[] {
   return createDefaultDashboardWidgets();
 }
@@ -85,6 +96,86 @@ export function reorderDashboardWidget(
   const insertIndex = placement === "before" ? targetIndexAfterRemoval : targetIndexAfterRemoval + 1;
   next.splice(insertIndex, 0, source);
   return next;
+}
+
+export function computeDashboardWidgetRows(
+  widgets: readonly DashboardWidgetLayout[],
+  columns = 3,
+): Map<DashboardWidgetId, number> {
+  const rows = new Map<DashboardWidgetId, number>();
+  let row = 0;
+  let usedColumns = 0;
+  for (const widget of widgets) {
+    if (usedColumns + widget.span > columns) {
+      row += 1;
+      usedColumns = 0;
+    }
+    rows.set(widget.widgetId, row);
+    usedColumns += widget.span;
+    if (usedColumns >= columns) {
+      row += 1;
+      usedColumns = 0;
+    }
+  }
+  return rows;
+}
+
+export function buildDashboardDropPreview(
+  layout: readonly DashboardWidgetLayout[],
+  sourceId: DashboardWidgetId,
+  targetId: DashboardWidgetId,
+  placement: DashboardWidgetPlacement,
+  options: { allowTargetResize?: boolean } = {},
+): DashboardDropPreview {
+  const allowTargetResize = options.allowTargetResize ?? true;
+  const source = layout.find((widget) => widget.widgetId === sourceId);
+  const target = layout.find((widget) => widget.widgetId === targetId);
+  if (!source || !target || sourceId === targetId) {
+    return {
+      widgets: cloneDashboardLayout(layout),
+      resized: [],
+      placement,
+    };
+  }
+
+  const buildForPlacement = (nextPlacement: DashboardWidgetPlacement) => {
+    const reordered = reorderDashboardWidget(layout, sourceId, targetId, nextPlacement);
+    let targetSpan = target.span;
+    const resized: DashboardWidgetResizeAdjustment[] = [];
+    if (allowTargetResize && source.span < 3) {
+      const maxTargetSpan = (3 - source.span) as DashboardWidgetSpan;
+      if (target.span > maxTargetSpan) {
+        targetSpan = maxTargetSpan;
+        resized.push({ widgetId: targetId, span: targetSpan });
+      }
+    }
+    const widgets = reordered.map((widget) =>
+      widget.widgetId === targetId ? { ...widget, span: targetSpan } : widget,
+    );
+    const rows = computeDashboardWidgetRows(widgets);
+    const sharesRow = rows.get(sourceId) === rows.get(targetId);
+    return { widgets, resized, sharesRow };
+  };
+
+  const preferred = buildForPlacement(placement);
+  if (allowTargetResize && !preferred.sharesRow) {
+    const alternativePlacement: DashboardWidgetPlacement =
+      placement === "before" ? "after" : "before";
+    const alternative = buildForPlacement(alternativePlacement);
+    if (alternative.sharesRow) {
+      return {
+        widgets: alternative.widgets,
+        resized: alternative.resized,
+        placement: alternativePlacement,
+      };
+    }
+  }
+
+  return {
+    widgets: preferred.widgets,
+    resized: preferred.resized,
+    placement,
+  };
 }
 
 export function toggleDashboardWidgetVisibility(

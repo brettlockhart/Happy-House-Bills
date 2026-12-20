@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+  buildDashboardDropPreview,
+  computeDashboardWidgetRows,
   createDefaultLayout,
   mergeDashboardLayout,
   moveDashboardWidget,
@@ -182,6 +184,104 @@ describe("layout editing helpers", () => {
     ).toEqual(layout);
   });
 
+  it("computes ordered three-column rows for spans", () => {
+    const rows = computeDashboardWidgetRows(createDefaultLayout());
+    expect(rows.get("balance")).toBe(0);
+    expect(rows.get("monthly-spend")).toBe(0);
+    expect(rows.get("needs-attention")).toBe(0);
+    expect(rows.get("recent-activity")).toBe(1);
+    expect(rows.get("upcoming-bills")).toBe(2);
+  });
+
+  it("shrinks a full-width target to create a shared drop row", () => {
+    const layout = createDefaultLayout();
+    const preview = buildDashboardDropPreview(layout, "balance", "upcoming-bills", "before");
+
+    expect(preview.placement).toBe("before");
+    expect(preview.resized).toEqual([{ widgetId: "upcoming-bills", span: 2 }]);
+    expect(preview.widgets.map((widget) => widget.widgetId)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+      "balance",
+      "upcoming-bills",
+    ]);
+    expect(preview.widgets.find((widget) => widget.widgetId === "upcoming-bills")?.span).toBe(2);
+    const rows = computeDashboardWidgetRows(preview.widgets);
+    expect(rows.get("balance")).toBe(rows.get("upcoming-bills"));
+  });
+
+  it("switches drop side when needed so a resized target and source share a row", () => {
+    const layout = createDefaultLayout();
+    const preview = buildDashboardDropPreview(layout, "balance", "recent-activity", "before");
+
+    expect(preview.placement).toBe("after");
+    expect(preview.resized).toEqual([{ widgetId: "recent-activity", span: 2 }]);
+    expect(preview.widgets.map((widget) => widget.widgetId)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+      "balance",
+      "upcoming-bills",
+    ]);
+    const rows = computeDashboardWidgetRows(preview.widgets);
+    expect(rows.get("balance")).toBe(rows.get("recent-activity"));
+  });
+
+  it("shrinks a two-column target for a two-column source and leaves three-column sources alone", () => {
+    const layout = [
+      { widgetId: "balance", visible: true, span: 2 },
+      { widgetId: "monthly-spend", visible: true, span: 2 },
+      { widgetId: "needs-attention", visible: true, span: 3 },
+    ] as const;
+
+    const twoColumnPreview = buildDashboardDropPreview(
+      layout,
+      "monthly-spend",
+      "needs-attention",
+      "after",
+    );
+    expect(twoColumnPreview.resized).toEqual([
+      { widgetId: "needs-attention", span: 1 },
+    ]);
+
+    const threeColumnLayout = [
+      { widgetId: "balance", visible: true, span: 3 },
+      { widgetId: "monthly-spend", visible: true, span: 3 },
+    ] as const;
+    const threeColumnPreview = buildDashboardDropPreview(
+      threeColumnLayout,
+      "monthly-spend",
+      "balance",
+      "after",
+    );
+    expect(threeColumnPreview.resized).toEqual([]);
+  });
+
+  it("can disable target resizing for single-column mobile layouts", () => {
+    const layout = createDefaultLayout();
+    const upcomingPreview = buildDashboardDropPreview(
+      layout,
+      "balance",
+      "upcoming-bills",
+      "before",
+      { allowTargetResize: false },
+    );
+
+    expect(upcomingPreview.resized).toEqual([]);
+    expect(upcomingPreview.widgets.find((widget) => widget.widgetId === "upcoming-bills")?.span).toBe(3);
+
+    const recentPreview = buildDashboardDropPreview(
+      layout,
+      "balance",
+      "recent-activity",
+      "before",
+      { allowTargetResize: false },
+    );
+    expect(recentPreview.placement).toBe("before");
+    expect(recentPreview.resized).toEqual([]);
+  });
+
   it("toggles visibility and updates valid spans only", () => {
     const layout = createDefaultLayout();
     const hidden = toggleDashboardWidgetVisibility(layout, "balance");
@@ -200,7 +300,7 @@ describe("dashboard layout styles", () => {
     const css = readFileSync(resolve(process.cwd(), "app/assets/css/base.css"), "utf8");
 
     expect(css).toMatch(/\.dashboard-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,/s);
-    expect(css).toMatch(/\.dashboard-grid\s*\{[^}]*grid-auto-flow:\s*dense/s);
+    expect(css).toMatch(/\.dashboard-grid\s*\{[^}]*grid-auto-flow:\s*row/s);
     expect(css).toMatch(
       /@media\s*\(max-width:\s*800px\)\s*\{[\s\S]*?\.dashboard-grid\s*\{[^}]*grid-template-columns:\s*1fr/s,
     );

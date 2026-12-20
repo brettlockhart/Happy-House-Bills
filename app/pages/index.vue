@@ -135,6 +135,7 @@ watch([editMode, view], async (values, previousValues) => {
       :edit-mode="editMode"
       @reorder="reorderWidget"
       @resize="setWidgetSpan"
+      @toggle="toggleWidget"
     />
     <DashboardWidgetList v-else :widgets="visibleWidgets" />
 

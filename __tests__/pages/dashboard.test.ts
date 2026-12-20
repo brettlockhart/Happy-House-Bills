@@ -557,6 +557,194 @@ describe("Dashboard page", () => {
     }
   });
 
+  it("resizes a full-width target to create a shared drop row while dragging", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    setGridRects(wrapper);
+
+    const dragHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 50,
+        button: 0,
+      }),
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointermove", {
+        bubbles: true,
+        clientX: 600,
+        clientY: 170,
+      }),
+    );
+    await nextTick();
+
+    expect(widgetOrder(wrapper)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+      "balance",
+      "upcoming-bills",
+    ]);
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
+    ).toEqual(expect.arrayContaining(["dashboard-widget--span-2", "dashboard-widget--drop-after"]));
+    expect(wrapper.find(".dashboard-widget__auto-resize-badge").text()).toBe(
+      "Resized to 2 columns",
+    );
+    expect(wrapper.find(".dashboard-widget__drop-slot-label").text()).toBe("Drop here");
+
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointerup", {
+        bubbles: true,
+        clientX: 600,
+        clientY: 170,
+      }),
+    );
+    await nextTick();
+
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
+    ).toContain("dashboard-widget--span-2");
+    expect(widgetOrder(wrapper)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+      "balance",
+      "upcoming-bills",
+    ]);
+
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+
+    expect(mockSaveMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        view: "grid",
+        widgets: expect.arrayContaining([
+          { widgetId: "recent-activity", visible: true, span: 2 },
+          { widgetId: "balance", visible: true, span: 1 },
+        ]),
+      }),
+    );
+  });
+
+  it("animates cards from their previous positions when the preview layout changes", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    setGridRects(wrapper);
+
+    const previewRects: Record<string, DOMRect> = {
+      balance: makeRect(600, 0, 280, 100),
+      "monthly-spend": makeRect(0, 0, 280, 100),
+      "needs-attention": makeRect(300, 0, 280, 100),
+      "recent-activity": makeRect(0, 116, 900, 120),
+      "upcoming-bills": makeRect(0, 252, 900, 120),
+    };
+    const initialRects = new Map<string, DOMRect>();
+    const elements: Array<{ element: HTMLElement; widgetId: string }> = [];
+    for (const widget of wrapper.findAll(".dashboard-widget")) {
+      const widgetId = widget.attributes("data-widget-id") ?? "";
+      const element = widget.element as HTMLElement;
+      initialRects.set(widgetId, element.getBoundingClientRect());
+      elements.push({ element, widgetId });
+    }
+    let previewed = false;
+    for (const { element, widgetId } of elements) {
+      const initialRect = initialRects.get(widgetId) ?? makeRect(0, 0, 280, 100);
+      const previewRect = previewRects[widgetId] ?? initialRect;
+      element.getBoundingClientRect = () => (previewed ? previewRect : initialRect);
+    }
+
+    const animateSpy = vi.fn(() => ({
+      cancel: vi.fn(),
+      addEventListener: vi.fn(),
+    }));
+    const elementPrototype = HTMLElement.prototype as unknown as { animate?: unknown };
+    const originalAnimate = elementPrototype.animate;
+    elementPrototype.animate = animateSpy;
+    try {
+      const dragHandle = wrapper.find(
+        '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
+      );
+      dragHandle.element.dispatchEvent(
+        new MouseEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 50,
+          clientY: 50,
+          button: 0,
+        }),
+      );
+      dragHandle.element.dispatchEvent(
+        new MouseEvent("pointermove", { bubbles: true, clientX: 850, clientY: 50 }),
+      );
+      previewed = true;
+      await nextTick();
+      await nextTick();
+
+      expect(animateSpy).toHaveBeenCalled();
+      const frames = animateSpy.mock.calls[0]?.[0] as Array<{ transform?: string }> | undefined;
+      const options = animateSpy.mock.calls[0]?.[1] as { duration?: number } | undefined;
+      expect(frames?.[0]?.transform).toContain("translate(");
+      expect(frames?.[0]?.transform).not.toBe("translate(0px, 0px)");
+      expect(options?.duration).toBe(220);
+
+      dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+      await nextTick();
+    } finally {
+      if (originalAnimate === undefined) {
+        delete elementPrototype.animate;
+      } else {
+        elementPrototype.animate = originalAnimate;
+      }
+    }
+  });
+
+  it("restores an auto-resized target when a drag is cancelled", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    setGridRects(wrapper);
+
+    const dragHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 50,
+        button: 0,
+      }),
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 600, clientY: 170 }),
+    );
+    await nextTick();
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
+    ).toContain("dashboard-widget--span-2");
+
+    dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    await nextTick();
+
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').classes(),
+    ).toContain("dashboard-widget--span-3");
+    expect(widgetOrder(wrapper)).toEqual([
+      "balance",
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+    expect(wrapper.find(".dashboard-widget__auto-resize-badge").exists()).toBe(false);
+  });
+
   it("cancels an in-progress drag without reordering", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
@@ -836,7 +1024,7 @@ describe("Dashboard page", () => {
     expect(wrapper.find(".dashboard-grid-editor").exists()).toBe(false);
     await clickButton(wrapper, "Edit dashboard");
     expect(wrapper.find(".dashboard-grid-editor").exists()).toBe(true);
-    expect(wrapper.findAll(".dashboard-grid-editor__item")).toHaveLength(5);
+    expect(wrapper.findAll(".dashboard-grid-editor__item")).toHaveLength(0);
 
     await clickButtonByLabel(wrapper, "Hide Upcoming bills");
     expect(wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').exists()).toBe(false);
@@ -915,6 +1103,43 @@ describe("Dashboard page", () => {
     expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
       "dashboard-widget--span-1",
     );
+  });
+
+  it("supports reordering and resizing hidden widgets from the grid hidden tray", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    await clickButtonByLabel(wrapper, "Hide Household balance");
+
+    const hiddenItem = wrapper.find(
+      '.dashboard-grid-editor__item[data-widget-id="balance"]',
+    );
+    expect(hiddenItem.exists()).toBe(true);
+    expect(hiddenItem.text()).toContain("Hidden");
+
+    await clickButtonByLabel(wrapper, "Move Household balance down");
+    await changeSpan(wrapper, "balance", "2");
+    expect(
+      (wrapper.find("#dashboard-span-balance").element as HTMLSelectElement).value,
+    ).toBe("2");
+
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+
+    const payload = mockSaveMutate.mock.calls[0]?.[0] as {
+      widgets: Array<{ widgetId: string; visible: boolean; span: number }>;
+    };
+    expect(payload.widgets.map((widget) => widget.widgetId)).toEqual([
+      "monthly-spend",
+      "balance",
+      "needs-attention",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+    expect(payload.widgets.find((widget) => widget.widgetId === "balance")).toEqual({
+      widgetId: "balance",
+      visible: false,
+      span: 2,
+    });
   });
 
   it("keeps the edit control reachable when every widget is hidden", async () => {

@@ -8,16 +8,18 @@ import {
   type DashboardDragCandidate,
 } from "~/utils/dashboardDrag";
 import {
-  reorderDashboardWidget,
+  buildDashboardDropPreview,
   type DashboardWidgetId,
   type DashboardWidgetLayout,
   type DashboardWidgetPlacement,
+  type DashboardWidgetResizeAdjustment,
   type DashboardWidgetSpan,
 } from "~/utils/dashboardLayout";
 
 interface DragState {
   widgetId: DashboardWidgetId;
   targetId: DashboardWidgetId | null;
+  requestedPlacement: DashboardWidgetPlacement | null;
   placement: DashboardWidgetPlacement | null;
   pointerX: number;
   pointerY: number;
@@ -42,11 +44,13 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   reorder: [sourceId: DashboardWidgetId, targetId: DashboardWidgetId, placement: DashboardWidgetPlacement];
   resize: [widgetId: DashboardWidgetId, span: DashboardWidgetSpan];
+  toggle: [widgetId: DashboardWidgetId];
 }>();
 
 const gridRef = ref<HTMLElement | null>(null);
 const dragState = ref<DragState | null>(null);
-const dragPreviewOrder = ref<DashboardWidgetId[] | null>(null);
+const dragPreviewWidgets = ref<DashboardWidgetLayout[] | null>(null);
+const dragPreviewResized = ref<DashboardWidgetResizeAdjustment[]>([]);
 const resizeState = ref<ResizeState | null>(null);
 let activeHandle: HTMLElement | null = null;
 let activePointerId: number | null = null;
@@ -67,22 +71,13 @@ function widgetSpan(widgetId: DashboardWidgetId): DashboardWidgetSpan {
   return props.widgets.find((widget) => widget.widgetId === widgetId)?.span ?? 1;
 }
 
-const displayWidgets = computed<DashboardWidgetLayout[]>(() => {
-  const order = dragPreviewOrder.value;
-  if (!order) return props.widgets;
-  const byId = new Map(props.widgets.map((widget) => [widget.widgetId, widget] as const));
-  const ordered: DashboardWidgetLayout[] = [];
-  for (const widgetId of order) {
-    const widget = byId.get(widgetId);
-    if (widget) ordered.push(widget);
-  }
-  for (const widget of props.widgets) {
-    if (!order.includes(widget.widgetId)) {
-      ordered.push(widget);
-    }
-  }
-  return ordered;
-});
+function isPreviewResized(widgetId: DashboardWidgetId): boolean {
+  return dragPreviewResized.value.some((adjustment) => adjustment.widgetId === widgetId);
+}
+
+const displayWidgets = computed<DashboardWidgetLayout[]>(() =>
+  dragPreviewWidgets.value ?? props.widgets,
+);
 
 function setBodyClass(className: string, active: boolean) {
   if (typeof document === "undefined") return;
@@ -98,6 +93,11 @@ function setBodyClass(className: string, active: boolean) {
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function allowsGridSharing(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
+  return !window.matchMedia("(max-width: 800px)").matches;
 }
 
 function readGap(): number {
@@ -174,16 +174,20 @@ function animatePreviewReorder(
   previousRects: Map<string, DOMRect>,
   sourceId: DashboardWidgetId,
   token: number,
-  expectedOrder: DashboardWidgetId[],
+  expectedWidgets: DashboardWidgetLayout[],
 ) {
   nextTick(() => {
     if (token !== previewAnimationToken) return;
     if (!dragState.value || dragState.value.widgetId !== sourceId) return;
-    const currentOrder = dragPreviewOrder.value;
+    const current = dragPreviewWidgets.value;
     if (
-      !currentOrder ||
-      currentOrder.length !== expectedOrder.length ||
-      currentOrder.some((widgetId, index) => widgetId !== expectedOrder[index])
+      !current ||
+      current.length !== expectedWidgets.length ||
+      current.some(
+        (widget, index) =>
+          widget.widgetId !== expectedWidgets[index]?.widgetId ||
+          widget.span !== expectedWidgets[index]?.span,
+      )
     ) {
       return;
     }
@@ -193,19 +197,19 @@ function animatePreviewReorder(
     const elements = Array.from(grid.querySelectorAll<HTMLElement>(".dashboard-widget[data-widget-id]"));
     for (const element of elements) {
       const widgetId = element.dataset.widgetId as DashboardWidgetId | undefined;
-      if (!widgetId || widgetId === sourceId) continue;
+      if (!widgetId) continue;
       const previous = previousRects.get(widgetId);
       if (!previous) continue;
-      const current = element.getBoundingClientRect();
-      const deltaX = previous.left - current.left;
-      const deltaY = previous.top - current.top;
+      const currentRect = element.getBoundingClientRect();
+      const deltaX = previous.left - currentRect.left;
+      const deltaY = previous.top - currentRect.top;
       if (Math.abs(deltaX) < 1 && Math.abs(deltaY) < 1) continue;
       if (typeof element.animate !== "function") continue;
       const existing = runningAnimations.get(element);
       if (existing) existing.cancel();
       const animation = element.animate(
         [{ transform: `translate(${deltaX}px, ${deltaY}px)` }, { transform: "translate(0, 0)" }],
-        { duration: 180, easing: "cubic-bezier(0, 0, 0.2, 1)" },
+        { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
       );
       runningAnimations.set(element, animation);
       animation.addEventListener("finish", () => {
@@ -217,17 +221,32 @@ function animatePreviewReorder(
   });
 }
 
-function updatePreviewOrder(nextOrder: DashboardWidgetId[], sourceId: DashboardWidgetId) {
-  const currentOrder = dragPreviewOrder.value ?? [];
-  const isSameOrder =
-    currentOrder.length === nextOrder.length &&
-    currentOrder.every((widgetId, index) => widgetId === nextOrder[index]);
-  if (isSameOrder) return;
-  cancelPreviewAnimations();
+function layoutsEqual(
+  left: readonly DashboardWidgetLayout[],
+  right: readonly DashboardWidgetLayout[],
+) {
+  return (
+    left.length === right.length &&
+    left.every(
+      (widget, index) =>
+        widget.widgetId === right[index]?.widgetId &&
+        widget.span === right[index]?.span,
+    )
+  );
+}
+
+function updatePreviewLayout(
+  nextWidgets: DashboardWidgetLayout[],
+  sourceId: DashboardWidgetId,
+) {
+  const current = dragPreviewWidgets.value ?? props.widgets;
+  if (layoutsEqual(current, nextWidgets)) return;
   const previousRects = captureCurrentRects();
-  dragPreviewOrder.value = nextOrder;
+  cancelPreviewAnimations();
+  const cloned = nextWidgets.map((widget) => ({ ...widget }));
+  dragPreviewWidgets.value = cloned;
   const token = ++previewAnimationToken;
-  animatePreviewReorder(previousRects, sourceId, token, nextOrder);
+  animatePreviewReorder(previousRects, sourceId, token, cloned);
 }
 
 function isDuplicatePointerEvent(event: Event): boolean {
@@ -294,7 +313,8 @@ function finishInteraction() {
   previewAnimationToken += 1;
   lastPointerEvent = null;
   dragState.value = null;
-  dragPreviewOrder.value = null;
+  dragPreviewWidgets.value = null;
+  dragPreviewResized.value = [];
   dragOriginCandidates = [];
   resizeState.value = null;
   cancelPreviewAnimations();
@@ -317,10 +337,10 @@ function startDrag(widgetId: DashboardWidgetId, event: PointerEvent) {
   cancelActiveInteraction();
   const handle = event.currentTarget as HTMLElement | null;
   dragOriginCandidates = readCandidates();
-  dragPreviewOrder.value = props.widgets.map((widget) => widget.widgetId);
   dragState.value = {
     widgetId,
     targetId: null,
+    requestedPlacement: null,
     placement: null,
     pointerX: event.clientX,
     pointerY: event.clientY,
@@ -340,26 +360,30 @@ function updateDragTarget(clientX: number, clientY: number) {
     state.widgetId,
   );
   const nextTargetId = target?.widgetId ?? null;
-  const nextPlacement = target?.placement ?? null;
-  if (state.targetId === nextTargetId && state.placement === nextPlacement) return;
+  const nextRequestedPlacement = target?.placement ?? null;
+  if (
+    state.targetId === nextTargetId &&
+    state.requestedPlacement === nextRequestedPlacement
+  ) {
+    return;
+  }
   state.targetId = nextTargetId;
-  state.placement = nextPlacement;
-  if (nextTargetId && nextPlacement) {
-    const previewLayout = reorderDashboardWidget(
+  state.requestedPlacement = nextRequestedPlacement;
+  if (nextTargetId && nextRequestedPlacement) {
+    const preview = buildDashboardDropPreview(
       props.widgets,
       state.widgetId,
       nextTargetId,
-      nextPlacement,
+      nextRequestedPlacement,
+      { allowTargetResize: allowsGridSharing() },
     );
-    updatePreviewOrder(
-      previewLayout.map((widget) => widget.widgetId),
-      state.widgetId,
-    );
+    state.placement = preview.placement;
+    dragPreviewResized.value = preview.resized;
+    updatePreviewLayout(preview.widgets, state.widgetId);
   } else {
-    updatePreviewOrder(
-      props.widgets.map((widget) => widget.widgetId),
-      state.widgetId,
-    );
+    state.placement = null;
+    dragPreviewResized.value = [];
+    updatePreviewLayout(props.widgets, state.widgetId);
   }
 }
 
@@ -428,8 +452,14 @@ function handlePointerUp(event: PointerEvent) {
   const targetId = state.targetId;
   const placement = state.placement;
   const sourceId = state.widgetId;
+  const resized = [...dragPreviewResized.value];
   finishInteraction();
   if (targetId && placement && targetId !== sourceId) {
+    for (const adjustment of resized) {
+      if (widgetSpan(adjustment.widgetId) !== adjustment.span) {
+        emit("resize", adjustment.widgetId, adjustment.span);
+      }
+    }
     emit("reorder", sourceId, targetId, placement);
   }
 }
@@ -452,6 +482,22 @@ function onResizeKeydown(widgetId: DashboardWidgetId, event: KeyboardEvent) {
   }
 }
 
+function onWidthChange(widgetId: DashboardWidgetId, event: Event) {
+  const value = Number((event.target as HTMLSelectElement).value);
+  if (value === 1 || value === 2 || value === 3) {
+    emit("resize", widgetId, value);
+  }
+}
+
+function moveVisibleWidget(widgetId: DashboardWidgetId, direction: -1 | 1) {
+  if (!props.editMode) return;
+  const index = props.widgets.findIndex((widget) => widget.widgetId === widgetId);
+  if (index < 0) return;
+  const neighbor = props.widgets[index + direction];
+  if (!neighbor) return;
+  emit("reorder", widgetId, neighbor.widgetId, direction < 0 ? "before" : "after");
+}
+
 onBeforeUnmount(() => {
   finishInteraction();
 });
@@ -469,7 +515,7 @@ onBeforeUnmount(() => {
     aria-label="Household summary"
   >
     <div
-      v-for="widget in displayWidgets"
+      v-for="(widget, index) in displayWidgets"
       :key="widget.widgetId"
       class="dashboard-widget"
       :class="[
@@ -482,6 +528,7 @@ onBeforeUnmount(() => {
           'dashboard-widget--drop-after':
             dragState?.targetId === widget.widgetId && dragState.placement === 'after',
           'dashboard-widget--resizing': resizeState?.widgetId === widget.widgetId,
+          'dashboard-widget--auto-resized': isPreviewResized(widget.widgetId),
         },
       ]"
       :style="{ '--widget-span': widget.span }"
@@ -512,13 +559,74 @@ onBeforeUnmount(() => {
           <Icon name="resize" :size="14" />
         </button>
         <span
+          v-if="dragState?.widgetId === widget.widgetId"
+          class="dashboard-widget__drop-slot-label"
+          aria-hidden="true"
+        >
+          Drop here
+        </span>
+        <span
           v-if="resizeState?.widgetId === widget.widgetId"
           class="dashboard-widget__resize-badge"
           aria-hidden="true"
         >
           {{ widgetWidthLabel(resizeState.span) }}
         </span>
+        <span
+          v-else-if="isPreviewResized(widget.widgetId)"
+          class="dashboard-widget__auto-resize-badge"
+          aria-hidden="true"
+        >
+          Resized to {{ widgetWidthLabel(widget.span) }}
+        </span>
       </template>
+
+      <div v-if="props.editMode" class="dashboard-widget__edit-controls">
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--secondary hhb-btn--sm"
+          :aria-label="`Hide ${widgetTitle(widget.widgetId)}`"
+          @click="emit('toggle', widget.widgetId)"
+        >
+          <Icon name="eye-off" :size="14" />
+          Hide
+        </button>
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--secondary hhb-btn--sm"
+          :disabled="index === 0"
+          :aria-label="`Move ${widgetTitle(widget.widgetId)} up`"
+          @click="moveVisibleWidget(widget.widgetId, -1)"
+        >
+          <Icon name="arrow-up" :size="14" />
+        </button>
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--secondary hhb-btn--sm"
+          :disabled="index === displayWidgets.length - 1"
+          :aria-label="`Move ${widgetTitle(widget.widgetId)} down`"
+          @click="moveVisibleWidget(widget.widgetId, 1)"
+        >
+          <Icon name="arrow-down" :size="14" />
+        </button>
+        <label
+          :for="`dashboard-span-${widget.widgetId}`"
+          class="dashboard-widget__width-label"
+        >
+          Width
+        </label>
+        <select
+          :id="`dashboard-span-${widget.widgetId}`"
+          class="dashboard-widget__width-select"
+          :value="widget.span"
+          :aria-label="`Width for ${widgetTitle(widget.widgetId)}`"
+          @change="onWidthChange(widget.widgetId, $event)"
+        >
+          <option :value="1">1 column</option>
+          <option :value="2">2 columns</option>
+          <option :value="3">3 columns</option>
+        </select>
+      </div>
     </div>
 
     <div
