@@ -981,6 +981,10 @@ img { max-width: 100%; display: block; }
 .dashboard-grid--editing .dashboard-widget__content {
   pointer-events: none;
   user-select: none;
+  transform: translate(var(--drag-push-x, 0px), var(--drag-push-y, 0px));
+  transition:
+    opacity var(--hhb-transition),
+    transform 150ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .dashboard-grid--editing .dashboard-widget__content > * {
@@ -1548,6 +1552,7 @@ body.dashboard-resizing {
 
 @media (prefers-reduced-motion: reduce) {
   .dashboard-grid--editing .dashboard-widget,
+  .dashboard-grid--editing .dashboard-widget__content,
   .dashboard-grid--editing .dashboard-widget__content > * {
     transition: none;
   }

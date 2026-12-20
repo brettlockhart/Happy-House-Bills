@@ -291,6 +291,112 @@ describe("layout editing helpers", () => {
     expect(threeColumnPreview.resized).toEqual([]);
   });
 
+  it("pushes an occupied row down when a full-width card takes its place", () => {
+    const layout = createDefaultLayout();
+    const preview = buildDashboardDropPreview(
+      layout,
+      "upcoming-bills",
+      "needs-attention",
+      "before",
+    );
+
+    expect(preview.widgets.map((widget) => widget.widgetId)).toEqual([
+      "upcoming-bills",
+      "balance",
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+    ]);
+    expect(preview.resized).toEqual([]);
+    expect(preview.placement).toBe("before");
+  });
+
+  it("minimises disruption by shrinking the target before displacing other cards", () => {
+    const layout = createDefaultLayout();
+    const preview = buildDashboardDropPreview(
+      layout,
+      "balance",
+      "recent-activity",
+      "after",
+    );
+
+    expect(preview.resized).toEqual([{ widgetId: "recent-activity", span: 2 }]);
+    expect(preview.widgets.map((widget) => widget.widgetId)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+      "balance",
+      "upcoming-bills",
+    ]);
+  });
+
+  it("cascades overflow cards into the next row only as far as needed", () => {
+    const layout = [
+      { widgetId: "balance", visible: true, span: 1 },
+      { widgetId: "monthly-spend", visible: true, span: 1 },
+      { widgetId: "needs-attention", visible: true, span: 1 },
+      { widgetId: "recent-activity", visible: true, span: 2 },
+      { widgetId: "upcoming-bills", visible: true, span: 3 },
+    ] as const;
+    const preview = buildDashboardDropPreview(
+      layout,
+      "balance",
+      "needs-attention",
+      "after",
+    );
+
+    expect(preview.widgets.map((widget) => widget.widgetId)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "balance",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+    expect(preview.resized).toEqual([]);
+  });
+
+  it("shrinks multiple cards while cascading overflow into the next row", () => {
+    const layout = [
+      { widgetId: "balance", visible: true, span: 1 },
+      { widgetId: "monthly-spend", visible: true, span: 1 },
+      { widgetId: "needs-attention", visible: true, span: 3 },
+      { widgetId: "recent-activity", visible: true, span: 3 },
+      { widgetId: "upcoming-bills", visible: true, span: 3 },
+    ] as const;
+    const preview = buildDashboardDropPreview(
+      layout,
+      "upcoming-bills",
+      "needs-attention",
+      "before",
+    );
+
+    expect(preview.widgets.map((widget) => widget.widgetId)).toEqual([
+      "balance",
+      "monthly-spend",
+      "upcoming-bills",
+      "needs-attention",
+      "recent-activity",
+    ]);
+    expect(preview.resized).toEqual([
+      { widgetId: "needs-attention", span: 1 },
+      { widgetId: "recent-activity", span: 2 },
+    ]);
+  });
+
+  it("falls back safely when the target widget is missing", () => {
+    const layout = createDefaultLayout();
+    const preview = buildDashboardDropPreview(
+      layout,
+      "balance",
+      "missing-widget" as never,
+      "after",
+    );
+
+    expect(preview.widgets).toEqual(layout);
+    expect(preview.resized).toEqual([]);
+    expect(preview.placement).toBe("after");
+  });
+
   it("can disable target resizing for single-column mobile layouts", () => {
     const layout = createDefaultLayout();
     const upcomingPreview = buildDashboardDropPreview(

@@ -47,6 +47,22 @@ interface GridCellOverlay {
   active: boolean;
 }
 
+interface VerticalGutter {
+  axis: "vertical";
+  boundaryCol: number;
+  row: number;
+  distance: number;
+}
+
+interface HorizontalGutter {
+  axis: "horizontal";
+  topRow: number;
+  bottomRow: number;
+  distance: number;
+}
+
+type ActiveGutter = VerticalGutter | HorizontalGutter;
+
 interface ResizeState {
   widgetId: DashboardWidgetId;
   startSpan: DashboardWidgetSpan;
@@ -78,6 +94,7 @@ const dragPreviewWidgets = ref<DashboardWidgetLayout[] | null>(null);
 const dragPreviewResized = ref<DashboardWidgetResizeAdjustment[]>([]);
 const resizeState = ref<ResizeState | null>(null);
 const gridCells = ref<GridCellOverlay[]>([]);
+const measuredLayout = ref<MeasuredGridLayout | null>(null);
 let activeHandle: HTMLElement | null = null;
 let activePointerId: number | null = null;
 let dragGridContext: DragGridContext | null = null;
@@ -659,15 +676,18 @@ function onResizeKeydown(widgetId: DashboardWidgetId, event: KeyboardEvent) {
 
 function measureGridCells() {
   if (!props.editMode) {
+    measuredLayout.value = null;
     gridCells.value = [];
     return;
   }
   const widgets = displayWidgets.value;
   const measured = measureGridLayout(widgets);
   if (!measured) {
+    measuredLayout.value = null;
     gridCells.value = [];
     return;
   }
+  measuredLayout.value = measured;
   const { gridRect, gap, placements, rows } = measured;
   const columnWidth = (gridRect.width - gap * 2) / 3;
   if (!Number.isFinite(columnWidth) || columnWidth <= 0) {
@@ -699,6 +719,119 @@ function measureGridCells() {
     }
   }
   gridCells.value = cells;
+}
+
+function pointerRowForGutter(
+  rows: readonly DashboardGridRowGeometry[],
+  pointerY: number,
+): number | null {
+  if (rows.length === 0) return null;
+  const first = rows[0];
+  const last = rows[rows.length - 1];
+  if (!first || !last) return null;
+  if (pointerY <= first.top) return first.row;
+  if (pointerY >= last.bottom) return last.row;
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+    if (!row) continue;
+    const next = rows[index + 1];
+    if (!next) return row.row;
+    const boundary = (row.bottom + next.top) / 2;
+    if (pointerY <= boundary) return row.row;
+  }
+  return last.row;
+}
+
+const activeGutter = computed<ActiveGutter | null>(() => {
+  const state = dragState.value;
+  const measured = measuredLayout.value;
+  if (!state || !measured || state.overHiddenTray || state.dropOnEmptyGrid) {
+    return null;
+  }
+  const { gridRect, gap, placements, rows } = measured;
+  if (rows.length === 0) return null;
+  const columnWidth = (gridRect.width - gap * 2) / 3;
+  if (!Number.isFinite(columnWidth) || columnWidth <= 0) return null;
+  const threshold = gap * 0.65;
+  let best: ActiveGutter | null = null;
+
+  const pointerRow = pointerRowForGutter(rows, state.pointerY);
+  if (pointerRow !== null) {
+    for (let boundaryCol = 1; boundaryCol <= 2; boundaryCol += 1) {
+      const boundaryX =
+        gridRect.left + boundaryCol * (columnWidth + gap) - gap / 2;
+      const distance = Math.abs(state.pointerX - boundaryX);
+      if (distance > threshold) continue;
+      const crosses = [...placements.values()].some(
+        (placement) =>
+          placement.row === pointerRow &&
+          placement.col < boundaryCol &&
+          placement.col + placement.span > boundaryCol,
+      );
+      if (crosses) continue;
+      if (!best || distance < best.distance) {
+        best = { axis: "vertical", boundaryCol, row: pointerRow, distance };
+      }
+    }
+  }
+
+  for (let index = 0; index < rows.length - 1; index += 1) {
+    const row = rows[index];
+    const next = rows[index + 1];
+    if (!row || !next) continue;
+    const boundaryY = (row.bottom + next.top) / 2;
+    const distance = Math.abs(state.pointerY - boundaryY);
+    if (distance > threshold) continue;
+    if (!best || distance < best.distance) {
+      best = {
+        axis: "horizontal",
+        topRow: row.row,
+        bottomRow: next.row,
+        distance,
+      };
+    }
+  }
+  return best;
+});
+
+const pushOffsets = computed<Record<string, { x: number; y: number }>>(() => {
+  const gutter = activeGutter.value;
+  const measured = measuredLayout.value;
+  const state = dragState.value;
+  if (!gutter || !measured || !state) return {};
+  const push = Math.max(6, Math.min(12, measured.gap * 0.65));
+  const offsets: Record<string, { x: number; y: number }> = {};
+  for (const [widgetId, placement] of measured.placements) {
+    if (widgetId === state.widgetId) continue;
+    let x = 0;
+    let y = 0;
+    if (gutter.axis === "vertical" && placement.row === gutter.row) {
+      if (placement.col + placement.span <= gutter.boundaryCol) {
+        x = -push;
+      } else if (placement.col >= gutter.boundaryCol) {
+        x = push;
+      }
+    } else if (gutter.axis === "horizontal") {
+      if (placement.row === gutter.topRow) {
+        y = -push;
+      } else if (placement.row === gutter.bottomRow) {
+        y = push;
+      }
+    }
+    if (x !== 0 || y !== 0) {
+      offsets[widgetId] = { x, y };
+    }
+  }
+  return offsets;
+});
+
+function widgetStyle(widgetId: DashboardWidgetId, span: DashboardWidgetSpan) {
+  const offset = pushOffsets.value[widgetId];
+  return {
+    "--widget-span": span,
+    "--drag-push-x": `${offset?.x ?? 0}px`,
+    "--drag-push-y": `${offset?.y ?? 0}px`,
+  };
 }
 
 watch(
@@ -791,7 +924,7 @@ onBeforeUnmount(() => {
             'dashboard-widget--auto-resized': isPreviewResized(widget.widgetId),
           },
         ]"
-        :style="{ '--widget-span': widget.span }"
+        :style="widgetStyle(widget.widgetId, widget.span)"
         :data-widget-id="widget.widgetId"
         :data-span="widget.span"
       >
