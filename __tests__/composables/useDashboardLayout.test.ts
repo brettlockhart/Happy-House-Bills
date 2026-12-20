@@ -128,6 +128,31 @@ describe("useDashboardLayout", () => {
     expect(result.layout.value[0]?.visible).toBe(true);
   });
 
+  it("reorders a widget in the local draft and discards it on cancel", async () => {
+    setup();
+    const { useDashboardLayout } = await import("../../app/composables/useDashboardLayout");
+    const result = useDashboardLayout();
+
+    result.startEditing();
+    result.reorderWidget("upcoming-bills", "balance", "before");
+    expect(result.draftLayout.value.map((widget) => widget.widgetId)).toEqual([
+      "upcoming-bills",
+      "balance",
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+    ]);
+
+    result.cancelEditing();
+    expect(result.draftLayout.value.map((widget) => widget.widgetId)).toEqual([
+      "balance",
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+  });
+
   it("saves the draft layout and leaves edit mode", async () => {
     setup();
     const { useDashboardLayout } = await import("../../app/composables/useDashboardLayout");

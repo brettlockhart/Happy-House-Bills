@@ -895,11 +895,161 @@ img { max-width: 100%; display: block; }
 }
 
 .dashboard-widget {
+  position: relative;
   grid-column: span 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 9.5rem;
+}
+
+.dashboard-widget__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dashboard-widget__content > * {
+  flex: 1;
+}
+
+.dashboard-grid--editing .dashboard-widget {
+  outline: 1px dashed var(--hhb-color-border-strong);
+  outline-offset: 2px;
+  border-radius: var(--hhb-radius-card);
+  transition:
+    opacity var(--hhb-transition),
+    outline-color var(--hhb-transition),
+    box-shadow var(--hhb-transition),
+    transform var(--hhb-transition);
+}
+
+.dashboard-grid--editing .dashboard-widget__content {
+  pointer-events: none;
+  user-select: none;
+}
+
+.dashboard-grid--editing .dashboard-widget__content > * {
+  transition:
+    opacity var(--hhb-transition),
+    transform var(--hhb-transition);
+}
+
+.dashboard-widget--dragging {
+  opacity: 0.45;
+}
+
+.dashboard-widget--dragging .dashboard-widget__content > * {
+  transform: scale(0.985);
+}
+
+.dashboard-grid--editing .dashboard-widget--drop-before,
+.dashboard-grid--editing .dashboard-widget--drop-after {
+  outline: 2px dashed var(--hhb-color-primary);
+  box-shadow: var(--hhb-ring);
+}
+
+.dashboard-widget--drop-before::before,
+.dashboard-widget--drop-after::before {
+  content: "";
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  width: 4px;
+  z-index: 3;
+  border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-primary);
+  box-shadow: var(--hhb-ring);
+  pointer-events: none;
+}
+
+.dashboard-widget--drop-before::before {
+  left: -0.5rem;
+}
+
+.dashboard-widget--drop-after::before {
+  right: -0.5rem;
+}
+
+.dashboard-widget__drag-handle,
+.dashboard-widget__resize-handle {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--hhb-color-border-strong);
+  border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-bg-elevated);
+  color: var(--hhb-color-text-secondary);
+  box-shadow: var(--hhb-shadow-sm);
+  touch-action: none;
+  user-select: none;
+}
+
+.dashboard-widget__drag-handle {
+  top: var(--hhb-space-2);
+  right: var(--hhb-space-2);
+  width: 2rem;
+  height: 2rem;
+  cursor: grab;
+}
+
+.dashboard-widget__drag-handle:hover,
+.dashboard-widget__resize-handle:hover {
+  border-color: var(--hhb-color-primary);
+  color: var(--hhb-color-primary-dark);
+}
+
+.dashboard-widget__drag-handle:active {
+  cursor: grabbing;
+}
+
+.dashboard-widget__resize-handle {
+  top: 50%;
+  right: -0.5rem;
+  width: 1.25rem;
+  height: 2.5rem;
+  padding: 0;
+  transform: translateY(-50%);
+  cursor: col-resize;
+}
+
+.dashboard-widget__drag-badge,
+.dashboard-widget__resize-badge {
+  position: absolute;
+  z-index: 4;
+  bottom: var(--hhb-space-2);
+  left: var(--hhb-space-2);
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--hhb-color-primary);
+  border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-primary-subtle);
+  color: var(--hhb-color-primary-dark);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-semibold);
+  pointer-events: none;
+  box-shadow: var(--hhb-shadow-sm);
+}
+
+.dashboard-widget__resize-badge {
+  left: auto;
+  right: var(--hhb-space-2);
+}
+
+body.dashboard-dragging,
+body.dashboard-resizing {
+  user-select: none;
+}
+
+body.dashboard-dragging {
+  cursor: grabbing;
+}
+
+body.dashboard-resizing {
+  cursor: col-resize;
 }
 
 .dashboard-widget--span-1 {
@@ -912,10 +1062,6 @@ img { max-width: 100%; display: block; }
 
 .dashboard-widget--span-3 {
   grid-column: span 3;
-}
-
-.dashboard-widget > * {
-  flex: 1;
 }
 
 .dashboard-card {
@@ -1135,6 +1281,17 @@ img { max-width: 100%; display: block; }
   .dashboard-widget--span-2,
   .dashboard-widget--span-3 {
     grid-column: 1 / -1;
+  }
+
+  .dashboard-widget__resize-handle {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-grid--editing .dashboard-widget,
+  .dashboard-grid--editing .dashboard-widget__content > * {
+    transition: none;
   }
 }
 

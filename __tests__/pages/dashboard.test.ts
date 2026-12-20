@@ -104,6 +104,70 @@ function currentMonthDate(day = 10) {
   return `${now.getUTCFullYear()}-${month}-${String(day).padStart(2, "0")}`;
 }
 
+function makeRect(left: number, top: number, width: number, height: number): DOMRect {
+  return {
+    left,
+    top,
+    width,
+    height,
+    x: left,
+    y: top,
+    right: left + width,
+    bottom: top + height,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
+function setGridRects(wrapper: ReturnType<typeof mount>) {
+  const grid = wrapper.find(".dashboard-grid").element as HTMLElement;
+  const gridWidth = 900;
+  const gap = 16;
+  const columnWidth = (gridWidth - gap * 2) / 3;
+  grid.getBoundingClientRect = () => makeRect(0, 0, gridWidth, 400);
+
+  const rects: Record<string, DOMRect> = {
+    balance: makeRect(0, 0, columnWidth, 100),
+    "monthly-spend": makeRect(columnWidth + gap, 0, columnWidth, 100),
+    "needs-attention": makeRect((columnWidth + gap) * 2, 0, columnWidth, 100),
+    "recent-activity": makeRect(0, 116, gridWidth, 120),
+    "upcoming-bills": makeRect(0, 252, gridWidth, 120),
+  };
+
+  for (const widget of wrapper.findAll(".dashboard-widget")) {
+    const widgetId = widget.attributes("data-widget-id") ?? "";
+    const rect = rects[widgetId];
+    if (!rect) continue;
+    (widget.element as HTMLElement).getBoundingClientRect = () => rect;
+  }
+}
+
+function captureWindowKeydown() {
+  const handlers = new Set<EventListener>();
+  const originalAdd = window.addEventListener;
+  const originalRemove = window.removeEventListener;
+  window.addEventListener = ((type: string, listener: EventListenerOrEventListenerObject | null) => {
+    if (type === "keydown" && typeof listener === "function") {
+      handlers.add(listener as EventListener);
+    }
+  }) as typeof window.addEventListener;
+  window.removeEventListener = ((type: string, listener: EventListenerOrEventListenerObject | null) => {
+    if (type === "keydown" && typeof listener === "function") {
+      handlers.delete(listener as EventListener);
+    }
+  }) as typeof window.removeEventListener;
+  return {
+    handlers,
+    triggerEscape() {
+      const event = { key: "Escape", preventDefault: vi.fn() } as unknown as Event;
+      for (const handler of handlers) handler(event);
+    },
+    restore() {
+      window.addEventListener = originalAdd;
+      window.removeEventListener = originalRemove;
+    },
+  };
+}
+
 function widgetOrder(wrapper: ReturnType<typeof mount>): string[] {
   return wrapper
     .findAll(".dashboard-widget")
@@ -325,6 +389,342 @@ describe("Dashboard page", () => {
     expect(
       findButtonByLabel(wrapper, "Move Upcoming bills down").attributes("disabled"),
     ).toBeDefined();
+  });
+
+  it("shows drag and resize handles only in edit mode", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    expect(wrapper.find(".dashboard-widget__drag-handle").exists()).toBe(false);
+    expect(wrapper.find(".dashboard-widget__resize-handle").exists()).toBe(false);
+
+    await clickButton(wrapper, "Edit dashboard");
+    expect(wrapper.findAll(".dashboard-widget__drag-handle")).toHaveLength(5);
+    expect(wrapper.findAll(".dashboard-widget__resize-handle")).toHaveLength(5);
+  });
+
+  it("reorders widgets by dragging with a highlighted drop target", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    setGridRects(wrapper);
+
+    const dragHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 50,
+        button: 0,
+      }),
+    );
+    await nextTick();
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes(),
+    ).toContain("dashboard-widget--dragging");
+
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointermove", {
+        bubbles: true,
+        clientX: 850,
+        clientY: 50,
+      }),
+    );
+    await nextTick();
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="needs-attention"]').classes(),
+    ).toEqual(expect.arrayContaining(["dashboard-widget--drop-after"]));
+
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointerup", {
+        bubbles: true,
+        clientX: 850,
+        clientY: 50,
+      }),
+    );
+    await nextTick();
+
+    expect(widgetOrder(wrapper)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "balance",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+    expect(mockSaveMutate).not.toHaveBeenCalled();
+  });
+
+  it("cancels an in-progress drag without reordering", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    setGridRects(wrapper);
+
+    const dragHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 50,
+        button: 0,
+      }),
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 850, clientY: 50 }),
+    );
+    await nextTick();
+    dragHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    await nextTick();
+
+    expect(widgetOrder(wrapper)).toEqual([
+      "balance",
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+    expect(wrapper.find(".dashboard-widget--dragging").exists()).toBe(false);
+  });
+
+  it("cancels an in-progress drag with Escape", async () => {
+    const keydown = captureWindowKeydown();
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Edit dashboard");
+      setGridRects(wrapper);
+
+      const dragHandle = wrapper.find(
+        '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
+      );
+      dragHandle.element.dispatchEvent(
+        new MouseEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 50,
+          clientY: 50,
+          button: 0,
+        }),
+      );
+      dragHandle.element.dispatchEvent(
+        new MouseEvent("pointermove", { bubbles: true, clientX: 850, clientY: 50 }),
+      );
+      await nextTick();
+      expect(keydown.handlers.size).toBe(1);
+      expect(wrapper.find(".dashboard-widget--dragging").exists()).toBe(true);
+
+      keydown.triggerEscape();
+      await nextTick();
+
+      expect(keydown.handlers.size).toBe(0);
+      expect(wrapper.find(".dashboard-widget--dragging").exists()).toBe(false);
+      expect(widgetOrder(wrapper)).toEqual([
+        "balance",
+        "monthly-spend",
+        "needs-attention",
+        "recent-activity",
+        "upcoming-bills",
+      ]);
+    } finally {
+      keydown.restore();
+    }
+  });
+
+  it("cancels an in-progress drag on lost pointer capture", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    setGridRects(wrapper);
+
+    const dragHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__drag-handle',
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 50,
+        button: 0,
+      }),
+    );
+    dragHandle.element.dispatchEvent(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 850, clientY: 50 }),
+    );
+    await nextTick();
+    dragHandle.element.dispatchEvent(new Event("lostpointercapture"));
+    await nextTick();
+
+    expect(wrapper.find(".dashboard-widget--dragging").exists()).toBe(false);
+    expect(widgetOrder(wrapper)).toEqual([
+      "balance",
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+  });
+
+  it("resizes widgets by dragging with snap preview and restores on pointer cancel", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    setGridRects(wrapper);
+
+    const resizeHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-handle',
+    );
+    resizeHandle.element.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 50,
+        button: 0,
+      }),
+    );
+    resizeHandle.element.dispatchEvent(
+      new MouseEvent("pointermove", {
+        bubbles: true,
+        clientX: 210,
+        clientY: 50,
+      }),
+    );
+    await nextTick();
+
+    const balanceWidget = wrapper.find('.dashboard-widget[data-widget-id="balance"]');
+    expect(balanceWidget.classes()).toContain("dashboard-widget--span-2");
+    expect(wrapper.find(".dashboard-widget__resize-badge").text()).toBe("2 columns");
+
+    resizeHandle.element.dispatchEvent(
+      new MouseEvent("pointerup", { bubbles: true, clientX: 210, clientY: 50 }),
+    );
+    await nextTick();
+    expect(balanceWidget.classes()).toContain("dashboard-widget--span-2");
+
+    const nextHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-handle',
+    );
+    nextHandle.element.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 50,
+        button: 0,
+      }),
+    );
+    nextHandle.element.dispatchEvent(
+      new MouseEvent("pointermove", {
+        bubbles: true,
+        clientX: 210,
+        clientY: 50,
+      }),
+    );
+    await nextTick();
+    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
+      "dashboard-widget--span-3",
+    );
+
+    nextHandle.element.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+    await nextTick();
+    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
+      "dashboard-widget--span-2",
+    );
+  });
+
+  it("applies the final snap position on resize pointer release", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    setGridRects(wrapper);
+
+    const resizeHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-handle',
+    );
+    resizeHandle.element.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 50,
+        button: 0,
+      }),
+    );
+    resizeHandle.element.dispatchEvent(
+      new MouseEvent("pointerup", { bubbles: true, clientX: 210, clientY: 50 }),
+    );
+    await nextTick();
+
+    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
+      "dashboard-widget--span-2",
+    );
+  });
+
+  it("cancels an in-progress resize with Escape", async () => {
+    const keydown = captureWindowKeydown();
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Edit dashboard");
+      setGridRects(wrapper);
+
+      const resizeHandle = wrapper.find(
+        '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-handle',
+      );
+      resizeHandle.element.dispatchEvent(
+        new MouseEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 50,
+          clientY: 50,
+          button: 0,
+        }),
+      );
+      resizeHandle.element.dispatchEvent(
+        new MouseEvent("pointermove", { bubbles: true, clientX: 210, clientY: 50 }),
+      );
+      await nextTick();
+      expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
+        "dashboard-widget--span-2",
+      );
+      expect(keydown.handlers.size).toBe(1);
+
+      keydown.triggerEscape();
+      await nextTick();
+
+      expect(keydown.handlers.size).toBe(0);
+      expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
+        "dashboard-widget--span-1",
+      );
+      expect(wrapper.find(".dashboard-widget__resize-badge").exists()).toBe(false);
+    } finally {
+      keydown.restore();
+    }
+  });
+
+  it("resizes widgets with the keyboard on the resize handle", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+
+    const resizeHandle = wrapper.find(
+      '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__resize-handle',
+    );
+    expect(resizeHandle.attributes("aria-label")).toContain("currently 1 column");
+    resizeHandle.element.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
+    await nextTick();
+    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
+      "dashboard-widget--span-2",
+    );
+    expect(resizeHandle.attributes("aria-label")).toContain("currently 2 columns");
+
+    resizeHandle.element.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+    );
+    await nextTick();
+    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes()).toContain(
+      "dashboard-widget--span-1",
+    );
+    expect(resizeHandle.attributes("aria-label")).toContain("currently 1 column");
   });
 
   it("edits visibility, order and width before saving", async () => {

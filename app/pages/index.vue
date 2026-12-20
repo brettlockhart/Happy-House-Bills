@@ -5,7 +5,7 @@ import { api } from "~~/convex/_generated/api";
 import { useDashboardLayout } from "~/composables/useDashboardLayout";
 import { provideDashboardWidgetData } from "~/composables/useDashboardWidgetData";
 import DashboardLayoutEditor from "~/components/dashboard/DashboardLayoutEditor.vue";
-import { getDashboardWidgetDefinition } from "~/components/dashboard/registry";
+import DashboardWidgetGrid from "~/components/dashboard/DashboardWidgetGrid.vue";
 import Icon from "~/components/Icon.vue";
 
 provideDashboardWidgetData();
@@ -29,6 +29,7 @@ const {
   cancelEditing,
   toggleWidget,
   moveWidget,
+  reorderWidget,
   setWidgetSpan,
   saveLayout,
   resetToDefault,
@@ -82,19 +83,12 @@ watch(editMode, async (isEditing, wasEditing) => {
       @reset="resetToDefault"
     />
 
-    <section class="dashboard-grid" aria-label="Household summary">
-      <div
-        v-for="widget in visibleWidgets"
-        :key="widget.widgetId"
-        class="dashboard-widget"
-        :class="`dashboard-widget--span-${widget.span}`"
-        :style="{ '--widget-span': widget.span }"
-        :data-widget-id="widget.widgetId"
-        :data-span="widget.span"
-      >
-        <component :is="getDashboardWidgetDefinition(widget.widgetId).component" />
-      </div>
-    </section>
+    <DashboardWidgetGrid
+      :widgets="visibleWidgets"
+      :edit-mode="editMode"
+      @reorder="reorderWidget"
+      @resize="setWidgetSpan"
+    />
 
     <div v-if="visibleWidgets.length === 0" class="hhb-card hhb-card--pad dashboard-empty" role="status">
       <h2 class="dashboard-empty__title">No widgets are visible</h2>

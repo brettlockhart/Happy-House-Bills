@@ -6,10 +6,12 @@ import {
   createDefaultLayout,
   mergeDashboardLayout,
   moveDashboardWidget,
+  reorderDashboardWidget,
   setDashboardWidgetSpan,
   toggleDashboardWidgetVisibility,
   type DashboardWidgetId,
   type DashboardWidgetLayout,
+  type DashboardWidgetPlacement,
   type DashboardWidgetSpan,
 } from "~/utils/dashboardLayout";
 
@@ -97,6 +99,15 @@ export function useDashboardLayout() {
     draftLayout.value = moveDashboardWidget(draftLayout.value, widgetId, direction);
   }
 
+  function reorderWidget(
+    sourceId: DashboardWidgetId,
+    targetId: DashboardWidgetId,
+    placement: DashboardWidgetPlacement,
+  ) {
+    if (!editMode.value) return;
+    draftLayout.value = reorderDashboardWidget(draftLayout.value, sourceId, targetId, placement);
+  }
+
   function setWidgetSpan(widgetId: DashboardWidgetId, span: DashboardWidgetSpan) {
     if (!editMode.value) return;
     draftLayout.value = setDashboardWidgetSpan(draftLayout.value, widgetId, span);
@@ -144,6 +155,7 @@ export function useDashboardLayout() {
     cancelEditing,
     toggleWidget,
     moveWidget,
+    reorderWidget,
     setWidgetSpan,
     saveLayout,
     resetToDefault,

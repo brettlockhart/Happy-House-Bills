@@ -5,6 +5,7 @@ import {
   createDefaultLayout,
   mergeDashboardLayout,
   moveDashboardWidget,
+  reorderDashboardWidget,
   setDashboardWidgetSpan,
   toggleDashboardWidgetVisibility,
   DASHBOARD_WIDGET_DEFAULTS,
@@ -120,6 +121,67 @@ describe("layout editing helpers", () => {
     ).toEqual(layout.map((widget) => widget.widgetId));
   });
 
+  it("reorders a widget before or after a target widget", () => {
+    const layout = createDefaultLayout();
+
+    expect(
+      reorderDashboardWidget(layout, "balance", "needs-attention", "after").map(
+        (widget) => widget.widgetId,
+      ),
+    ).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "balance",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+
+    expect(
+      reorderDashboardWidget(layout, "upcoming-bills", "monthly-spend", "before").map(
+        (widget) => widget.widgetId,
+      ),
+    ).toEqual([
+      "balance",
+      "upcoming-bills",
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+    ]);
+  });
+
+  it("keeps hidden widgets in place when reordering visible widgets", () => {
+    const layout = [
+      { widgetId: "balance", visible: false, span: 1 },
+      { widgetId: "monthly-spend", visible: true, span: 1 },
+      { widgetId: "needs-attention", visible: true, span: 1 },
+      { widgetId: "recent-activity", visible: true, span: 3 },
+      { widgetId: "upcoming-bills", visible: true, span: 3 },
+    ] as const;
+
+    expect(
+      reorderDashboardWidget(layout, "upcoming-bills", "recent-activity", "before").map(
+        (widget) => widget.widgetId,
+      ),
+    ).toEqual([
+      "balance",
+      "monthly-spend",
+      "needs-attention",
+      "upcoming-bills",
+      "recent-activity",
+    ]);
+  });
+
+  it("ignores invalid reorder requests", () => {
+    const layout = createDefaultLayout();
+    expect(reorderDashboardWidget(layout, "balance", "balance", "after")).toEqual(layout);
+    expect(
+      reorderDashboardWidget(layout, "balance", "missing" as never, "after"),
+    ).toEqual(layout);
+    expect(
+      reorderDashboardWidget(layout, "missing" as never, "balance", "after"),
+    ).toEqual(layout);
+  });
+
   it("toggles visibility and updates valid spans only", () => {
     const layout = createDefaultLayout();
     const hidden = toggleDashboardWidgetVisibility(layout, "balance");
@@ -144,6 +206,15 @@ describe("dashboard layout styles", () => {
     );
     expect(css).toMatch(
       /@media\s*\(max-width:\s*800px\)\s*\{[\s\S]*?\.dashboard-widget--span-3\s*\{[^}]*grid-column:\s*1 \/ -1/s,
+    );
+    expect(css).toMatch(
+      /@media\s*\(max-width:\s*800px\)\s*\{[\s\S]*?\.dashboard-widget__resize-handle\s*\{[^}]*display:\s*none/s,
+    );
+    expect(css).toMatch(
+      /\.dashboard-grid--editing \.dashboard-widget--drop-before,\s*\.dashboard-grid--editing \.dashboard-widget--drop-after/,
+    );
+    expect(css).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?transition:\s*none/s,
     );
   });
 });

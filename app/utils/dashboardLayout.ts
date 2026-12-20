@@ -29,6 +29,7 @@ export {
 };
 
 export type DashboardWidgetLayout = DashboardWidgetState;
+export type DashboardWidgetPlacement = "before" | "after";
 export type { DashboardWidgetDefault, DashboardWidgetId, DashboardWidgetSpan };
 
 export function createDefaultLayout(): DashboardWidgetLayout[] {
@@ -55,6 +56,25 @@ export function moveDashboardWidget(
   const [item] = next.splice(index, 1);
   if (!item) return next;
   next.splice(target, 0, item);
+  return next;
+}
+
+export function reorderDashboardWidget(
+  layout: readonly DashboardWidgetLayout[],
+  sourceId: DashboardWidgetId,
+  targetId: DashboardWidgetId,
+  placement: DashboardWidgetPlacement,
+): DashboardWidgetLayout[] {
+  const next = cloneDashboardLayout(layout);
+  if (sourceId === targetId) return next;
+  const sourceIndex = next.findIndex((widget) => widget.widgetId === sourceId);
+  const targetIndex = next.findIndex((widget) => widget.widgetId === targetId);
+  if (sourceIndex < 0 || targetIndex < 0) return next;
+  const [source] = next.splice(sourceIndex, 1);
+  if (!source) return cloneDashboardLayout(layout);
+  const targetIndexAfterRemoval = next.findIndex((widget) => widget.widgetId === targetId);
+  const insertIndex = placement === "before" ? targetIndexAfterRemoval : targetIndexAfterRemoval + 1;
+  next.splice(insertIndex, 0, source);
   return next;
 }
 
