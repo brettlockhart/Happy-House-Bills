@@ -24,8 +24,10 @@ type Category = Doc<"categories">;
 
 const props = withDefaults(defineProps<{
   currentUserId?: string;
+  hideTypeFilter?: boolean;
 }>(), {
   currentUserId: "",
+  hideTypeFilter: false,
 });
 
 const emit = defineEmits<{
@@ -67,6 +69,7 @@ const sortDesc = ref(true);
 type FilterType = "all" | "expenses" | "settlements" | "pending";
 const filterType = defineModel<FilterType>("filterType", { default: "all" });
 const categoryFilter = ref<string>("");
+const searchQuery = ref("");
 
 // --- Inline categorise ---
 const categoryPickerOpen = ref(false);
@@ -169,6 +172,20 @@ const entries = computed(() => {
     );
   }
 
+  // Search filter
+  const query = searchQuery.value.trim().toLowerCase();
+  if (query) {
+    filtered = filtered.filter((e) =>
+      [
+        e.description,
+        e.notes,
+        e.store,
+        e.category,
+        String(e.amount),
+      ].some((value) => (value ?? "").toLowerCase().includes(query)),
+    );
+  }
+
   // Sort
   const dir = sortDesc.value ? -1 : 1;
   return [...filtered].sort((a, b) => {
@@ -187,12 +204,13 @@ const entries = computed(() => {
 });
 
 const hasFilters = computed(() =>
-  filterType.value !== "all" || categoryFilter.value !== "",
+  filterType.value !== "all" || categoryFilter.value !== "" || searchQuery.value.trim() !== "",
 );
 
 function clearFilters() {
   filterType.value = "all";
   categoryFilter.value = "";
+  searchQuery.value = "";
 }
 
 function toggleSortDir() {
@@ -281,6 +299,15 @@ async function handleQuickCategorise(category: Category) {
   <div class="hhb-entry-list">
     <!-- Toolbar -->
     <div v-if="entries.length > 0 || hasFilters" class="hhb-toolbar">
+      <div class="hhb-toolbar__group hhb-toolbar__group--search">
+        <input
+          v-model="searchQuery"
+          type="search"
+          class="hhb-input hhb-toolbar__search"
+          placeholder="Search expenses…"
+          aria-label="Search expenses"
+        >
+      </div>
       <div class="hhb-toolbar__group">
         <label class="hhb-toolbar__label">Sort</label>
         <select v-model="sortKey" class="hhb-input hhb-toolbar__select">
@@ -295,12 +322,16 @@ async function handleQuickCategorise(category: Category) {
           :aria-label="sortDesc ? 'Sort descending' : 'Sort ascending'"
           @click="toggleSortDir"
         >
-          {{ sortDesc ? "↓" : "↑" }}
+          <Icon
+            name="chevron-down"
+            :size="16"
+            :class="{ 'hhb-toolbar__dir--asc': !sortDesc }"
+          />
         </button>
       </div>
 
       <div class="hhb-toolbar__group">
-        <select v-model="filterType" class="hhb-input hhb-toolbar__select">
+        <select v-if="!props.hideTypeFilter" v-model="filterType" class="hhb-input hhb-toolbar__select">
           <option value="all">All entries</option>
           <option value="expenses">Expenses</option>
           <option value="settlements">Settlements</option>
@@ -350,7 +381,8 @@ async function handleQuickCategorise(category: Category) {
               :class="`hhb-entry__avatar--${entry.type}`"
               aria-hidden="true"
             >
-              {{ entry.type === "settlement" ? "⇄" : (entry.categoryIcon || "•") }}
+              <Icon v-if="entry.type === 'settlement'" name="banknote" :size="16" />
+              <Icon v-else :name="entry.categoryIcon || 'receipt'" :size="16" />
             </span>
 
             <div class="hhb-entry-main">
@@ -532,6 +564,17 @@ async function handleQuickCategorise(category: Category) {
   align-items: center;
   gap: var(--hhb-space-1);
 }
+
+.hhb-toolbar__group--search {
+  flex: 1 1 12rem;
+  min-width: 10rem;
+}
+
+.hhb-toolbar__search {
+  width: 100%;
+  font-size: var(--hhb-text-sm);
+  padding: var(--hhb-space-1) var(--hhb-space-3);
+}
 .hhb-toolbar__label {
   font-size: var(--hhb-text-xs);
   color: var(--hhb-color-text-secondary);
@@ -544,8 +587,15 @@ async function handleQuickCategorise(category: Category) {
   padding: var(--hhb-space-1) var(--hhb-space-2);
 }
 .hhb-toolbar__dir {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: var(--hhb-text-base);
   padding: var(--hhb-space-1) var(--hhb-space-2);
+}
+
+.hhb-toolbar__dir--asc {
+  transform: rotate(180deg);
 }
 
 /* Quick category change button */

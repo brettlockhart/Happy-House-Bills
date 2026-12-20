@@ -304,6 +304,33 @@ export default defineSchema({
     .index("by_org_active", ["orgId", "active"])
     .index("by_nextDate", ["nextDate", "active"]),
 
+  recurringExpenses: defineTable({
+    orgId: v.string(),
+    name: v.string(),
+    amount: v.number(),
+    category: v.string(),
+    categoryId: v.optional(v.id("categories")),
+    store: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    share: v.optional(v.number()),
+    isPersonal: v.optional(v.boolean()),
+    frequency: v.union(
+      v.literal("weekly"),
+      v.literal("fortnightly"),
+      v.literal("monthly"),
+      v.literal("yearly"),
+    ),
+    nextDue: v.string(),
+    active: v.boolean(),
+    createdBy: v.string(),
+    lastPaidAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    deletedAt: v.optional(v.number()),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_org_active", ["orgId", "active"]),
+
   receiptUploads: defineTable({
     storageId: v.id("_storage"),
     orgId: v.string(),

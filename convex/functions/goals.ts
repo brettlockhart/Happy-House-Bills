@@ -106,7 +106,7 @@ async function computeCurrent(ctx: DbCtx, goal: GoalDoc): Promise<number> {
     case "debt_payoff":
       return goal.currentAmount;
     case "monthly_spending_limit":
-      return sumApprovedExpenses(ctx, goal.orgId, undefined);
+      return sumApprovedExpenses(ctx, goal.orgId, goal.categoryId);
   }
 }
 
@@ -140,9 +140,20 @@ export const list = query({
       ? goals.filter((g) => g.status === args.status)
       : goals;
 
-    return filtered.map((g) => ({
-      ...g,
-      progressPercent: g.progressPercent,
+    return Promise.all(filtered.map(async (g) => {
+      const current = await computeCurrent(ctx, g);
+      const progressPercent =
+        g.targetAmount > 0 ? Math.min((current / g.targetAmount) * 100, 9999) : 0;
+      const varianceAmount = current - g.targetAmount;
+      const variancePercent =
+        g.targetAmount > 0 ? (varianceAmount / g.targetAmount) * 100 : 0;
+      return {
+        ...g,
+        currentAmount: current,
+        progressPercent,
+        varianceAmount,
+        variancePercent,
+      };
     }));
   },
 });
@@ -186,7 +197,10 @@ export const create = mutation({
     }
 
     const now = Date.now();
-    const currentAmount = args.currentAmount ?? 0;
+    const currentAmount = args.currentAmount
+      ?? (args.type === "monthly_spending_limit"
+        ? await sumApprovedExpenses(ctx, orgId, args.categoryId)
+        : 0);
     const progressPercent =
       args.targetAmount > 0 ? Math.min((currentAmount / args.targetAmount) * 100, 9999) : 0;
     const varianceAmount = currentAmount - args.targetAmount;

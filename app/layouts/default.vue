@@ -209,6 +209,10 @@ if (typeof document !== "undefined") {
             <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="layout-grid" :size="18" /></span>
             <span class="hhb-sidebar-link__text">Dashboard</span>
           </NuxtLink>
+          <NuxtLink to="/expenses" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Expenses' : ''" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="receipt" :size="18" /></span>
+            <span class="hhb-sidebar-link__text">Expenses</span>
+          </NuxtLink>
           <NuxtLink to="/analytics" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Analytics' : ''" @click="closeMobileNav">
             <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="trending-up" :size="18" /></span>
             <span class="hhb-sidebar-link__text">Analytics</span>
@@ -217,9 +221,25 @@ if (typeof document !== "undefined") {
             <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="users" :size="18" /></span>
             <span class="hhb-sidebar-link__text">Sharing with…</span>
           </NuxtLink>
-          <NuxtLink to="/billing" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Billing' : ''" @click="closeMobileNav">
-            <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="credit-card" :size="18" /></span>
-            <span class="hhb-sidebar-link__text">Billing</span>
+        </nav>
+
+        <div class="hhb-sidebar-group-label" :class="{ 'is-collapsed': isSidebarCollapsed }">Tools</div>
+        <nav class="hhb-sidebar-nav" aria-label="Tools">
+          <NuxtLink to="/recurring" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Recurring' : ''" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="repeat" :size="18" /></span>
+            <span class="hhb-sidebar-link__text">Recurring</span>
+          </NuxtLink>
+          <NuxtLink to="/receipts" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Receipts' : ''" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="image" :size="18" /></span>
+            <span class="hhb-sidebar-link__text">Receipts</span>
+          </NuxtLink>
+          <NuxtLink to="/activity" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Activity' : ''" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="activity" :size="18" /></span>
+            <span class="hhb-sidebar-link__text">Activity</span>
+          </NuxtLink>
+          <NuxtLink to="/planning" class="hhb-sidebar-link" active-class="is-active" :title="isSidebarCollapsed ? 'Planning' : ''" @click="closeMobileNav">
+            <span class="hhb-sidebar-link__icon" aria-hidden="true"><Icon name="target" :size="18" /></span>
+            <span class="hhb-sidebar-link__text">Planning</span>
           </NuxtLink>
         </nav>
 
@@ -411,7 +431,20 @@ if (typeof document !== "undefined") {
 .hhb-sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: var(--hhb-space-1);
+  gap: 2px;
+}
+
+.hhb-sidebar-group-label {
+  padding: var(--hhb-space-3) var(--hhb-space-3) var(--hhb-space-1);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-semibold);
+  letter-spacing: var(--hhb-letter-wide);
+  text-transform: uppercase;
+  color: var(--hhb-color-sidebar-text);
+}
+
+.hhb-sidebar-group-label.is-collapsed {
+  display: none;
 }
 
 .hhb-sidebar-link {

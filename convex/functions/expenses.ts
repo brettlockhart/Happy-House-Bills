@@ -1027,3 +1027,62 @@ export const downloadAllReceiptUrls = query({
     return urls.filter((u): u is string => u !== null);
   },
 });
+
+export const listReceipts = query({
+  args: {},
+  handler: async (ctx) => {
+    const { orgId } = await requireAuthenticatedOrg(ctx);
+    const expenses = await ctx.db
+      .query("expenses")
+      .withIndex("by_org_date", (q) => q.eq("orgId", orgId))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .order("desc")
+      .collect();
+    const categories = await ctx.db
+      .query("categories")
+      .withIndex("by_org", (q) => q.eq("orgId", orgId))
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .collect();
+    const categoryMap = new Map<string, { name: string; color: string; icon?: string }>();
+    for (const cat of categories) {
+      categoryMap.set(cat._id as unknown as string, {
+        name: cat.name,
+        color: cat.color,
+        icon: cat.icon,
+      });
+    }
+
+    const results = [];
+    for (const exp of expenses) {
+      const storageIds = exp.receiptImageIds?.length
+        ? exp.receiptImageIds
+        : exp.receiptImageId
+          ? [exp.receiptImageId]
+          : [];
+      if (!storageIds.length) continue;
+      const urls = await Promise.all(storageIds.map((id) => ctx.storage.getUrl(id)));
+      const receipts = storageIds
+        .map((id, index) => ({ storageId: id, url: urls[index] }))
+        .filter((r): r is { storageId: Id<"_storage">; url: string } => r.url !== null);
+      if (!receipts.length) continue;
+      const catInfo = exp.categoryId ? categoryMap.get(exp.categoryId as unknown as string) : undefined;
+      results.push({
+        expenseId: exp._id,
+        date: exp.date,
+        amount: exp.amount,
+        store: exp.store ?? null,
+        notes: exp.notes ?? null,
+        category: catInfo?.name ?? exp.category,
+        categoryColor: catInfo?.color ?? null,
+        categoryIcon: catInfo?.icon ?? null,
+        status: exp.status,
+        ocrNeedsReview: exp.ocrNeedsReview ?? false,
+        ocrSource: exp.ocrSource ?? null,
+        enteredBy: exp.enteredBy,
+        createdAt: exp.createdAt,
+        receipts,
+      });
+    }
+    return results;
+  },
+});

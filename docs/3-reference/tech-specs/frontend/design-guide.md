@@ -278,9 +278,11 @@ in media queries, so use these literal values:
   overflows). Background `bg-elevated`, right hairline, `--hhb-space-3`/`--hhb-space-2`
   padding and width transition `--hhb-transition-slow`.
 - Structure: the group switcher at the top separated by a bottom hairline
-  (`.hhb-sidebar-section--switcher`), the primary nav links (Dashboard, Analytics, Sharing with…,
-  Billing), then a footer pinned with `margin-top: auto` containing the collapse toggle
-  (right-aligned above a divider) and the Settings link.
+  (`.hhb-sidebar-section--switcher`), the primary nav links (Dashboard, Expenses, Analytics,
+  Sharing with…), a **Tools** group (Recurring, Receipts, Activity, Planning), then a footer
+  pinned with `margin-top: auto` containing the collapse toggle (right-aligned above a divider)
+  and the Settings link. Billing/plan lives in the profile menu rather than the primary
+  navigation.
 - Nav links are 14 px with `--hhb-radius`; hover uses `bg-alt`, active uses
   `primary-subtle` background with primary text and semibold weight. In dark mode all sidebar
   text, icons and the switcher foreground use the white `--hhb-color-sidebar-*` tokens for
