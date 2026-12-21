@@ -15,6 +15,7 @@ import {
   normalizeHybridSectionOrder,
   reorderSectionWidgets,
   reorderWidgets,
+  serializeDashboardWidgetSettings,
   setDashboardWidgetSection,
   setDashboardWidgetSetting,
   setDashboardWidgetsVisibility,
@@ -275,7 +276,7 @@ export function useDashboardLayout() {
         widgets: cloneDashboardLayout(draftLayout.value),
         view: savedView.value,
         hybridSections: [...draftSections.value],
-        widgetSettings: cloneDashboardWidgetSettings(draftSettings.value),
+        widgetSettings: serializeDashboardWidgetSettings(draftSettings.value),
       });
       savedLayout.value = cloneDashboardLayout(draftLayout.value);
       draftLayout.value = cloneDashboardLayout(savedLayout.value);
@@ -329,7 +330,7 @@ export function useDashboardLayout() {
         widgets: cloneDashboardLayout(snapshot.widgets),
         view: savedView.value,
         hybridSections: [...snapshot.hybridSections],
-        widgetSettings: cloneDashboardWidgetSettings(snapshot.widgetSettings),
+        widgetSettings: serializeDashboardWidgetSettings(snapshot.widgetSettings),
       });
       applySnapshot(snapshot);
       undoSnapshot.value = null;

@@ -12,6 +12,7 @@ import {
   mergeDashboardWidgets,
   normalizeDashboardWidgetSettings,
   normalizeHybridSectionOrder,
+  serializeDashboardWidgetSettings,
   validateDashboardView,
   validateDashboardWidgets,
   validateDashboardWidgetSettings,
@@ -29,18 +30,17 @@ const viewValidator = v.union(v.literal("grid"), v.literal("list"), v.literal("h
 
 const hybridSectionsValidator = v.array(v.union(v.literal("grid"), v.literal("list")));
 
-const widgetSettingsValidator = v.object({
-  "budget-goal": v.optional(
+const widgetSettingsValidator = v.record(
+  v.string(),
+  v.union(
     v.object({
       goalId: v.union(v.string(), v.null()),
     }),
-  ),
-  "top-categories": v.optional(
     v.object({
       category: v.union(v.string(), v.null()),
     }),
   ),
-});
+);
 
 function resolveStoredView(value: unknown): DashboardView {
   return isDashboardView(value) ? value : DEFAULT_DASHBOARD_VIEW;
@@ -93,6 +93,7 @@ export const save = mutation({
       args.widgetSettings === undefined
         ? normalizeDashboardWidgetSettings(existing?.widgetSettings)
         : validateDashboardWidgetSettings(args.widgetSettings);
+    const storedWidgetSettings = serializeDashboardWidgetSettings(widgetSettings);
     const updatedAt = Date.now();
 
     if (existing) {
@@ -100,7 +101,7 @@ export const save = mutation({
         widgets,
         view,
         hybridSections,
-        widgetSettings,
+        widgetSettings: storedWidgetSettings,
         layoutVersion: DASHBOARD_LAYOUT_VERSION,
         updatedAt,
       });
@@ -113,7 +114,7 @@ export const save = mutation({
       widgets,
       view,
       hybridSections,
-      widgetSettings,
+      widgetSettings: storedWidgetSettings,
       layoutVersion: DASHBOARD_LAYOUT_VERSION,
       updatedAt,
     });
@@ -150,7 +151,7 @@ export const setView = mutation({
       widgets: createDefaultDashboardWidgets(),
       view,
       hybridSections: [...DEFAULT_HYBRID_SECTION_ORDER],
-      widgetSettings: createDefaultDashboardWidgetSettings(),
+      widgetSettings: serializeDashboardWidgetSettings(createDefaultDashboardWidgetSettings()),
       layoutVersion: DASHBOARD_LAYOUT_VERSION,
       updatedAt,
     });
@@ -173,7 +174,7 @@ export const reset = mutation({
         widgets: createDefaultDashboardWidgets(),
         view: resolveStoredView(existing.view),
         hybridSections: [...DEFAULT_HYBRID_SECTION_ORDER],
-        widgetSettings: createDefaultDashboardWidgetSettings(),
+        widgetSettings: serializeDashboardWidgetSettings(createDefaultDashboardWidgetSettings()),
         layoutVersion: DASHBOARD_LAYOUT_VERSION,
         updatedAt: Date.now(),
       });

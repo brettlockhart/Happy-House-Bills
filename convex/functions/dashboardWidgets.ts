@@ -127,6 +127,19 @@ export function cloneDashboardWidgetSettings(
   return clone;
 }
 
+export function serializeDashboardWidgetSettings(
+  settings: DashboardWidgetSettings,
+): Record<string, DashboardWidgetSettingsValue> {
+  const record: Record<string, DashboardWidgetSettingsValue> = {};
+  if (settings["budget-goal"]) {
+    record["budget-goal"] = { goalId: settings["budget-goal"].goalId };
+  }
+  if (settings["top-categories"]) {
+    record["top-categories"] = { category: settings["top-categories"].category };
+  }
+  return record;
+}
+
 export function normalizeDashboardWidgetSettings(input: unknown): DashboardWidgetSettings {
   if (!isPlainRecord(input)) return {};
   const normalized: DashboardWidgetSettings = {};

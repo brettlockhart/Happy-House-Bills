@@ -22,6 +22,7 @@ vi.mock("convex/values", () => ({
     id: () => ({ _isValidator: true }),
     object: () => ({ _isValidator: true }),
     array: () => ({ _isValidator: true }),
+    record: () => ({ _isValidator: true }),
     null: () => ({ _isValidator: true }),
   },
 }));
