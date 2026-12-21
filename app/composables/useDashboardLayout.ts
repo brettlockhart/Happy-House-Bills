@@ -3,12 +3,18 @@ import { useConvexMutation, useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import {
   DEFAULT_DASHBOARD_VIEW,
+  DEFAULT_HYBRID_SECTION_ORDER,
   cloneDashboardLayout,
   createDefaultLayout,
   isDashboardView,
   mergeDashboardLayout,
+  moveHybridSectionOrder,
+  normalizeHybridSectionOrder,
+  reorderSectionWidgets,
   reorderWidgets,
+  setDashboardWidgetSection,
   toggleDashboardWidgetVisibility,
+  type DashboardHybridSection,
   type DashboardView,
   type DashboardWidgetId,
   type DashboardWidgetLayout,
@@ -17,6 +23,7 @@ import {
 interface DashboardLayoutQueryResult {
   widgets?: unknown;
   view?: unknown;
+  hybridSections?: unknown;
 }
 
 function readServerLayout(data: unknown): DashboardWidgetLayout[] {
@@ -32,6 +39,15 @@ function readServerView(data: unknown): DashboardView {
     if (isDashboardView(view)) return view;
   }
   return DEFAULT_DASHBOARD_VIEW;
+}
+
+function readServerSections(data: unknown): DashboardHybridSection[] {
+  if (data && typeof data === "object" && "hybridSections" in data) {
+    return normalizeHybridSectionOrder(
+      (data as DashboardLayoutQueryResult).hybridSections,
+    );
+  }
+  return [...DEFAULT_HYBRID_SECTION_ORDER];
 }
 
 function toErrorMessage(error: unknown, fallback: string): string {
@@ -51,6 +67,8 @@ export function useDashboardLayout() {
   const editMode = ref(false);
   const actionError = ref<string | null>(null);
   const savedView = ref<DashboardView>(DEFAULT_DASHBOARD_VIEW);
+  const savedSections = ref<DashboardHybridSection[]>([...DEFAULT_HYBRID_SECTION_ORDER]);
+  const draftSections = ref<DashboardHybridSection[]>([...DEFAULT_HYBRID_SECTION_ORDER]);
   const savedLayout = ref<DashboardWidgetLayout[]>(createDefaultLayout());
   const draftLayout = ref<DashboardWidgetLayout[]>(createDefaultLayout());
 
@@ -59,14 +77,20 @@ export function useDashboardLayout() {
     (data) => {
       savedLayout.value = readServerLayout(data);
       savedView.value = readServerView(data);
+      savedSections.value = readServerSections(data);
       if (!editMode.value) {
         draftLayout.value = cloneDashboardLayout(savedLayout.value);
+        draftSections.value = [...savedSections.value];
       }
     },
     { immediate: true },
   );
 
   const view = computed<DashboardView>(() => savedView.value);
+
+  const hybridSections = computed<DashboardHybridSection[]>(() =>
+    editMode.value ? draftSections.value : savedSections.value,
+  );
 
   const layout = computed<DashboardWidgetLayout[]>(() =>
     editMode.value ? draftLayout.value : savedLayout.value,
@@ -95,12 +119,14 @@ export function useDashboardLayout() {
 
   function startEditing() {
     draftLayout.value = cloneDashboardLayout(savedLayout.value);
+    draftSections.value = [...savedSections.value];
     actionError.value = null;
     editMode.value = true;
   }
 
   function cancelEditing() {
     draftLayout.value = cloneDashboardLayout(savedLayout.value);
+    draftSections.value = [...savedSections.value];
     actionError.value = null;
     editMode.value = false;
   }
@@ -113,6 +139,21 @@ export function useDashboardLayout() {
   function reorder(orderedIds: DashboardWidgetId[]) {
     if (!editMode.value) return;
     draftLayout.value = reorderWidgets(draftLayout.value, orderedIds);
+  }
+
+  function reorderSection(section: DashboardHybridSection, orderedIds: DashboardWidgetId[]) {
+    if (!editMode.value) return;
+    draftLayout.value = reorderSectionWidgets(draftLayout.value, section, orderedIds);
+  }
+
+  function moveWidgetToSection(widgetId: DashboardWidgetId, section: DashboardHybridSection) {
+    if (!editMode.value) return;
+    draftLayout.value = setDashboardWidgetSection(draftLayout.value, widgetId, section);
+  }
+
+  function moveSection(sectionId: DashboardHybridSection, direction: -1 | 1) {
+    if (!editMode.value) return;
+    draftSections.value = moveHybridSectionOrder(draftSections.value, sectionId, direction);
   }
 
   async function setView(nextView: DashboardView): Promise<boolean> {
@@ -138,9 +179,11 @@ export function useDashboardLayout() {
       await saveMutation.mutate({
         widgets: cloneDashboardLayout(draftLayout.value),
         view: savedView.value,
+        hybridSections: [...draftSections.value],
       });
       savedLayout.value = cloneDashboardLayout(draftLayout.value);
       draftLayout.value = cloneDashboardLayout(savedLayout.value);
+      savedSections.value = [...draftSections.value];
       editMode.value = false;
       return true;
     } catch (caught) {
@@ -156,6 +199,8 @@ export function useDashboardLayout() {
       const defaults = createDefaultLayout();
       savedLayout.value = cloneDashboardLayout(defaults);
       draftLayout.value = cloneDashboardLayout(defaults);
+      savedSections.value = [...DEFAULT_HYBRID_SECTION_ORDER];
+      draftSections.value = [...DEFAULT_HYBRID_SECTION_ORDER];
       editMode.value = false;
       return true;
     } catch (caught) {
@@ -169,6 +214,7 @@ export function useDashboardLayout() {
     visibleWidgets,
     draftLayout,
     view,
+    hybridSections,
     editMode,
     isLoading,
     isSaving,
@@ -177,6 +223,9 @@ export function useDashboardLayout() {
     cancelEditing,
     toggleWidget,
     reorderWidgets: reorder,
+    reorderSection,
+    moveWidgetToSection,
+    moveSection,
     saveLayout,
     resetToDefault,
     setView,

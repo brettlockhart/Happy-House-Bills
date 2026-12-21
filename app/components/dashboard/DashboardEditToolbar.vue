@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import Icon from "~/components/Icon.vue";
 
 const props = withDefaults(defineProps<{
   saving?: boolean;
+  hiddenCount?: number;
 }>(), {
   saving: false,
+  hiddenCount: 0,
 });
 
 const emit = defineEmits<{
+  openLibrary: [];
   save: [];
   cancel: [];
   reset: [];
@@ -34,10 +38,22 @@ defineExpose({ focusEditor });
         Editing dashboard
       </h2>
       <p class="dashboard-edit-toolbar__hint">
-        Drag cards to reorder, use the arrow keys on a focused card, or use the eye button to hide or show a card. All cards are shown while editing.
+        Drag cards to reorder, use the arrow keys on a focused card, or use the eye button to hide or show a card. All cards are shown while editing; open the Widget library to browse widgets by category.
       </p>
     </div>
     <div class="dashboard-edit-toolbar__actions">
+      <button
+        type="button"
+        class="hhb-btn hhb-btn--secondary hhb-btn--sm"
+        aria-haspopup="dialog"
+        @click="emit('openLibrary')"
+      >
+        <Icon name="layout-grid" :size="14" />
+        Widget library
+        <span v-if="props.hiddenCount > 0" class="dashboard-edit-toolbar__badge">
+          {{ props.hiddenCount }} hidden
+        </span>
+      </button>
       <button
         type="button"
         class="hhb-btn hhb-btn--primary hhb-btn--sm"
@@ -102,5 +118,13 @@ defineExpose({ focusEditor });
   flex-wrap: wrap;
   align-items: center;
   gap: var(--hhb-space-2);
+}
+
+.dashboard-edit-toolbar__badge {
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-bg-alt);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-semibold);
 }
 </style>

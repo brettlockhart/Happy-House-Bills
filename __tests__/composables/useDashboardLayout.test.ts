@@ -125,8 +125,9 @@ describe("useDashboardLayout", () => {
     expect(result.layout.value[0]).toEqual({
       widgetId: "upcoming-bills",
       visible: false,
+      section: "list",
     });
-    expect(result.layout.value).toHaveLength(5);
+    expect(result.layout.value).toHaveLength(15);
     expect(result.visibleWidgets.value.some((widget) => widget.widgetId === "upcoming-bills")).toBe(
       false,
     );
@@ -147,6 +148,7 @@ describe("useDashboardLayout", () => {
     expect(result.draftLayout.value[0]).toEqual({
       widgetId: "balance",
       visible: false,
+      section: "grid",
     });
     expect(result.draftLayout.value[1]?.visible).toBe(true);
 
@@ -163,36 +165,28 @@ describe("useDashboardLayout", () => {
 
     result.startEditing();
     result.toggleWidget("monthly-spend");
-    result.reorderWidgets([
+    const initialIds = result.draftLayout.value.map((widget) => widget.widgetId);
+    const reorderedIds = [
       "needs-attention",
       "balance",
       "monthly-spend",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
-    expect(result.draftLayout.value.map((widget) => widget.widgetId)).toEqual([
-      "needs-attention",
-      "balance",
-      "monthly-spend",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
+      ...initialIds.filter(
+        (id) => !["needs-attention", "balance", "monthly-spend"].includes(id),
+      ),
+    ];
+    result.reorderWidgets(reorderedIds);
+    expect(result.draftLayout.value.map((widget) => widget.widgetId)).toEqual(reorderedIds);
     expect(result.draftLayout.value[2]).toEqual({
       widgetId: "monthly-spend",
       visible: false,
+      section: "grid",
     });
 
     result.cancelEditing();
-    expect(result.draftLayout.value.map((widget) => widget.widgetId)).toEqual([
-      "balance",
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-      "upcoming-bills",
-    ]);
-    expect(result.draftLayout.value.every((widget) => widget.visible)).toBe(true);
+    expect(result.draftLayout.value.map((widget) => widget.widgetId)).toEqual(initialIds);
+    expect(result.draftLayout.value.every((widget) => widget.visible)).toBe(false);
+    expect(result.draftLayout.value.slice(0, 5).every((widget) => widget.visible)).toBe(true);
   });
-
   it("saves the draft layout and leaves edit mode", async () => {
     setup();
     const { useDashboardLayout } = await import("../../app/composables/useDashboardLayout");
@@ -208,13 +202,14 @@ describe("useDashboardLayout", () => {
     expect(saveMutate).toHaveBeenCalledWith({
       widgets: result.layout.value,
       view: "grid",
+      hybridSections: ["grid", "list"],
     });
     expect(saveMutate).toHaveBeenCalledWith(
       expect.objectContaining({
         view: "grid",
         widgets: expect.arrayContaining([
-          { widgetId: "needs-attention", visible: false },
-          { widgetId: "balance", visible: true },
+          expect.objectContaining({ widgetId: "needs-attention", visible: false }),
+          expect.objectContaining({ widgetId: "balance", visible: true }),
         ]),
       }),
     );
@@ -292,7 +287,7 @@ describe("useDashboardLayout", () => {
 
     expect(result.error.value).toBe("Reset failed");
     expect(result.editMode.value).toBe(true);
-    expect(result.layout.value[0]).toEqual({ widgetId: "balance", visible: false });
+    expect(result.layout.value[0]).toEqual({ widgetId: "balance", visible: false, section: "grid" });
   });
 
   it("surfaces loading errors and saving state", async () => {

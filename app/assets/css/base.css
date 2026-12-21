@@ -967,11 +967,17 @@ img { max-width: 100%; display: block; }
   opacity: 0.55;
 }
 
-.dashboard-widget__visibility-toggle {
+.dashboard-widget__edit-actions {
   position: absolute;
   top: -0.65rem;
   right: -0.65rem;
   z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.dashboard-widget__action-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -987,9 +993,13 @@ img { max-width: 100%; display: block; }
   touch-action: none;
 }
 
-.dashboard-widget__visibility-toggle:hover {
+.dashboard-widget__action-button:hover {
   border-color: var(--hhb-color-primary);
   color: var(--hhb-color-primary-dark);
+}
+
+.dashboard-widget--dragging .dashboard-widget__edit-actions {
+  display: none;
 }
 
 .dashboard-widget__hidden-badge {
@@ -1129,6 +1139,38 @@ img { max-width: 100%; display: block; }
   font-size: var(--hhb-text-xs);
   color: var(--hhb-color-text-secondary);
   white-space: nowrap;
+}
+
+.dashboard-card__progress {
+  height: 0.375rem;
+  margin-top: var(--hhb-space-1);
+}
+
+.dashboard-card__action {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--hhb-color-border);
+  background: transparent;
+  color: var(--hhb-color-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.dashboard-card__action:hover .dashboard-card__row-title {
+  color: var(--hhb-color-primary-dark);
+}
+
+.dashboard-card__action:focus-visible {
+  outline: 2px solid var(--hhb-color-primary);
+  outline-offset: -2px;
+  border-radius: var(--hhb-radius-sm);
+}
+
+.dashboard-card__action:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
 }
 
 .dashboard-upcoming__name {

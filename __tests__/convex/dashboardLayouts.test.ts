@@ -88,7 +88,8 @@ describe("dashboardLayouts.get", () => {
 
     expect(result.widgets).toEqual(createDefaultDashboardWidgets());
     expect(result.view).toBe("grid");
-    expect(result.layoutVersion).toBe(3);
+    expect(result.layoutVersion).toBe(4);
+    expect(result.hybridSections).toEqual(["grid", "list"]);
     expect(result.updatedAt).toBe(0);
     expect(ctx.db.query).toHaveBeenCalledWith("dashboardLayouts");
     expect(ctx.indexNames).toEqual(["by_user_org"]);
@@ -98,6 +99,7 @@ describe("dashboardLayouts.get", () => {
     const ctx = makeCtx({
       _id: "layout-1",
       view: "list",
+      hybridSections: ["list", "grid"],
       layoutVersion: 2,
       updatedAt: 123,
       widgets: [
@@ -118,8 +120,9 @@ describe("dashboardLayouts.get", () => {
         { widgetId: "removed-widget", visible: true },
       ]),
     );
-    expect(result.widgets[0]).toEqual({ widgetId: "balance", visible: false });
+    expect(result.widgets[0]).toEqual({ widgetId: "balance", visible: false, section: "grid" });
     expect(result.view).toBe("list");
+    expect(result.hybridSections).toEqual(["list", "grid"]);
     expect(result.updatedAt).toBe(123);
   });
 
@@ -164,7 +167,7 @@ describe("dashboardLayouts.save", () => {
         orgId: "org-1",
         widgets,
         view: "grid",
-        layoutVersion: 3,
+        layoutVersion: 4,
         updatedAt: expect.any(Number),
       }),
     );
@@ -174,10 +177,18 @@ describe("dashboardLayouts.save", () => {
   it("persists views and upserts existing layouts", async () => {
     const insertCtx = makeCtx(null);
     const widgets = createDefaultDashboardWidgets();
-    await save.handler(insertCtx, { widgets, view: "list" });
+    await save.handler(insertCtx, {
+      widgets,
+      view: "list",
+      hybridSections: ["list", "grid"],
+    });
     expect(insertCtx.db.insert).toHaveBeenCalledWith(
       "dashboardLayouts",
-      expect.objectContaining({ view: "list", widgets }),
+      expect.objectContaining({
+        view: "list",
+        widgets,
+        hybridSections: ["list", "grid"],
+      }),
     );
 
     const existing = {
@@ -191,8 +202,8 @@ describe("dashboardLayouts.save", () => {
     };
     const patchCtx = makeCtx(existing);
     const reordered = [
-      { widgetId: "balance", visible: false },
-      { widgetId: "monthly-spend", visible: true },
+      { widgetId: "balance", visible: false, section: "grid" },
+      { widgetId: "monthly-spend", visible: true, section: "list" },
     ];
     const result = await save.handler(patchCtx, { widgets: reordered });
     expect(result).toEqual({ id: "layout-1" });
@@ -201,7 +212,8 @@ describe("dashboardLayouts.save", () => {
       expect.objectContaining({
         widgets: reordered,
         view: "list",
-        layoutVersion: 3,
+        hybridSections: ["grid", "list"],
+        layoutVersion: 4,
       }),
     );
     expect(patchCtx.db.insert).not.toHaveBeenCalled();
@@ -215,19 +227,19 @@ describe("dashboardLayouts.save", () => {
     await expect(
       save.handler(ctx, {
         widgets: [
-          { widgetId: "balance", visible: true },
-          { widgetId: "balance", visible: false },
+          { widgetId: "balance", visible: true, section: "grid" },
+          { widgetId: "balance", visible: false, section: "list" },
         ],
       }),
     ).rejects.toThrow("Duplicate dashboard widget");
     await expect(
       save.handler(ctx, {
-        widgets: [{ widgetId: "made-up", visible: true }],
+        widgets: [{ widgetId: "made-up", visible: true, section: "grid" }],
       }),
     ).rejects.toThrow("Unknown dashboard widget");
     await expect(
       save.handler(ctx, {
-        widgets: [{ widgetId: "balance", visible: "yes" }],
+        widgets: [{ widgetId: "balance", visible: "yes", section: "grid" }],
       } as never),
     ).rejects.toThrow("Invalid dashboard widget visibility");
     await expect(
@@ -236,6 +248,12 @@ describe("dashboardLayouts.save", () => {
         view: "cards",
       } as never),
     ).rejects.toThrow("Invalid dashboard view");
+    await expect(
+      save.handler(ctx, {
+        widgets: createDefaultDashboardWidgets(),
+        hybridSections: ["grid", "grid"],
+      } as never),
+    ).rejects.toThrow("Invalid hybrid section order");
 
     mockAssertOrgWriteAccess.mockRejectedValueOnce(
       new Error("You do not have permission to write in this organisation"),
@@ -265,7 +283,7 @@ describe("dashboardLayouts.setView", () => {
         orgId: "org-1",
         widgets: createDefaultDashboardWidgets(),
         view: "list",
-        layoutVersion: 3,
+        layoutVersion: 4,
       }),
     );
   });
@@ -284,7 +302,7 @@ describe("dashboardLayouts.setView", () => {
     });
     expect(ctx.db.patch).toHaveBeenCalledWith(
       "layout-1",
-      expect.objectContaining({ view: "list", layoutVersion: 3 }),
+      expect.objectContaining({ view: "list", layoutVersion: 4 }),
     );
 
     await expect(
@@ -317,7 +335,7 @@ describe("dashboardLayouts.reset", () => {
       userId: "user-1",
       orgId: "org-1",
       view: "list",
-      widgets: [{ widgetId: "balance", visible: false, span: 3, x: 0, y: 0, h: 3 }],
+      widgets: [{ widgetId: "balance", visible: false, section: "grid", span: 3, x: 0, y: 0, h: 3 }],
     });
     const result = await reset.handler(ctx, {});
     expect(result).toEqual({ reset: true });
@@ -327,7 +345,8 @@ describe("dashboardLayouts.reset", () => {
       expect.objectContaining({
         widgets: createDefaultDashboardWidgets(),
         view: "list",
-        layoutVersion: 3,
+        hybridSections: ["grid", "list"],
+        layoutVersion: 4,
       }),
     );
     expect(ctx.db.delete).not.toHaveBeenCalled();

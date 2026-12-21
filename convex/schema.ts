@@ -466,13 +466,17 @@ export default defineSchema({
       v.object({
         widgetId: v.string(),
         visible: v.boolean(),
+        section: v.optional(v.union(v.literal("grid"), v.literal("list"))),
         span: v.optional(v.number()),
         x: v.optional(v.number()),
         y: v.optional(v.number()),
         h: v.optional(v.number()),
       }),
     ),
-    view: v.optional(v.union(v.literal("grid"), v.literal("list"))),
+    view: v.optional(v.union(v.literal("grid"), v.literal("list"), v.literal("hybrid"))),
+    hybridSections: v.optional(
+      v.array(v.union(v.literal("grid"), v.literal("list"))),
+    ),
     layoutVersion: v.number(),
     updatedAt: v.number(),
   })

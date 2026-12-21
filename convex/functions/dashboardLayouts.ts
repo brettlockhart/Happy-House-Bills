@@ -5,20 +5,26 @@ import { assertOrgWriteAccess } from "./permissions";
 import {
   DASHBOARD_LAYOUT_VERSION,
   DEFAULT_DASHBOARD_VIEW,
+  DEFAULT_HYBRID_SECTION_ORDER,
   createDefaultDashboardWidgets,
   isDashboardView,
   mergeDashboardWidgets,
+  normalizeHybridSectionOrder,
   validateDashboardView,
   validateDashboardWidgets,
+  validateHybridSectionOrder,
   type DashboardView,
 } from "./dashboardWidgets";
 
 const widgetValidator = v.object({
   widgetId: v.string(),
   visible: v.boolean(),
+  section: v.union(v.literal("grid"), v.literal("list")),
 });
 
-const viewValidator = v.union(v.literal("grid"), v.literal("list"));
+const viewValidator = v.union(v.literal("grid"), v.literal("list"), v.literal("hybrid"));
+
+const hybridSectionsValidator = v.array(v.union(v.literal("grid"), v.literal("list")));
 
 function resolveStoredView(value: unknown): DashboardView {
   return isDashboardView(value) ? value : DEFAULT_DASHBOARD_VIEW;
@@ -36,6 +42,7 @@ export const get = query({
     return {
       widgets: mergeDashboardWidgets(existing?.widgets),
       view: resolveStoredView(existing?.view),
+      hybridSections: normalizeHybridSectionOrder(existing?.hybridSections),
       layoutVersion: existing?.layoutVersion ?? DASHBOARD_LAYOUT_VERSION,
       updatedAt: existing?.updatedAt ?? 0,
     };
@@ -46,6 +53,7 @@ export const save = mutation({
   args: {
     widgets: v.array(widgetValidator),
     view: v.optional(viewValidator),
+    hybridSections: v.optional(hybridSectionsValidator),
   },
   handler: async (ctx, args) => {
     const { userId, orgId } = await requireAuthenticatedOrg(ctx);
@@ -59,12 +67,17 @@ export const save = mutation({
       args.view === undefined
         ? resolveStoredView(existing?.view)
         : validateDashboardView(args.view);
+    const hybridSections =
+      args.hybridSections === undefined
+        ? normalizeHybridSectionOrder(existing?.hybridSections)
+        : validateHybridSectionOrder(args.hybridSections);
     const updatedAt = Date.now();
 
     if (existing) {
       await ctx.db.patch(existing._id, {
         widgets,
         view,
+        hybridSections,
         layoutVersion: DASHBOARD_LAYOUT_VERSION,
         updatedAt,
       });
@@ -76,6 +89,7 @@ export const save = mutation({
       orgId,
       widgets,
       view,
+      hybridSections,
       layoutVersion: DASHBOARD_LAYOUT_VERSION,
       updatedAt,
     });
@@ -111,6 +125,7 @@ export const setView = mutation({
       orgId,
       widgets: createDefaultDashboardWidgets(),
       view,
+      hybridSections: [...DEFAULT_HYBRID_SECTION_ORDER],
       layoutVersion: DASHBOARD_LAYOUT_VERSION,
       updatedAt,
     });
@@ -132,6 +147,7 @@ export const reset = mutation({
       await ctx.db.patch(existing._id, {
         widgets: createDefaultDashboardWidgets(),
         view: resolveStoredView(existing.view),
+        hybridSections: [...DEFAULT_HYBRID_SECTION_ORDER],
         layoutVersion: DASHBOARD_LAYOUT_VERSION,
         updatedAt: Date.now(),
       });

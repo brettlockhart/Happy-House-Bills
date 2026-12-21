@@ -6,7 +6,10 @@ import { useDashboardLayout } from "~/composables/useDashboardLayout";
 import { provideDashboardWidgetData } from "~/composables/useDashboardWidgetData";
 import DashboardEditToolbar from "~/components/dashboard/DashboardEditToolbar.vue";
 import DashboardWidgetGrid from "~/components/dashboard/DashboardWidgetGrid.vue";
+import DashboardWidgetLibrary from "~/components/dashboard/DashboardWidgetLibrary.vue";
+import DashboardMemberBalancesGate from "~/components/dashboard/DashboardMemberBalancesGate.vue";
 import Icon from "~/components/Icon.vue";
+import type { DashboardHybridSection } from "~/utils/dashboardLayout";
 
 provideDashboardWidgetData();
 
@@ -23,6 +26,7 @@ const {
   draftLayout,
   visibleWidgets,
   view,
+  hybridSections,
   editMode,
   isSaving,
   error,
@@ -30,17 +34,48 @@ const {
   cancelEditing,
   toggleWidget,
   reorderWidgets,
+  reorderSection,
+  moveWidgetToSection,
+  moveSection,
   saveLayout,
   resetToDefault,
   setView,
 } = useDashboardLayout();
 
 const displayedLayout = computed(() => (editMode.value ? draftLayout.value : visibleWidgets.value));
+const memberWidgetsNeeded = computed(() =>
+  displayedLayout.value.some(
+    (widget) => widget.widgetId === "member-balances" || widget.widgetId === "member-contributions",
+  ),
+);
+const hiddenCount = computed(() => draftLayout.value.filter((widget) => !widget.visible).length);
 
+function sectionLabel(sectionId: DashboardHybridSection): string {
+  return sectionId === "grid" ? "Grid cards" : "List cards";
+}
+
+function sectionDescription(sectionId: DashboardHybridSection): string {
+  return sectionId === "grid"
+    ? "Compact overview cards arranged in a grid."
+    : "Cards stacked as a single-column list.";
+}
+
+function widgetsForSection(sectionId: DashboardHybridSection) {
+  return displayedLayout.value.filter((widget) => widget.section === sectionId);
+}
+
+const displayedSections = computed(() =>
+  hybridSections.value.filter(
+    (sectionId) => editMode.value || widgetsForSection(sectionId).length > 0,
+  ),
+);
+
+const libraryOpen = ref(false);
 const editorRef = ref<{ focusEditor: () => void } | null>(null);
 const editButtonRef = ref<HTMLButtonElement | null>(null);
 
 watch(editMode, async (isEditing, wasEditing) => {
+  if (!isEditing) libraryOpen.value = false;
   await nextTick();
   if (isEditing) {
     editorRef.value?.focusEditor();
@@ -80,6 +115,17 @@ watch(editMode, async (isEditing, wasEditing) => {
             <Icon name="list" :size="14" />
             List
           </button>
+          <button
+            type="button"
+            class="dashboard-view-toggle__button"
+            :class="{ 'is-active': view === 'hybrid' }"
+            :aria-pressed="view === 'hybrid'"
+            :disabled="isSaving"
+            @click="setView('hybrid')"
+          >
+            <Icon name="layout-hybrid" :size="14" />
+            Hybrid
+          </button>
         </div>
         <button
           v-if="!editMode"
@@ -100,18 +146,90 @@ watch(editMode, async (isEditing, wasEditing) => {
       v-if="editMode"
       ref="editorRef"
       :saving="isSaving"
+      :hidden-count="hiddenCount"
+      @open-library="libraryOpen = true"
       @save="saveLayout"
       @cancel="cancelEditing"
       @reset="resetToDefault"
     />
 
-    <DashboardWidgetGrid
-      :widgets="displayedLayout"
-      :layout="view"
-      :edit-mode="editMode"
-      @reorder="reorderWidgets"
+    <DashboardWidgetLibrary
+      :is-open="libraryOpen"
+      :widgets="draftLayout"
       @toggle="toggleWidget"
+      @close="libraryOpen = false"
     />
+
+    <DashboardMemberBalancesGate :enabled="memberWidgetsNeeded">
+      <div v-if="view === 'hybrid'" class="dashboard-hybrid">
+      <section
+        v-for="(sectionId, index) in displayedSections"
+        :key="sectionId"
+        class="dashboard-hybrid__section"
+        :data-hybrid-section="sectionId"
+        :aria-labelledby="`dashboard-hybrid-${sectionId}-title`"
+      >
+        <header class="dashboard-hybrid__header">
+          <div class="dashboard-hybrid__heading">
+            <h2 :id="`dashboard-hybrid-${sectionId}-title`" class="dashboard-hybrid__title">
+              {{ sectionLabel(sectionId) }}
+            </h2>
+            <p class="dashboard-hybrid__desc">{{ sectionDescription(sectionId) }}</p>
+          </div>
+          <div v-if="editMode" class="dashboard-hybrid__section-controls">
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--secondary hhb-btn--sm"
+              :disabled="index === 0"
+              :aria-label="`Move ${sectionLabel(sectionId)} section up`"
+              @click="moveSection(sectionId, -1)"
+            >
+              Move section up
+            </button>
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--secondary hhb-btn--sm"
+              :disabled="index === hybridSections.length - 1"
+              :aria-label="`Move ${sectionLabel(sectionId)} section down`"
+              @click="moveSection(sectionId, 1)"
+            >
+              Move section down
+            </button>
+          </div>
+        </header>
+
+        <DashboardWidgetGrid
+          v-if="widgetsForSection(sectionId).length > 0"
+          :widgets="widgetsForSection(sectionId)"
+          :layout="sectionId"
+          :edit-mode="editMode"
+          :show-section-toggle="editMode"
+          @reorder="reorderSection(sectionId, $event)"
+          @toggle="toggleWidget"
+          @section-toggle="moveWidgetToSection($event, sectionId === 'grid' ? 'list' : 'grid')"
+        />
+
+        <div
+          v-if="editMode && widgetsForSection(sectionId).length === 0"
+          class="hhb-empty dashboard-hybrid__empty"
+        >
+          <p class="hhb-empty__title">No cards in this section</p>
+          <p class="hhb-empty__hint">
+            Use a card's section button in the other section to move it here.
+          </p>
+        </div>
+      </section>
+      </div>
+
+      <DashboardWidgetGrid
+        v-else
+        :widgets="displayedLayout"
+        :layout="view"
+        :edit-mode="editMode"
+        @reorder="reorderWidgets"
+        @toggle="toggleWidget"
+      />
+    </DashboardMemberBalancesGate>
 
     <div v-if="visibleWidgets.length === 0 && !editMode" class="hhb-card hhb-card--pad dashboard-empty" role="status">
       <h2 class="dashboard-empty__title">No widgets are visible</h2>
@@ -175,5 +293,48 @@ watch(editMode, async (isEditing, wasEditing) => {
 .dashboard-view-toggle__button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.dashboard-hybrid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-5);
+}
+
+.dashboard-hybrid__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-3);
+}
+
+.dashboard-hybrid__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--hhb-space-3);
+}
+
+.dashboard-hybrid__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dashboard-hybrid__title {
+  font-size: var(--hhb-text-base);
+  font-weight: var(--hhb-font-semibold);
+  color: var(--hhb-color-text);
+}
+
+.dashboard-hybrid__desc {
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-secondary);
+}
+
+.dashboard-hybrid__section-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hhb-space-2);
 }
 </style>

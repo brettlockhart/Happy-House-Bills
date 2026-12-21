@@ -1,8 +1,8 @@
 /**
  * @vitest-env happy-dom
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { mount } from "@vue/test-utils";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { computed, h, nextTick, ref } from "vue";
 
 const mockBalance = ref(25);
@@ -15,6 +15,18 @@ const mockSettlements = ref<Array<Record<string, unknown>>>([]);
 const mockSettlementsLoading = ref(false);
 const mockRecurring = ref<Array<Record<string, unknown>>>([]);
 const mockRecurringLoading = ref(false);
+const mockGoals = ref<Array<Record<string, unknown>>>([]);
+const mockGoalsLoading = ref(false);
+const mockConvexData = ref<unknown>(null);
+const mockConvexPending = ref(false);
+const mockConvexError = ref<Error | null>(null);
+const mockOpenAddExpense = vi.fn();
+const mockConvexQuery = vi.fn();
+mockConvexQuery.mockImplementation(() => ({
+  data: computed(() => mockConvexData.value),
+  isPending: mockConvexPending,
+  error: computed(() => mockConvexError.value),
+}));
 
 vi.mock("~/composables/useAuth", () => ({
   useAuth: () => ({ userId: { value: "user-1" } }),
@@ -49,11 +61,40 @@ vi.mock("~/composables/useRecurring", () => ({
   }),
 }));
 
+vi.mock("convex-vue", () => ({
+  useConvexQuery: (...args: unknown[]) => mockConvexQuery(...args),
+}));
+
+vi.mock("~/composables/useGoals", () => ({
+  useGoals: () => ({
+    activeGoals: computed(() => mockGoals.value),
+    isLoading: computed(() => mockGoalsLoading.value),
+  }),
+}));
+
+vi.mock("~/composables/useExpenseDialog", () => ({
+  useExpenseDialog: () => ({ openAdd: mockOpenAddExpense }),
+}));
+
 const BalanceWidget = (await import("../../app/components/dashboard/BalanceWidget.vue")).default;
 const MonthlySpendWidget = (await import("../../app/components/dashboard/MonthlySpendWidget.vue")).default;
 const NeedsAttentionWidget = (await import("../../app/components/dashboard/NeedsAttentionWidget.vue")).default;
 const RecentActivityWidget = (await import("../../app/components/dashboard/RecentActivityWidget.vue")).default;
 const UpcomingBillsWidget = (await import("../../app/components/dashboard/UpcomingBillsWidget.vue")).default;
+const BudgetGoalWidget = (await import("../../app/components/dashboard/BudgetGoalWidget.vue")).default;
+const TopCategoriesWidget = (await import("../../app/components/dashboard/TopCategoriesWidget.vue")).default;
+const MemberBalancesWidget = (await import("../../app/components/dashboard/MemberBalancesWidget.vue")).default;
+const SpendingPaceWidget = (await import("../../app/components/dashboard/SpendingPaceWidget.vue")).default;
+const QuickActionsWidget = (await import("../../app/components/dashboard/QuickActionsWidget.vue")).default;
+const ReceiptInboxWidget = (await import("../../app/components/dashboard/ReceiptInboxWidget.vue")).default;
+const RecurringTotalWidget = (await import("../../app/components/dashboard/RecurringTotalWidget.vue")).default;
+const MemberContributionsWidget = (await import("../../app/components/dashboard/MemberContributionsWidget.vue")).default;
+const UncategorisedExpensesWidget = (await import("../../app/components/dashboard/UncategorisedExpensesWidget.vue")).default;
+const StorageUsageWidget = (await import("../../app/components/dashboard/StorageUsageWidget.vue")).default;
+const DashboardWidgetLibrary = (await import("../../app/components/dashboard/DashboardWidgetLibrary.vue")).default;
+const DashboardMemberBalancesGate = (
+  await import("../../app/components/dashboard/DashboardMemberBalancesGate.vue")
+).default;
 
 const NuxtLinkStub = {
   props: ["to"],
@@ -69,6 +110,8 @@ const NuxtLinkStub = {
 
 const stubs = { NuxtLink: NuxtLinkStub };
 
+enableAutoUnmount(afterEach);
+
 function currentMonthDate(day = 10) {
   const now = new Date();
   const month = String(now.getUTCMonth() + 1).padStart(2, "0");
@@ -77,9 +120,12 @@ function currentMonthDate(day = 10) {
 
 describe("dashboard widget components", () => {
   it("registry covers every shared widget id with a component and defaults", async () => {
-    const { DASHBOARD_WIDGET_REGISTRY, getDashboardWidgetDefinition } = await import(
-      "../../app/components/dashboard/registry"
-    );
+    const {
+      DASHBOARD_WIDGET_CATEGORIES,
+      DASHBOARD_WIDGET_REGISTRY,
+      getDashboardWidgetCategory,
+      getDashboardWidgetDefinition,
+    } = await import("../../app/components/dashboard/registry");
     const { DASHBOARD_WIDGET_IDS } = await import(
       "~~/convex/functions/dashboardWidgets"
     );
@@ -87,10 +133,22 @@ describe("dashboard widget components", () => {
     expect(DASHBOARD_WIDGET_REGISTRY.map((widget) => widget.id)).toEqual([
       ...DASHBOARD_WIDGET_IDS,
     ]);
+    expect(DASHBOARD_WIDGET_REGISTRY).toHaveLength(15);
     for (const widgetId of DASHBOARD_WIDGET_IDS) {
       const definition = getDashboardWidgetDefinition(widgetId);
       expect(definition.component).toBeTruthy();
+      expect(definition.title.length).toBeGreaterThan(0);
+      expect(definition.description.length).toBeGreaterThan(0);
+      expect(getDashboardWidgetCategory(definition.category).id).toBe(definition.category);
     }
+    expect(DASHBOARD_WIDGET_CATEGORIES.map((category) => category.id)).toEqual([
+      "overview",
+      "spending",
+      "household",
+      "planning",
+      "receipts",
+      "actions",
+    ]);
   });
 
   beforeEach(() => {
@@ -104,6 +162,13 @@ describe("dashboard widget components", () => {
     mockSettlementsLoading.value = false;
     mockRecurring.value = [];
     mockRecurringLoading.value = false;
+    mockGoals.value = [];
+    mockGoalsLoading.value = false;
+    mockConvexData.value = null;
+    mockConvexPending.value = false;
+    mockConvexError.value = null;
+    mockOpenAddExpense.mockReset();
+    mockConvexQuery.mockClear();
   });
 
   it("BalanceWidget shows loading, settled/owe states and a link to expenses", async () => {
@@ -185,5 +250,463 @@ describe("dashboard widget components", () => {
     await nextTick();
     expect(wrapper.text()).toContain("Rent");
     expect(wrapper.text()).not.toContain("Paused");
+  });
+
+});
+
+describe("expanded dashboard widgets", () => {
+  beforeEach(() => {
+    mockBalance.value = 25;
+    mockBalancePending.value = false;
+    mockExpenses.value = [];
+    mockExpensesLoading.value = false;
+    mockPendingExpenses.value = [];
+    mockPendingLoading.value = false;
+    mockSettlements.value = [];
+    mockSettlementsLoading.value = false;
+    mockRecurring.value = [];
+    mockRecurringLoading.value = false;
+    mockGoals.value = [];
+    mockGoalsLoading.value = false;
+    mockConvexData.value = null;
+    mockConvexPending.value = false;
+    mockConvexError.value = null;
+    mockOpenAddExpense.mockReset();
+    mockConvexQuery.mockClear();
+  });
+
+  it("BudgetGoalWidget shows active goals, progress and an empty state", async () => {
+    mockGoals.value = [
+      { _id: "g1", name: "Holiday fund", progressPercent: 50, status: "active" },
+      { _id: "g2", name: "Rainy day", progressPercent: 0.4, status: "at_risk" },
+    ];
+    const wrapper = mount(BudgetGoalWidget, { global: { stubs } });
+
+    expect(wrapper.text()).toContain("Goal progress");
+    expect(wrapper.text()).toContain("Holiday fund");
+    expect(wrapper.text()).toContain("50%");
+    expect(wrapper.text()).toContain("<1%");
+    expect(wrapper.find("a").attributes("href")).toBe("/analytics");
+
+    mockGoals.value = [];
+    await nextTick();
+    expect(wrapper.text()).toContain("No active goals");
+  });
+
+  it("TopCategoriesWidget shows approved shares and an empty state", async () => {
+    mockExpenses.value = [
+      { _id: "1", date: currentMonthDate(2), amount: 60, status: "approved", category: "Groceries" },
+      { _id: "2", date: currentMonthDate(3), amount: 40, status: "approved", category: "Rent" },
+      { _id: "3", date: currentMonthDate(4), amount: 500, status: "pending", category: "Travel" },
+    ];
+    const wrapper = mount(TopCategoriesWidget, { global: { stubs } });
+
+    expect(wrapper.text()).toContain("Top categories");
+    expect(wrapper.text()).toContain("Groceries");
+    expect(wrapper.text()).toContain("$60.00");
+    expect(wrapper.text()).toContain("60% of monthly spending");
+    expect(wrapper.text()).not.toContain("Travel");
+
+    mockExpenses.value = [];
+    await nextTick();
+    expect(wrapper.text()).toContain("No spending this month");
+  });
+
+  it("MemberBalancesWidget renders balances and paid plan errors", () => {
+    mockConvexData.value = {
+      balances: [
+        { userId: "u1", totalSpent: 100, shareTotal: 40, balance: 60, expenseCount: 2 },
+        { userId: "u2", totalSpent: 80, shareTotal: 90, balance: -10, expenseCount: 1 },
+      ],
+    };
+    const wrapper = mount(MemberBalancesWidget, { global: { stubs } });
+
+    expect(wrapper.text()).toContain("Member balances");
+    expect(wrapper.text()).toContain("+$60.00");
+    expect(wrapper.text()).toContain("−$10.00");
+    expect(wrapper.text()).toContain("Spent $100.00 · Share $40.00");
+  });
+
+  it("MemberBalancesWidget explains paid-plan requirement on subscription errors", async () => {
+    mockConvexError.value = new Error("This feature requires a paid subscription");
+    const wrapper = mount(MemberBalancesWidget, { global: { stubs } });
+
+    expect(wrapper.text()).toContain("Paid plan feature");
+    expect(wrapper.text()).toContain("Upgrade to see member balances.");
+    expect(wrapper.find("a").attributes("href")).toBe("/billing");
+  });
+
+  it("SpendingPaceWidget compares this month with last month and handles no spending", async () => {
+    const now = new Date();
+    const previous = new Date(now.getFullYear(), now.getMonth() - 1, 10);
+    const previousDate = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, "0")}-10`;
+    mockExpenses.value = [
+      { _id: "1", date: currentMonthDate(2), amount: 150, status: "approved" },
+      { _id: "2", date: previousDate, amount: 100, status: "approved" },
+    ];
+    const wrapper = mount(SpendingPaceWidget, { global: { stubs } });
+
+    expect(wrapper.text()).toContain("Spending pace");
+    expect(wrapper.text()).toContain("+50%");
+    expect(wrapper.text()).toContain("This month $150.00 · Last month $100.00");
+
+    mockExpenses.value = [];
+    await nextTick();
+    expect(wrapper.text()).toContain("No approved spending yet.");
+  });
+
+  it("QuickActionsWidget opens the add expense dialog and links to key pages", async () => {
+    const wrapper = mount(QuickActionsWidget, { global: { stubs } });
+
+    (wrapper.find("button").element as HTMLButtonElement).click();
+    expect(mockOpenAddExpense).toHaveBeenCalledTimes(1);
+    const hrefs = wrapper.findAll("a").map((link) => link.attributes("href"));
+    expect(hrefs).toEqual(
+      expect.arrayContaining(["/receipts", "/expenses", "/expenses?settle=1"]),
+    );
+    expect(wrapper.findAll("[role='listitem']")).toHaveLength(0);
+    expect(wrapper.find("button").attributes("role")).toBeUndefined();
+  });
+
+  it("ReceiptInboxWidget prioritises receipts needing review and handles empty states", async () => {
+    mockConvexData.value = [
+      { expenseId: "e1", date: "2026-12-01", amount: 10, store: "Corner Shop", notes: null, category: "Food", ocrNeedsReview: false },
+      { expenseId: "e2", date: "2026-12-02", amount: 20, store: null, notes: "Taxi", category: "Travel", ocrNeedsReview: true },
+    ];
+    const wrapper = mount(ReceiptInboxWidget, { global: { stubs } });
+
+    const rows = wrapper.findAll(".dashboard-card__row");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].text()).toContain("Taxi");
+    expect(rows[0].text()).toContain("Needs review");
+    expect(rows[1].text()).toContain("Corner Shop");
+
+    mockConvexData.value = [];
+    await nextTick();
+    expect(wrapper.text()).toContain("No receipts yet");
+    expect(wrapper.find("a").attributes("href")).toBe("/receipts");
+  });
+
+  it("ReceiptInboxWidget shows an error state when receipts fail to load", () => {
+    mockConvexError.value = new Error("Network failed");
+    const wrapper = mount(ReceiptInboxWidget, { global: { stubs } });
+    expect(wrapper.text()).toContain("Unable to load receipts");
+  });
+
+  it("RecurringTotalWidget totals active bills on a monthly basis", () => {
+    mockRecurring.value = [
+      { _id: "r1", amount: 100, active: true },
+      { _id: "r2", amount: 12, frequency: "weekly", active: true },
+      { _id: "r3", amount: 50, active: false },
+    ];
+    const wrapper = mount(RecurringTotalWidget, { global: { stubs } });
+
+    expect(wrapper.text()).toContain("$152.00");
+    expect(wrapper.text()).toContain("2 active recurring bills per month");
+  });
+
+  it("MemberContributionsWidget ranks members by total spent", async () => {
+    mockConvexData.value = {
+      balances: [
+        { userId: "u1", totalSpent: 50, shareTotal: 30, balance: 20, expenseCount: 1 },
+        { userId: "u2", totalSpent: 200, shareTotal: 100, balance: 100, expenseCount: 2 },
+      ],
+    };
+    const wrapper = mount(MemberContributionsWidget, { global: { stubs } });
+
+    const rows = wrapper.findAll(".dashboard-card__row");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].text()).toContain("$200.00");
+    expect(rows[0].text()).toContain("2 expenses paid");
+    expect(rows[1].text()).toContain("$50.00");
+  });
+
+  it("UncategorisedExpensesWidget totals expenses missing a category", async () => {
+    mockExpenses.value = [
+      { _id: "1", date: currentMonthDate(2), amount: 15, category: "" },
+      { _id: "2", date: currentMonthDate(3), amount: 10, category: "Uncategorised" },
+      { _id: "3", date: currentMonthDate(4), amount: 99, category: "Other" },
+      { _id: "4", date: currentMonthDate(5), amount: 5, category: "", deletedAt: 123 },
+      { _id: "5", date: currentMonthDate(6), amount: 7, category: "", status: "rejected" },
+    ];
+    const wrapper = mount(UncategorisedExpensesWidget, { global: { stubs } });
+
+    expect(wrapper.text()).toContain("$25.00");
+    expect(wrapper.text()).toContain("2 expenses need a category");
+
+    mockExpenses.value = [{ _id: "3", date: currentMonthDate(4), amount: 99, category: "Other" }];
+    await nextTick();
+    expect(wrapper.text()).toContain("All expenses are categorised.");
+  });
+
+  it("StorageUsageWidget renders quota usage and error states", async () => {
+    mockConvexData.value = {
+      usedBytes: 50 * 1024 * 1024,
+      quotaBytes: 100 * 1024 * 1024,
+      percent: 50,
+    };
+    const wrapper = mount(StorageUsageWidget, { global: { stubs } });
+
+    expect(wrapper.text()).toContain("50% used");
+    expect(wrapper.text()).toContain("50 MB of 100 MB used");
+    expect(wrapper.find("a").attributes("href")).toBe("/settings");
+
+    mockConvexError.value = new Error("Unavailable");
+    await nextTick();
+    expect(wrapper.text()).toContain("Unable to load storage usage");
+  });
+
+  it("DashboardMemberBalancesGate shows shared member data with a single query", async () => {
+    const gateOff = mount(DashboardMemberBalancesGate, {
+      props: { enabled: false },
+      slots: { default: () => h("p", "Plain content") },
+    });
+    expect(gateOff.text()).toBe("Plain content");
+    expect(mockConvexQuery).not.toHaveBeenCalled();
+    gateOff.unmount();
+
+    mockConvexData.value = {
+      balances: [{ userId: "u1", totalSpent: 100, shareTotal: 40, balance: 60, expenseCount: 2 }],
+    };
+    const wrapper = mount(DashboardMemberBalancesGate, {
+      props: { enabled: true },
+      slots: {
+        default: () =>
+          h("div", [h(MemberBalancesWidget), h(MemberContributionsWidget)]),
+      },
+      global: { stubs },
+    });
+
+    expect(mockConvexQuery).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain("Member balances");
+    expect(wrapper.text()).toContain("+$60.00");
+    expect(wrapper.text()).toContain("Member contributions");
+    expect(wrapper.text()).toContain("$100.00");
+  });
+
+  it("MemberBalancesWidget shows loading and empty states", async () => {
+    mockConvexPending.value = true;
+    const wrapper = mount(MemberBalancesWidget, { global: { stubs } });
+    expect(wrapper.text()).toContain("Loading member balances…");
+
+    mockConvexPending.value = false;
+    mockConvexData.value = { balances: [] };
+    await nextTick();
+    expect(wrapper.text()).toContain("No member balances");
+  });
+
+  it("MemberContributionsWidget handles paid-plan errors and empty states", async () => {
+    mockConvexError.value = new Error("Group analytics requires a paid subscription.");
+    const wrapper = mount(MemberContributionsWidget, { global: { stubs } });
+
+    expect(wrapper.text()).toContain("Paid plan feature");
+    expect(wrapper.text()).toContain("Upgrade to see member contributions.");
+    expect(wrapper.find("a").attributes("href")).toBe("/billing");
+
+    mockConvexError.value = null;
+    mockConvexData.value = { balances: [] };
+    await nextTick();
+    expect(wrapper.text()).toContain("No contributions yet");
+    expect(wrapper.find("a").attributes("href")).toBe("/analytics");
+  });
+
+  it("new data widgets show loading states", async () => {
+    const cases = [
+      {
+        component: BudgetGoalWidget,
+        start: () => {
+          mockGoalsLoading.value = true;
+        },
+        stop: () => {
+          mockGoalsLoading.value = false;
+        },
+        text: "Loading goals…",
+      },
+      {
+        component: TopCategoriesWidget,
+        start: () => {
+          mockExpensesLoading.value = true;
+        },
+        stop: () => {
+          mockExpensesLoading.value = false;
+        },
+        text: "Loading categories…",
+      },
+      {
+        component: SpendingPaceWidget,
+        start: () => {
+          mockExpensesLoading.value = true;
+        },
+        stop: () => {
+          mockExpensesLoading.value = false;
+        },
+        text: "Comparing monthly spending…",
+      },
+      {
+        component: ReceiptInboxWidget,
+        start: () => {
+          mockConvexPending.value = true;
+        },
+        stop: () => {
+          mockConvexPending.value = false;
+        },
+        text: "Loading receipts…",
+      },
+      {
+        component: RecurringTotalWidget,
+        start: () => {
+          mockRecurringLoading.value = true;
+        },
+        stop: () => {
+          mockRecurringLoading.value = false;
+        },
+        text: "Loading recurring bills…",
+      },
+      {
+        component: MemberContributionsWidget,
+        start: () => {
+          mockConvexPending.value = true;
+        },
+        stop: () => {
+          mockConvexPending.value = false;
+        },
+        text: "Loading contributions…",
+      },
+      {
+        component: UncategorisedExpensesWidget,
+        start: () => {
+          mockExpensesLoading.value = true;
+        },
+        stop: () => {
+          mockExpensesLoading.value = false;
+        },
+        text: "Checking uncategorised expenses…",
+      },
+      {
+        component: StorageUsageWidget,
+        start: () => {
+          mockConvexPending.value = true;
+        },
+        stop: () => {
+          mockConvexPending.value = false;
+        },
+        text: "Loading storage usage…",
+      },
+    ];
+
+    for (const item of cases) {
+      item.start();
+      const wrapper = mount(item.component, { global: { stubs } });
+      expect(wrapper.text()).toContain(item.text);
+      item.stop();
+      wrapper.unmount();
+    }
+  });
+});
+
+describe("DashboardWidgetLibrary", () => {
+  function setLibrarySearch(wrapper: ReturnType<typeof mount>, value: string) {
+    const input = wrapper.find("input[type='search']").element as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  const ModalStub = {
+    props: ["isOpen"],
+    setup(
+      props: { isOpen?: boolean },
+      { slots }: { slots: { default?: () => unknown; footer?: () => unknown } },
+    ) {
+      return () =>
+        h("div", { class: "modal-stub" }, props.isOpen ? [slots.default?.(), slots.footer?.()] : []);
+    },
+  };
+
+  it("shows every widget and supports search, categories and empty results", async () => {
+    const { createDefaultLayout } = await import("../../app/utils/dashboardLayout");
+    const wrapper = mount(DashboardWidgetLibrary, {
+      props: { isOpen: true, widgets: createDefaultLayout() },
+      global: { stubs: { Modal: ModalStub, Icon: true } },
+    });
+
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(15);
+
+    setLibrarySearch(wrapper, "storage");
+    await nextTick();
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(2);
+    expect(wrapper.find("[data-library-widget-id='storage-usage']").exists()).toBe(true);
+    expect(wrapper.find("[data-library-widget-id='receipt-inbox']").exists()).toBe(true);
+
+    setLibrarySearch(wrapper, "");
+    await nextTick();
+    const planningButton = wrapper
+      .findAll(".widget-library__category")
+      .find((button) => button.text().includes("Planning"));
+    expect(planningButton).toBeTruthy();
+    expect(planningButton!.find(".widget-library__count").text()).toBe("2");
+    (planningButton!.element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.findAll("[data-library-widget-id]").map((item) => item.attributes("data-library-widget-id"))).toEqual([
+      "budget-goal",
+      "recurring-total",
+    ]);
+
+    setLibrarySearch(wrapper, "does not exist");
+    await nextTick();
+    expect(wrapper.text()).toContain("No widgets match your search");
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(0);
+  });
+
+  it("shows Shown/Hidden status, emits toggle and close", async () => {
+    const { createDefaultLayout } = await import("../../app/utils/dashboardLayout");
+    const wrapper = mount(DashboardWidgetLibrary, {
+      props: { isOpen: true, widgets: createDefaultLayout() },
+      global: { stubs: { Modal: ModalStub, Icon: true } },
+    });
+
+    const balanceItem = wrapper.find("[data-library-widget-id='balance']");
+    expect(balanceItem.text()).toContain("Shown");
+    expect(balanceItem.find("button").attributes("aria-label")).toBe("Hide Household balance");
+
+    const storageItem = wrapper.find("[data-library-widget-id='storage-usage']");
+    expect(storageItem.text()).toContain("Hidden");
+    expect(storageItem.find("button").attributes("aria-label")).toBe("Show Storage usage");
+    (storageItem.find("button").element as HTMLButtonElement).click();
+    expect(wrapper.emitted("toggle")).toEqual([["storage-usage"]]);
+
+    const doneButton = wrapper.findAll("button").find((button) => button.text().trim() === "Done");
+    expect(doneButton).toBeTruthy();
+    (doneButton!.element as HTMLButtonElement).click();
+    expect(wrapper.emitted("close")).toHaveLength(1);
+  });
+
+  it("resets filters when the library closes and reopens", async () => {
+    const { createDefaultLayout } = await import("../../app/utils/dashboardLayout");
+    const wrapper = mount(DashboardWidgetLibrary, {
+      props: { isOpen: true, widgets: createDefaultLayout() },
+      global: { stubs: { Modal: ModalStub, Icon: true } },
+    });
+
+    setLibrarySearch(wrapper, "quota");
+    await nextTick();
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(1);
+
+    await wrapper.setProps({ isOpen: false });
+    await wrapper.setProps({ isOpen: true });
+    const input = wrapper.find("input[type='search']").element as HTMLInputElement;
+    expect(input.value).toBe("");
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(15);
+
+    const planningButton = wrapper
+      .findAll(".widget-library__category")
+      .find((button) => button.text().includes("Planning"));
+    (planningButton!.element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(2);
+
+    await wrapper.setProps({ isOpen: false });
+    await wrapper.setProps({ isOpen: true });
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(15);
+    expect(wrapper.find(".widget-library__category.is-active").text()).toContain("All");
   });
 });

@@ -35,14 +35,17 @@ const props = withDefaults(defineProps<{
   widgets: DashboardWidgetLayout[];
   layout?: "grid" | "list";
   editMode?: boolean;
+  showSectionToggle?: boolean;
 }>(), {
   layout: "grid",
   editMode: false,
+  showSectionToggle: false,
 });
 
 const emit = defineEmits<{
   reorder: [orderedIds: DashboardWidgetId[]];
   toggle: [widgetId: DashboardWidgetId];
+  sectionToggle: [widgetId: DashboardWidgetId];
 }>();
 
 const gridRef = ref<HTMLElement | null>(null);
@@ -513,16 +516,29 @@ onBeforeUnmount(() => {
           >
             Hidden
           </span>
-          <button
-            type="button"
-            class="dashboard-widget__visibility-toggle"
-            :aria-label="`${widget.visible ? 'Hide' : 'Show'} ${widgetTitle(widget.widgetId)}`"
-            :title="`${widget.visible ? 'Hide' : 'Show'} ${widgetTitle(widget.widgetId)}`"
-            @pointerdown.stop
-            @click.stop="emit('toggle', widget.widgetId)"
-          >
-            <Icon :name="widget.visible ? 'eye-off' : 'eye'" :size="16" />
-          </button>
+          <div class="dashboard-widget__edit-actions">
+            <button
+              v-if="props.showSectionToggle"
+              type="button"
+              class="dashboard-widget__action-button dashboard-widget__section-toggle"
+              :aria-label="`Move ${widgetTitle(widget.widgetId)} to ${props.layout === 'grid' ? 'list' : 'grid'} section`"
+              :title="`Move to ${props.layout === 'grid' ? 'list' : 'grid'} section`"
+              @pointerdown.stop
+              @click.stop="emit('sectionToggle', widget.widgetId)"
+            >
+              <Icon :name="props.layout === 'grid' ? 'list' : 'layout-grid'" :size="16" />
+            </button>
+            <button
+              type="button"
+              class="dashboard-widget__action-button dashboard-widget__visibility-toggle"
+              :aria-label="`${widget.visible ? 'Hide' : 'Show'} ${widgetTitle(widget.widgetId)}`"
+              :title="`${widget.visible ? 'Hide' : 'Show'} ${widgetTitle(widget.widgetId)}`"
+              @pointerdown.stop
+              @click.stop="emit('toggle', widget.widgetId)"
+            >
+              <Icon :name="widget.visible ? 'eye-off' : 'eye'" :size="16" />
+            </button>
+          </div>
         </template>
       </div>
     </template>

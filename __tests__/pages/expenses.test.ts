@@ -108,6 +108,47 @@ describe("Expenses page", () => {
     expect(wrapper.find(".hhb-tabs__tab.is-active").text()).toBe("Pending");
   });
 
+  it("opens settle up from the route query and clears it on close", async () => {
+    route.query = { settle: "1" };
+    const wrapper = mountExpenses();
+    const modal = wrapper.findComponent({ name: "SettleUpModal" });
+
+    expect(modal.props("isOpen")).toBe(true);
+    modal.vm.$emit("close");
+    await flushPromises();
+
+    expect(modal.props("isOpen")).toBe(false);
+    expect(router.replace).toHaveBeenCalledWith({ query: {} });
+  });
+
+  it("opens settle up when the route query changes while mounted", async () => {
+    const wrapper = mountExpenses();
+    const modal = wrapper.findComponent({ name: "SettleUpModal" });
+    expect(modal.props("isOpen")).toBe(false);
+
+    route.query = { settle: "1" };
+    await nextTick();
+
+    expect(modal.props("isOpen")).toBe(true);
+  });
+
+  it("clears the settle query after submitting a settlement", async () => {
+    route.query = { settle: "1" };
+    const wrapper = mountExpenses();
+    const modal = wrapper.findComponent({ name: "SettleUpModal" });
+
+    modal.vm.$emit("submit", {
+      amount: 25,
+      fromUser: "user-1",
+      toUser: "user-2",
+    });
+    await flushPromises();
+
+    expect(mockCreateSettlement).toHaveBeenCalledTimes(1);
+    expect(modal.props("isOpen")).toBe(false);
+    expect(router.replace).toHaveBeenCalledWith({ query: {} });
+  });
+
   it("updates the filter and URL when a tab is clicked", async () => {
     const wrapper = mountExpenses();
     const expensesTab = wrapper.findAll('button[role="tab"]').find((tab) => tab.text() === "Expenses");

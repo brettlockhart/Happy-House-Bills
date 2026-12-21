@@ -21,6 +21,11 @@ function parseFilter(value: unknown): FilterType {
     : "all";
 }
 
+function parseSettleRequest(value: unknown): boolean {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return raw === "1" || raw === "true";
+}
+
 const route = useRoute();
 const router = useRouter();
 const { userId, orgId } = useAuth();
@@ -58,7 +63,22 @@ const balanceClass = computed(() => {
   return bal > 0 ? "hhb-balance-banner--owe" : "hhb-balance-banner--owed";
 });
 
-const isSettleModalOpen = ref(false);
+const isSettleModalOpen = ref(parseSettleRequest(route.query.settle));
+
+function closeSettleModal() {
+  isSettleModalOpen.value = false;
+  if (route.query.settle === undefined) return;
+  const query = { ...route.query };
+  delete query.settle;
+  void router.replace({ query });
+}
+
+watch(
+  () => route.query.settle,
+  (value) => {
+    if (parseSettleRequest(value)) isSettleModalOpen.value = true;
+  },
+);
 
 function setFilterTab(value: string) {
   filterType.value = parseFilter(value);
@@ -95,7 +115,7 @@ async function handleSettleSubmit(settlement: {
     ...settlement,
     date: new Date().toISOString(),
   });
-  isSettleModalOpen.value = false;
+  closeSettleModal();
 }
 </script>
 
@@ -158,7 +178,7 @@ async function handleSettleSubmit(settlement: {
       :is-open="isSettleModalOpen"
       :current-user-id="userId"
       :partner-user-id="partnerUserId"
-      @close="isSettleModalOpen = false"
+      @close="closeSettleModal"
       @submit="handleSettleSubmit"
     />
   </div>

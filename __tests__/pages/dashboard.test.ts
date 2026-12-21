@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
+import { getFunctionName } from "convex/server";
 import { computed, h, nextTick, ref } from "vue";
 
 const mockBalance = ref(25);
@@ -11,6 +12,7 @@ const mockPendingExpenses = ref<Array<Record<string, unknown>>>([]);
 const mockSettlements = ref<Array<Record<string, unknown>>>([]);
 const mockRecurring = ref<Array<Record<string, unknown>>>([]);
 const mockLayoutData = ref<unknown>(null);
+const mockQueryCalls: Array<{ name: string; args: unknown }> = [];
 
 let mutationCallCount = 0;
 const mockSaveMutate = vi.fn().mockResolvedValue({ id: "layout-1" });
@@ -18,16 +20,22 @@ const mockResetMutate = vi.fn().mockResolvedValue({ reset: true });
 const mockViewMutate = vi.fn().mockResolvedValue({ id: "layout-1", view: "list" });
 
 vi.mock("convex-vue", () => ({
-  useConvexQuery: vi.fn((_reference: unknown, args: unknown) => ({
-    data: {
-      value:
-        typeof args === "function"
-          ? { name: "Test Household" }
-          : mockLayoutData.value,
-    },
-    isPending: { value: false },
-    error: { value: null },
-  })),
+  useConvexQuery: vi.fn((reference: unknown, args: unknown) => {
+    mockQueryCalls.push({
+      name: getFunctionName(reference as Parameters<typeof getFunctionName>[0]),
+      args,
+    });
+    return {
+      data: {
+        value:
+          typeof args === "function"
+            ? { name: "Test Household" }
+            : mockLayoutData.value,
+      },
+      isPending: { value: false },
+      error: { value: null },
+    };
+  }),
   useConvexMutation: vi.fn(() => {
     const mutations = [mockSaveMutate, mockResetMutate, mockViewMutate];
     const mutate = mutations[mutationCallCount % mutations.length] ?? mockSaveMutate;
@@ -73,6 +81,17 @@ vi.mock("~/composables/useRecurring", () => ({
   })),
 }));
 
+vi.mock("~/composables/useGoals", () => ({
+  useGoals: vi.fn(() => ({
+    activeGoals: computed(() => []),
+    isLoading: { value: false },
+  })),
+}));
+
+vi.mock("~/composables/useExpenseDialog", () => ({
+  useExpenseDialog: vi.fn(() => ({ openAdd: vi.fn() })),
+}));
+
 vi.mock("~/components/RecentActivity.vue", () => ({
   default: {
     name: "RecentActivity",
@@ -99,7 +118,26 @@ const NuxtLinkStub = {
   },
 };
 
-const stubs = { NuxtLink: NuxtLinkStub };
+const ModalStub = {
+  props: ["isOpen", "title"],
+  setup(
+    props: { isOpen?: boolean },
+    { slots }: { slots: { default?: () => unknown; footer?: () => unknown } },
+  ) {
+    return () =>
+      props.isOpen
+        ? h("div", { class: "modal-stub" }, [slots.default?.(), slots.footer?.()])
+        : null;
+  },
+};
+
+const stubs = { NuxtLink: NuxtLinkStub, Modal: ModalStub };
+
+function setInputValue(wrapper: ReturnType<typeof mount>, selector: string, value: string) {
+  const input = wrapper.find(selector).element as HTMLInputElement;
+  input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
 
 const GRID_WIDTH = 900;
 const GRID_GAP = 16;
@@ -263,6 +301,7 @@ describe("Dashboard page", () => {
     mockSettlements.value = [];
     mockRecurring.value = [];
     mockLayoutData.value = null;
+    mockQueryCalls.length = 0;
     mutationCallCount = 0;
     mockSaveMutate.mockReset();
     mockSaveMutate.mockResolvedValue({ id: "layout-1" });
@@ -272,7 +311,7 @@ describe("Dashboard page", () => {
     mockViewMutate.mockResolvedValue({ id: "layout-1", view: "list" });
   });
 
-  it("renders the default widget layout and links", () => {
+  it("renders the default widget layout and links without member queries", () => {
     mockExpenses.value = [
       {
         _id: "exp-1",
@@ -312,6 +351,9 @@ describe("Dashboard page", () => {
 
     const wrapper = mount(Dashboard, { global: { stubs } });
 
+    expect(
+      mockQueryCalls.filter((call) => call.name === "functions/analytics:memberBalances"),
+    ).toHaveLength(0);
     expect(wrapper.text()).toContain("Test Household");
     expect(wrapper.text()).toContain("You owe $25.00");
     expect(wrapper.text()).toContain("Spent this month");
@@ -389,15 +431,19 @@ describe("Dashboard page", () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
 
+    expect(
+      mockQueryCalls.filter((call) => call.name === "functions/analytics:memberBalances"),
+    ).toHaveLength(1);
     expect(wrapper.find(".dashboard-edit-toolbar").exists()).toBe(true);
     expect(wrapper.find(".dashboard-manager").exists()).toBe(false);
     expect(wrapper.find(".dashboard-grid").classes()).toContain("dashboard-grid--editing");
-    expect(wrapper.findAll(".dashboard-widget")).toHaveLength(5);
-    expect(wrapper.findAll(".dashboard-widget__visibility-toggle")).toHaveLength(5);
+    expect(wrapper.findAll(".dashboard-widget")).toHaveLength(15);
+    expect(wrapper.findAll(".dashboard-widget__visibility-toggle")).toHaveLength(15);
+    expect(wrapper.findAll(".dashboard-widget__action-button")).toHaveLength(15);
     expect(wrapper.find(".dashboard-widget__resize-handle").exists()).toBe(false);
     expect(wrapper.find(".dashboard-widget__resize-height-handle").exists()).toBe(false);
     expect(wrapper.find("#dashboard-span-balance").exists()).toBe(false);
-    expect(wrapper.find(".dashboard-widget__hidden-badge").exists()).toBe(false);
+    expect(wrapper.findAll(".dashboard-widget__hidden-badge")).toHaveLength(10);
     expect(wrapper.find(".dashboard-grid").attributes("role")).toBe("list");
     const balance = wrapper.find('.dashboard-widget[data-widget-id="balance"]');
     expect(balance.attributes("role")).toBe("listitem");
@@ -408,13 +454,14 @@ describe("Dashboard page", () => {
     await clickButton(wrapper, "Edit dashboard");
     const drag = await dragCardToSlot(wrapper, "balance", 2, { release: false });
 
-    expect(widgetOrder(wrapper)).toEqual([
+    expect(widgetOrder(wrapper).slice(0, 5)).toEqual([
       "monthly-spend",
       "needs-attention",
       "balance",
       "recent-activity",
       "upcoming-bills",
     ]);
+    expect(widgetOrder(wrapper)).toHaveLength(15);
     expect(
       wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes(),
     ).toContain("dashboard-widget--dragging");
@@ -422,7 +469,7 @@ describe("Dashboard page", () => {
 
     drag.element.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, ...drag.point }));
     await nextTick();
-    expect(widgetOrder(wrapper)).toEqual([
+    expect(widgetOrder(wrapper).slice(0, 5)).toEqual([
       "monthly-spend",
       "needs-attention",
       "balance",
@@ -435,13 +482,14 @@ describe("Dashboard page", () => {
     const payload = mockSaveMutate.mock.calls[0]?.[0] as {
       widgets: Array<{ widgetId: string; visible: boolean }>;
     };
-    expect(payload.widgets.map((widget) => widget.widgetId)).toEqual([
+    expect(payload.widgets.map((widget) => widget.widgetId).slice(0, 5)).toEqual([
       "monthly-spend",
       "needs-attention",
       "balance",
       "recent-activity",
       "upcoming-bills",
     ]);
+    expect(payload.widgets).toHaveLength(15);
   });
 
   it("does not start dragging on a click without movement", async () => {
@@ -530,7 +578,7 @@ describe("Dashboard page", () => {
 
       windowEvents.trigger("pointerup", new MouseEvent("pointerup", point));
       await nextTick();
-      expect(widgetOrder(wrapper)).toEqual([
+      expect(widgetOrder(wrapper).slice(0, 5)).toEqual([
         "monthly-spend",
         "needs-attention",
         "balance",
@@ -621,8 +669,8 @@ describe("Dashboard page", () => {
     expect(hiddenWrapper.findAll(".dashboard-widget")).toHaveLength(0);
     expect(hiddenWrapper.text()).toContain("No widgets are visible");
     await clickButton(hiddenWrapper, "Edit dashboard");
-    expect(hiddenWrapper.findAll(".dashboard-widget")).toHaveLength(5);
-    expect(hiddenWrapper.findAll(".dashboard-widget__hidden-badge")).toHaveLength(5);
+    expect(hiddenWrapper.findAll(".dashboard-widget")).toHaveLength(15);
+    expect(hiddenWrapper.findAll(".dashboard-widget__hidden-badge")).toHaveLength(15);
     await clickButtonByLabel(hiddenWrapper, "Show Household balance");
     expect(
       hiddenWrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-visible"),
@@ -640,7 +688,7 @@ describe("Dashboard page", () => {
     expect(wrapper.find(".dashboard-grid").classes()).toContain("dashboard-grid--list");
 
     await dragCardToSlot(wrapper, "balance", 2);
-    expect(widgetOrder(wrapper)).toEqual([
+    expect(widgetOrder(wrapper).slice(0, 5)).toEqual([
       "monthly-spend",
       "needs-attention",
       "balance",
@@ -654,7 +702,7 @@ describe("Dashboard page", () => {
         new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
       );
     await nextTick();
-    expect(widgetOrder(wrapper)).toEqual([
+    expect(widgetOrder(wrapper).slice(0, 5)).toEqual([
       "monthly-spend",
       "balance",
       "needs-attention",
@@ -668,7 +716,7 @@ describe("Dashboard page", () => {
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
       );
     await nextTick();
-    expect(widgetOrder(wrapper)).toEqual([
+    expect(widgetOrder(wrapper).slice(0, 5)).toEqual([
       "monthly-spend",
       "needs-attention",
       "balance",
@@ -683,7 +731,7 @@ describe("Dashboard page", () => {
     await clickButtonByLabel(wrapper, "Hide Household balance");
 
     const drag = await dragCardToSlot(wrapper, "balance", 2, { release: false });
-    expect(widgetOrder(wrapper)).toEqual([
+    expect(widgetOrder(wrapper).slice(0, 5)).toEqual([
       "monthly-spend",
       "needs-attention",
       "balance",
@@ -702,13 +750,14 @@ describe("Dashboard page", () => {
     const payload = mockSaveMutate.mock.calls[0]?.[0] as {
       widgets: Array<{ widgetId: string; visible: boolean }>;
     };
-    expect(payload.widgets.map((widget) => widget.widgetId)).toEqual([
+    expect(payload.widgets.map((widget) => widget.widgetId).slice(0, 5)).toEqual([
       "monthly-spend",
       "needs-attention",
       "balance",
       "recent-activity",
       "upcoming-bills",
     ]);
+    expect(payload.widgets).toHaveLength(15);
     expect(payload.widgets.find((widget) => widget.widgetId === "balance")?.visible).toBe(false);
   });
 
@@ -734,7 +783,7 @@ describe("Dashboard page", () => {
     expect(mockSaveMutate).toHaveBeenCalledWith(
       expect.objectContaining({
         view: "list",
-        widgets: expect.arrayContaining([{ widgetId: "upcoming-bills", visible: false }]),
+        widgets: expect.arrayContaining([expect.objectContaining({ widgetId: "upcoming-bills", visible: false, section: "list" })]),
       }),
     );
     expect(wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').exists()).toBe(false);
@@ -743,5 +792,141 @@ describe("Dashboard page", () => {
     await flushPromises();
     expect(mockViewMutate).toHaveBeenLastCalledWith({ view: "grid" });
     expect(wrapper.find(".dashboard-grid").classes()).not.toContain("dashboard-grid--list");
+  });
+
+  it("restores a stored hybrid layout and section order", () => {
+    mockLayoutData.value = {
+      widgets: createDefaultLayout(),
+      view: "hybrid",
+      hybridSections: ["list", "grid"],
+    };
+    const wrapper = mount(Dashboard, { global: { stubs } });
+
+    const sections = wrapper.findAll("[data-hybrid-section]");
+    expect(sections.map((section) => section.attributes("data-hybrid-section"))).toEqual([
+      "list",
+      "grid",
+    ]);
+    expect(sections[0].text()).toContain("List cards");
+    expect(sections[0].findAll(".dashboard-widget").map((widget) => widget.attributes("data-widget-id"))).toEqual([
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+    expect(sections[1].findAll(".dashboard-widget").map((widget) => widget.attributes("data-widget-id"))).toEqual([
+      "balance",
+      "monthly-spend",
+      "needs-attention",
+    ]);
+  });
+
+  it("renders and edits hybrid sections, reorders sections and moves cards between them", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Hybrid");
+    await flushPromises();
+
+    expect(mockViewMutate).toHaveBeenCalledWith({ view: "hybrid" });
+    expect(wrapper.find(".dashboard-hybrid").exists()).toBe(true);
+    let sections = wrapper.findAll("[data-hybrid-section]");
+    expect(sections.map((section) => section.attributes("data-hybrid-section"))).toEqual([
+      "grid",
+      "list",
+    ]);
+    expect(sections[0].findAll(".dashboard-widget").map((widget) => widget.attributes("data-widget-id"))).toEqual([
+      "balance",
+      "monthly-spend",
+      "needs-attention",
+    ]);
+    expect(sections[1].findAll(".dashboard-widget").map((widget) => widget.attributes("data-widget-id"))).toEqual([
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+
+    await clickButton(wrapper, "Edit dashboard");
+    sections = wrapper.findAll("[data-hybrid-section]");
+    expect(sections[0].findAll(".dashboard-widget")).toHaveLength(7);
+    expect(sections[1].findAll(".dashboard-widget")).toHaveLength(8);
+    expect(sections[0].findAll(".dashboard-widget__section-toggle")).toHaveLength(7);
+
+    await clickButtonByLabel(wrapper, "Move Household balance to list section");
+    sections = wrapper.findAll("[data-hybrid-section]");
+    expect(sections[0].findAll(".dashboard-widget").map((widget) => widget.attributes("data-widget-id"))).not.toContain("balance");
+    expect(sections[1].findAll(".dashboard-widget").map((widget) => widget.attributes("data-widget-id"))).toContain("balance");
+
+    await clickButtonByLabel(wrapper, "Move List cards section up");
+    sections = wrapper.findAll("[data-hybrid-section]");
+    expect(sections.map((section) => section.attributes("data-hybrid-section"))).toEqual([
+      "list",
+      "grid",
+    ]);
+
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+    const payload = mockSaveMutate.mock.calls[0]?.[0] as {
+      view: string;
+      hybridSections: string[];
+      widgets: Array<{ widgetId: string; visible: boolean; section: string }>;
+    };
+    expect(payload.view).toBe("hybrid");
+    expect(payload.hybridSections).toEqual(["list", "grid"]);
+    expect(payload.widgets.find((widget) => widget.widgetId === "balance")?.section).toBe("list");
+  });
+
+  it("hides empty hybrid sections in normal mode", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Hybrid");
+    await flushPromises();
+    await clickButton(wrapper, "Edit dashboard");
+    await clickButtonByLabel(wrapper, "Hide Upcoming bills");
+    await clickButtonByLabel(wrapper, "Hide Recent activity");
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+
+    const sections = wrapper.findAll("[data-hybrid-section]");
+    expect(sections.map((section) => section.attributes("data-hybrid-section"))).toEqual(["grid"]);
+    expect(wrapper.text()).not.toContain("List cards");
+  });
+
+  it("opens the widget library, filters widgets and saves visibility changes", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+
+    const libraryButton = wrapper
+      .findAll("button")
+      .find((button) => button.text().includes("Widget library"));
+    expect(libraryButton).toBeTruthy();
+    expect(libraryButton!.text()).toContain("10 hidden");
+    (libraryButton!.element as HTMLButtonElement).click();
+    await nextTick();
+    await flushPromises();
+    expect(wrapper.find(".modal-stub").exists()).toBe(true);
+
+    setInputValue(wrapper, "input[type='search']", "quota");
+    await nextTick();
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(1);
+    const storageItem = wrapper.find("[data-library-widget-id='storage-usage']");
+    expect(storageItem.text()).toContain("Hidden");
+    (storageItem.find("button").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="storage-usage"]').attributes("data-visible"),
+    ).toBe("true");
+
+    const doneButton = wrapper.findAll("button").find((button) => button.text().trim() === "Done");
+    expect(doneButton).toBeTruthy();
+    (doneButton!.element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.find(".modal-stub").exists()).toBe(false);
+    expect(wrapper.find(".dashboard-edit-toolbar__badge").text()).toBe("9 hidden");
+
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+    const payload = mockSaveMutate.mock.calls[0]?.[0] as {
+      widgets: Array<{ widgetId: string; visible: boolean; section: string }>;
+    };
+    expect(payload.widgets.find((widget) => widget.widgetId === "storage-usage")).toEqual({
+      widgetId: "storage-usage",
+      visible: true,
+      section: "grid",
+    });
   });
 });

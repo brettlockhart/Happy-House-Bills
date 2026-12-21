@@ -1,8 +1,8 @@
 # Implementation Roadmap
 
 **Project:** TallyDuo
-**Status:** Active — Phase 1 complete; Phases 3–5 expansion complete; D28/D29 implemented; HearthGrid v1 live
-**Last updated:** 20-December-2026
+**Status:** Active — Phase 1 complete; Phases 3–5 expansion complete; D28/D29 implemented; HearthGrid expanded widget catalog and hybrid layout implemented, pending deployment
+**Last updated:** 21-December-2026
 
 Phases are sequential and build on one another. Each phase ends with a concrete milestone
 before the next begins. All work follows the doc lifecycle (`01-draft` → `02-in-progress` →
@@ -222,8 +222,10 @@ receipt detection warns on duplicates. Deploy from clean repo to production in u
 **Reference:** `docs/hearthgrid.md`
 
 HearthGrid is now TallyDuo's simplified **uniform-card** dashboard grid: every card has the same
-size, cards reorder by dragging or keyboard arrows, and visibility is toggled directly on cards in
-edit mode (all cards, including hidden ones, are shown while editing). The earlier adaptive
+size, cards reorder by dragging or keyboard arrows, and visibility is toggled directly on cards or
+through the categorised Widget library in edit mode (all cards, including hidden ones, are shown
+while editing). The Dashboard offers Grid, List and Hybrid views over a 15-widget catalog; Hybrid
+groups cards into reorderable Grid cards and List cards sections. The earlier adaptive
 resize/collision engine is archived at `docs/4-archive/historical/hearthgrid-adaptive-engine.md`
 (git commit `b52e88f`) and will only be developed separately if an advanced grid is needed later.
 
@@ -239,18 +241,20 @@ resize/collision engine is archived at `docs/4-archive/historical/hearthgrid-ada
 - **Mobile editing UX:** verify single-column drag reorder, keyboard reorder and on-card
   visibility toggles work well on touch devices; ensure card height and content remain consistent
   on small screens.
-- **Content-fit review:** ensure each widget's content fits the standard card height, limiting
-  list previews (Recent activity/Upcoming bills) and adding clear internal overflow behaviour.
+- **Content-fit review:** ensure each of the 15 widgets fits the standard card height, limiting
+  list previews and adding clear internal overflow behaviour, especially in Hybrid List sections.
+- **Hybrid editing polish:** test per-section keyboard/drag reordering, empty-section states and
+  section movement on touch devices; keep section headings and controls clear on small screens.
 - **Interaction edge-case tests:** cover nested scroll containers, rapid reordering, lost pointer
-  capture/window blur, keyboard card reordering, on-card visibility toggles and visibility changes
-  through save/load.
+  capture/window blur, keyboard card reordering, on-card visibility toggles, Widget library filters
+  and visibility changes through save/load.
 
 #### Priority 2 — Useful TallyDuo capabilities
 
-- **Widget ordering persistence refinements:** explicit migration hooks for future
-  `layoutVersion` changes and cleanup of legacy geometry fields from stored layouts.
-- **Optional widget tabs/grouping:** if the dashboard grows beyond the current widget set,
-  evaluate grouping widgets into tabs or sections using the existing uniform card model.
+- **Layout persistence refinements:** explicit migration hooks for future `layoutVersion` changes
+  and cleanup of legacy geometry fields from stored layouts.
+- **Widget catalog growth:** keep registry metadata, category counts and default sections in sync
+  when adding widgets; consider saved custom views if the catalog grows further.
 - **Widget-level constraints:** allow a future widget to be pinned/non-movable if needed.
 - **Performance instrumentation:** lightweight measurements for drag reorder and render timings.
 
