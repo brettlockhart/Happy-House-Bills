@@ -22,6 +22,7 @@ const recentEntries = computed(() =>
     expenses.value || [],
     settlements.value || [],
     userId?.value ?? "",
+    3,
   ),
 );
 </script>

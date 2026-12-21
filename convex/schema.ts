@@ -466,7 +466,7 @@ export default defineSchema({
       v.object({
         widgetId: v.string(),
         visible: v.boolean(),
-        span: v.union(v.literal(1), v.literal(2), v.literal(3)),
+        span: v.optional(v.number()),
         x: v.optional(v.number()),
         y: v.optional(v.number()),
         h: v.optional(v.number()),

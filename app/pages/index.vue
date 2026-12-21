@@ -4,8 +4,7 @@ import { useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { useDashboardLayout } from "~/composables/useDashboardLayout";
 import { provideDashboardWidgetData } from "~/composables/useDashboardWidgetData";
-import DashboardGridEditorPanel from "~/components/dashboard/DashboardGridEditorPanel.vue";
-import DashboardLayoutEditor from "~/components/dashboard/DashboardLayoutEditor.vue";
+import DashboardWidgetManager from "~/components/dashboard/DashboardWidgetManager.vue";
 import DashboardWidgetGrid from "~/components/dashboard/DashboardWidgetGrid.vue";
 import DashboardWidgetList from "~/components/dashboard/DashboardWidgetList.vue";
 import Icon from "~/components/Icon.vue";
@@ -32,9 +31,7 @@ const {
   cancelEditing,
   toggleWidget,
   moveWidget,
-  applyGridLayout,
-  setWidgetSpan,
-  setWidgetRowSpan,
+  reorderVisibleWidgets,
   saveLayout,
   resetToDefault,
   setView,
@@ -42,7 +39,6 @@ const {
 
 const editorRef = ref<{ focusEditor: () => void } | null>(null);
 const editButtonRef = ref<HTMLButtonElement | null>(null);
-const hiddenWidgets = computed(() => draftLayout.value.filter((widget) => !widget.visible));
 
 watch([editMode, view], async (values, previousValues) => {
   const [isEditing, currentView] = values;
@@ -105,24 +101,13 @@ watch([editMode, view], async (values, previousValues) => {
 
     <p v-if="error" class="dashboard-error" role="alert">{{ error }}</p>
 
-    <DashboardGridEditorPanel
-      v-if="editMode && view === 'grid'"
-      ref="editorRef"
-      :saving="isSaving"
-      @save="saveLayout"
-      @cancel="cancelEditing"
-      @reset="resetToDefault"
-    />
-
-    <DashboardLayoutEditor
-      v-else-if="editMode && view === 'list'"
+    <DashboardWidgetManager
+      v-if="editMode"
       ref="editorRef"
       :widgets="draftLayout"
       :saving="isSaving"
       @toggle="toggleWidget"
       @move="moveWidget"
-      @span="setWidgetSpan"
-      @row-span="setWidgetRowSpan"
       @save="saveLayout"
       @cancel="cancelEditing"
       @reset="resetToDefault"
@@ -131,9 +116,8 @@ watch([editMode, view], async (values, previousValues) => {
     <DashboardWidgetGrid
       v-if="view === 'grid'"
       :widgets="visibleWidgets"
-      :hidden-widgets="hiddenWidgets"
       :edit-mode="editMode"
-      @apply-layout="applyGridLayout"
+      @reorder="reorderVisibleWidgets"
     />
     <DashboardWidgetList v-else :widgets="visibleWidgets" />
 

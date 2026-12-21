@@ -3,19 +3,16 @@ import { useConvexMutation, useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import {
   DEFAULT_DASHBOARD_VIEW,
-  applyDashboardLayoutUpdates,
   cloneDashboardLayout,
   createDefaultLayout,
   isDashboardView,
   mergeDashboardLayout,
   moveDashboardWidget,
-  setDashboardWidgetRowSpan,
-  setDashboardWidgetSpan,
+  reorderVisibleWidgets,
   toggleDashboardWidgetVisibility,
   type DashboardView,
   type DashboardWidgetId,
   type DashboardWidgetLayout,
-  type DashboardWidgetSpan,
 } from "~/utils/dashboardLayout";
 
 interface DashboardLayoutQueryResult {
@@ -119,19 +116,9 @@ export function useDashboardLayout() {
     draftLayout.value = moveDashboardWidget(draftLayout.value, widgetId, direction);
   }
 
-  function applyGridLayout(updates: DashboardWidgetLayout[]) {
+  function reorderVisible(orderedVisibleIds: DashboardWidgetId[]) {
     if (!editMode.value) return;
-    draftLayout.value = applyDashboardLayoutUpdates(draftLayout.value, updates);
-  }
-
-  function setWidgetSpan(widgetId: DashboardWidgetId, span: DashboardWidgetSpan) {
-    if (!editMode.value) return;
-    draftLayout.value = setDashboardWidgetSpan(draftLayout.value, widgetId, span);
-  }
-
-  function setWidgetRowSpan(widgetId: DashboardWidgetId, h: number) {
-    if (!editMode.value) return;
-    draftLayout.value = setDashboardWidgetRowSpan(draftLayout.value, widgetId, h);
+    draftLayout.value = reorderVisibleWidgets(draftLayout.value, orderedVisibleIds);
   }
 
   async function setView(nextView: DashboardView): Promise<boolean> {
@@ -196,9 +183,7 @@ export function useDashboardLayout() {
     cancelEditing,
     toggleWidget,
     moveWidget,
-    applyGridLayout,
-    setWidgetSpan,
-    setWidgetRowSpan,
+    reorderVisibleWidgets: reorderVisible,
     saveLayout,
     resetToDefault,
     setView,

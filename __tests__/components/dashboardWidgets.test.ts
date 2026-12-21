@@ -80,7 +80,7 @@ describe("dashboard widget components", () => {
     const { DASHBOARD_WIDGET_REGISTRY, getDashboardWidgetDefinition } = await import(
       "../../app/components/dashboard/registry"
     );
-    const { DASHBOARD_WIDGET_IDS, DASHBOARD_WIDGET_DEFAULTS } = await import(
+    const { DASHBOARD_WIDGET_IDS } = await import(
       "~~/convex/functions/dashboardWidgets"
     );
 
@@ -89,10 +89,7 @@ describe("dashboard widget components", () => {
     ]);
     for (const widgetId of DASHBOARD_WIDGET_IDS) {
       const definition = getDashboardWidgetDefinition(widgetId);
-      const defaults = DASHBOARD_WIDGET_DEFAULTS.find((item) => item.widgetId === widgetId);
       expect(definition.component).toBeTruthy();
-      expect(definition.defaultSpan).toBe(defaults?.defaultSpan);
-      expect(definition.defaultVisible).toBe(defaults?.defaultVisible);
     }
   });
 

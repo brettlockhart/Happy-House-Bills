@@ -221,52 +221,43 @@ receipt detection warns on duplicates. Deploy from clean repo to production in u
 
 **Reference:** `docs/hearthgrid.md`
 
-HearthGrid is TallyDuo's in-house adaptive dashboard grid engine. The v1 engine is live; the
-items below are ordered by value to the TallyDuo Dashboard rather than by general-purpose
-library parity.
+HearthGrid is now TallyDuo's simplified **uniform-card** dashboard grid: every card has the same
+size, cards reorder by dragging, and visibility is managed with Shown/Hidden tabs. The earlier
+adaptive resize/collision engine is archived at
+`docs/4-archive/historical/hearthgrid-adaptive-engine.md` (git commit `b52e88f`) and will only be
+developed separately if an advanced grid is needed later.
 
 #### Priority 1 — Highest value for TallyDuo
 
-- **Drop-zone visual cleanup:** refine the edit-mode cell overlay so gutter/drop-zone lines
-  are less noisy, remove leftover debug-like lines in gutters, and keep active-cell,
-  placeholder and auto-resize feedback clear without visual clutter.
-- **Real-browser and touch hardening:** test drag, resize, pointer capture, page scrolling
-  and cancellation in Chrome, Safari and Firefox on desktop plus iOS Safari and Android
-  Chrome; add Playwright/browser-level tests for the critical grid interactions.
-- **Drag auto-scroll:** automatically scroll the Dashboard when dragging a card near the
-  viewport edge on long layouts, especially on mobile and when the hidden-widget tray is
-  off-screen.
-- **Mobile grid-editing UX:** make single-column mobile grid editing predictable (or route
-  mobile reorder/edit through the list editor) and ensure dragging/resizing never relies on
-  desktop-only geometry.
-- **Resize and animation polish:** smooth width/height transitions during engine reflow,
-  remove snap jank when target cards shrink or cascade, and verify reduced-motion behaviour.
-- **Interaction edge-case tests:** cover nested scroll containers, rapid retargeting, lost
-  pointer capture, drag from hidden tray on touch, resize near grid bounds and overlapping
-  hidden/visible coordinates through save/load.
+- **Grid polish and drop visuals:** refine the uniform placeholder/card styling and remove any
+  leftover visual noise; keep the standard card height and spacing consistent across views.
+- **Real-browser and touch hardening:** test whole-card drag reorder, pointer capture loss, page
+  scrolling and cancellation in Chrome, Safari and Firefox on desktop plus iOS Safari and Android
+  Chrome; add Playwright/browser-level tests for critical interactions.
+- **Drag auto-scroll:** automatically scroll the Dashboard when dragging a card near the viewport
+  edge on long layouts, especially on mobile.
+- **Mobile editing UX:** verify single-column drag reorder and the Shown/Hidden manager work well
+  on touch devices; ensure card height and content remain consistent on small screens.
+- **Content-fit review:** ensure each widget's content fits the standard card height, limiting
+  list previews (Recent activity/Upcoming bills) and adding clear internal overflow behaviour.
+- **Interaction edge-case tests:** cover nested scroll containers, rapid reordering, lost pointer
+  capture/window blur, keyboard tab navigation and visibility changes through save/load.
 
 #### Priority 2 — Useful TallyDuo capabilities
 
-- **Per-widget sizing constraints:** optional `minW`, `maxW`, `minH`, `maxH` in widget
-  defaults and validation so widgets such as Recent activity or Upcoming bills can enforce
-  sensible minimum heights and widths.
-- **Drop-mode options:** optional swap-on-drop for equal-size cards and a configurable
-  shrink-before-move policy, exposed as HearthGrid options rather than hard-coded constants.
-- **Widget-level locking:** allow a future widget to be marked static/locked if it should not
-  be moved or resized by household members.
-- **Layout version migration utilities:** explicit migration hooks for future
-  `layoutVersion` changes and cleaner legacy-layout diagnostics.
-- **Performance instrumentation:** lightweight measurements for resolve, compact and render
-  timings before optimising, with an interval-tree candidate index if widget counts grow.
+- **Widget ordering persistence refinements:** explicit migration hooks for future
+  `layoutVersion` changes and cleanup of legacy geometry fields from stored layouts.
+- **Optional widget tabs/grouping:** if the dashboard grows beyond the current widget set,
+  evaluate grouping widgets into tabs or sections using the existing Shown/Hidden tab pattern.
+- **Widget-level constraints:** allow a future widget to be pinned/non-movable if needed.
+- **Performance instrumentation:** lightweight measurements for drag reorder and render timings.
 
-#### Priority 3 — Later / library extraction
+#### Priority 3 — Later / separate advanced engine
 
-- Configurable public API for column count, row height, gap, activation threshold and
-  callbacks; framework-agnostic save/load serialisation.
-- Arbitrary responsive breakpoint layouts, RTL support, nested grids and scaled/zoom
-  contexts.
-- Standalone package build, demo site, TypeScript API reference and adoption guide once the
-  TallyDuo-specific improvements have stabilised.
+- Build the archived adaptive resize/collision engine separately as an advanced grid library if
+  required; do not reintroduce its complexity into TallyDuo's standard dashboard.
+- Configurable public API, responsive breakpoint layouts, RTL, nested grids and standalone package
+  extraction for the uniform engine once TallyDuo needs it externally.
 
 ### Other Future Improvements
 

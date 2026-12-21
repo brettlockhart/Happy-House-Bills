@@ -1,9 +1,5 @@
 import type { Component } from "vue";
-import {
-  getDashboardWidgetDefault,
-  type DashboardWidgetId,
-  type DashboardWidgetSpan,
-} from "~~/convex/functions/dashboardWidgets";
+import type { DashboardWidgetId } from "~~/convex/functions/dashboardWidgets";
 import BalanceWidget from "~/components/dashboard/BalanceWidget.vue";
 import MonthlySpendWidget from "~/components/dashboard/MonthlySpendWidget.vue";
 import NeedsAttentionWidget from "~/components/dashboard/NeedsAttentionWidget.vue";
@@ -14,8 +10,6 @@ export interface DashboardWidgetDefinition {
   id: DashboardWidgetId;
   title: string;
   description: string;
-  defaultSpan: DashboardWidgetSpan;
-  defaultVisible: boolean;
   component: Component;
 }
 
@@ -25,15 +19,7 @@ function defineWidget(
   description: string,
   component: Component,
 ): DashboardWidgetDefinition {
-  const defaults = getDashboardWidgetDefault(id);
-  return {
-    id,
-    title,
-    description,
-    defaultSpan: defaults.defaultSpan,
-    defaultVisible: defaults.defaultVisible,
-    component,
-  };
+  return { id, title, description, component };
 }
 
 export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [

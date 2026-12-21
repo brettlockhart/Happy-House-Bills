@@ -16,10 +16,6 @@ import {
 const widgetValidator = v.object({
   widgetId: v.string(),
   visible: v.boolean(),
-  span: v.union(v.literal(1), v.literal(2), v.literal(3)),
-  x: v.number(),
-  y: v.number(),
-  h: v.number(),
 });
 
 const viewValidator = v.union(v.literal("grid"), v.literal("list"));

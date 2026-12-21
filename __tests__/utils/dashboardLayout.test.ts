@@ -2,49 +2,27 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  applyDashboardLayoutUpdates,
   cloneDashboardLayout,
   createDefaultLayout,
   mergeDashboardLayout,
   moveDashboardWidget,
-  reflowDashboardLayout,
-  setDashboardWidgetRowSpan,
-  setDashboardWidgetSpan,
+  reorderVisibleWidgets,
   toggleDashboardWidgetVisibility,
   DASHBOARD_WIDGET_DEFAULTS,
 } from "../../app/utils/dashboardLayout";
-import { hearthGridRectsOverlap } from "../../app/utils/hearthgrid";
 import {
   validateDashboardView,
   validateDashboardWidgets,
 } from "~~/convex/functions/dashboardWidgets";
 
-function expectNoOverlap(layout: ReturnType<typeof createDefaultLayout>) {
-  const visible = layout.filter((widget) => widget.visible);
-  for (let index = 0; index < visible.length; index += 1) {
-    for (let other = index + 1; other < visible.length; other += 1) {
-      const first = visible[index];
-      const second = visible[other];
-      if (first && second) {
-        expect(
-          hearthGridRectsOverlap(
-            { id: first.widgetId, x: first.x, y: first.y, w: first.span, h: first.h },
-            { id: second.widgetId, x: second.x, y: second.y, w: second.span, h: second.h },
-          ),
-        ).toBe(false);
-      }
-    }
-  }
-}
-
 describe("dashboard layout defaults", () => {
-  it("provides the default order, spans, heights and grid positions", () => {
+  it("provides the default order and visibility", () => {
     expect(createDefaultLayout()).toEqual([
-      { widgetId: "balance", visible: true, span: 1, x: 0, y: 0, h: 2 },
-      { widgetId: "monthly-spend", visible: true, span: 1, x: 1, y: 0, h: 2 },
-      { widgetId: "needs-attention", visible: true, span: 1, x: 2, y: 0, h: 2 },
-      { widgetId: "recent-activity", visible: true, span: 3, x: 0, y: 2, h: 3 },
-      { widgetId: "upcoming-bills", visible: true, span: 3, x: 0, y: 5, h: 3 },
+      { widgetId: "balance", visible: true },
+      { widgetId: "monthly-spend", visible: true },
+      { widgetId: "needs-attention", visible: true },
+      { widgetId: "recent-activity", visible: true },
+      { widgetId: "upcoming-bills", visible: true },
     ]);
   });
 
@@ -71,175 +49,129 @@ describe("mergeDashboardLayout", () => {
     expect(mergeDashboardLayout(null)).toEqual(createDefaultLayout());
   });
 
-  it("preserves stored order and coordinates while ignoring unknown and duplicate entries", () => {
+  it("preserves stored order and visibility while ignoring unknown and duplicate entries", () => {
     const merged = mergeDashboardLayout([
-      { widgetId: "upcoming-bills", visible: false, span: 2, x: 1, y: 0, h: 2 },
-      { widgetId: "upcoming-bills", visible: true, span: 1, x: 0, y: 0, h: 2 },
-      { widgetId: "removed-widget", visible: true, span: 3 },
-      { widgetId: "balance", visible: true, span: 1, x: 0, y: 0, h: 2 },
+      { widgetId: "upcoming-bills", visible: false },
+      { widgetId: "upcoming-bills", visible: true },
+      { widgetId: "removed-widget", visible: true },
+      { widgetId: "balance", visible: true },
     ]);
 
-    expect(merged.slice(0, 2)).toEqual([
-      { widgetId: "upcoming-bills", visible: false, span: 2, x: 1, y: 0, h: 2 },
-      { widgetId: "balance", visible: true, span: 1, x: 0, y: 0, h: 2 },
+    expect(merged).toEqual([
+      { widgetId: "upcoming-bills", visible: false },
+      { widgetId: "balance", visible: true },
+      { widgetId: "monthly-spend", visible: true },
+      { widgetId: "needs-attention", visible: true },
+      { widgetId: "recent-activity", visible: true },
     ]);
-    expect(merged.map((widget) => widget.widgetId)).toEqual([
-      "upcoming-bills",
-      "balance",
-      "monthly-spend",
-      "needs-attention",
-      "recent-activity",
-    ]);
-    expectNoOverlap(merged);
   });
 
-  it("migrates legacy span-only widgets into non-overlapping grid positions", () => {
+  it("strips legacy adaptive grid geometry fields from stored widgets", () => {
     const merged = mergeDashboardLayout([
-      { widgetId: "balance", visible: true, span: 1 },
-      { widgetId: "monthly-spend", visible: true, span: 1 },
-      { widgetId: "needs-attention", visible: true, span: 1 },
-      { widgetId: "recent-activity", visible: true, span: 3 },
-      { widgetId: "upcoming-bills", visible: true, span: 3 },
+      {
+        widgetId: "balance",
+        visible: true,
+        span: 2,
+        x: 1,
+        y: 4,
+        h: 6,
+      },
     ]);
 
-    expect(merged).toEqual(createDefaultLayout());
-    expectNoOverlap(merged);
+    expect(merged[0]).toEqual({ widgetId: "balance", visible: true });
   });
 
-  it("reassigns malformed or out-of-bounds stored coordinates safely", () => {
+  it("defaults missing visibility to visible", () => {
     const merged = mergeDashboardLayout([
-      { widgetId: "balance", visible: true, span: 2, x: 2, y: -1, h: 99 },
-      { widgetId: "monthly-spend", visible: true, span: 1, x: 0, y: 0, h: 2 },
+      { widgetId: "balance" },
+      { widgetId: "monthly-spend", visible: false },
     ]);
-
-    expect(merged.every((widget) => widget.x >= 0 && widget.x + widget.span <= 3)).toBe(true);
-    expect(merged.every((widget) => widget.h >= 2 && widget.h <= 6)).toBe(true);
-    expectNoOverlap(merged);
-  });
-
-  it("preserves hidden widget coordinates that overlap visible cards", () => {
-    const hiddenFirst = mergeDashboardLayout([
-      { widgetId: "monthly-spend", visible: false, span: 1, x: 0, y: 0, h: 2 },
-      { widgetId: "balance", visible: true, span: 1, x: 0, y: 0, h: 2 },
-    ]);
-    expect(hiddenFirst.find((widget) => widget.widgetId === "monthly-spend")).toMatchObject({
-      visible: false,
-      x: 0,
-      y: 0,
-    });
-    expect(hiddenFirst.find((widget) => widget.widgetId === "balance")).toMatchObject({
-      visible: true,
-      x: 0,
-      y: 0,
-    });
-
-    const visibleFirst = mergeDashboardLayout([
-      { widgetId: "balance", visible: true, span: 1, x: 0, y: 0, h: 2 },
-      { widgetId: "monthly-spend", visible: false, span: 1, x: 0, y: 0, h: 2 },
-    ]);
-    expect(visibleFirst.find((widget) => widget.widgetId === "balance")).toMatchObject({
-      x: 0,
-      y: 0,
-    });
-    expect(visibleFirst.find((widget) => widget.widgetId === "monthly-spend")).toMatchObject({
-      x: 0,
-      y: 0,
-    });
+    expect(merged[0]).toEqual({ widgetId: "balance", visible: true });
+    expect(merged[1]).toEqual({ widgetId: "monthly-spend", visible: false });
   });
 });
 
 describe("layout editing helpers", () => {
-  it("applies grid updates without changing widget order", () => {
-    const layout = createDefaultLayout();
-    const updated = layout.map((widget) =>
-      widget.widgetId === "balance" ? { ...widget, x: 2, y: 0, span: 1 as const } : widget,
+  it("moves widgets within the same visibility group", () => {
+    const layout = [
+      { widgetId: "balance", visible: true },
+      { widgetId: "monthly-spend", visible: false },
+      { widgetId: "needs-attention", visible: true },
+      { widgetId: "recent-activity", visible: true },
+      { widgetId: "upcoming-bills", visible: true },
+    ] as const;
+
+    const moved = moveDashboardWidget(layout, "recent-activity", -1);
+    expect(moved.map((widget) => widget.widgetId)).toEqual([
+      "balance",
+      "monthly-spend",
+      "recent-activity",
+      "needs-attention",
+      "upcoming-bills",
+    ]);
+    expect(moveDashboardWidget(layout, "balance", -1).map((w) => w.widgetId)).toEqual(
+      layout.map((w) => w.widgetId),
     );
-    const result = applyDashboardLayoutUpdates(layout, updated);
-    expect(result.map((widget) => widget.widgetId)).toEqual(
-      layout.map((widget) => widget.widgetId),
-    );
-    expect(result.find((widget) => widget.widgetId === "balance")?.x).toBe(2);
   });
 
-  it("moves a widget up and down in list order without leaving bounds", () => {
+  it("toggles visibility without changing order", () => {
     const layout = createDefaultLayout();
-    expect(moveDashboardWidget(layout, "monthly-spend", -1).map((widget) => widget.widgetId).slice(0, 2)).toEqual([
+    const hidden = toggleDashboardWidgetVisibility(layout, "balance");
+    expect(hidden[0]).toEqual({ widgetId: "balance", visible: false });
+    expect(hidden.map((widget) => widget.widgetId)).toEqual(
+      layout.map((widget) => widget.widgetId),
+    );
+  });
+
+  it("reorders visible widgets while preserving hidden slots", () => {
+    const layout = [
+      { widgetId: "balance", visible: true },
+      { widgetId: "monthly-spend", visible: false },
+      { widgetId: "needs-attention", visible: true },
+      { widgetId: "recent-activity", visible: true },
+      { widgetId: "upcoming-bills", visible: true },
+    ] as const;
+
+    const reordered = reorderVisibleWidgets(layout, [
+      "needs-attention",
+      "balance",
+      "upcoming-bills",
+      "recent-activity",
+    ]);
+
+    expect(reordered.map((widget) => widget.widgetId)).toEqual([
+      "needs-attention",
       "monthly-spend",
       "balance",
+      "upcoming-bills",
+      "recent-activity",
     ]);
-    expect(moveDashboardWidget(layout, "balance", -1).map((widget) => widget.widgetId)).toEqual(
-      layout.map((widget) => widget.widgetId),
-    );
+    expect(reordered[1]).toEqual({ widgetId: "monthly-spend", visible: false });
   });
 
-  it("hides widgets with compaction and restores them without overlaps", () => {
+  it("clones layouts", () => {
     const layout = createDefaultLayout();
-    const hiddenRecent = toggleDashboardWidgetVisibility(layout, "recent-activity");
-    expect(hiddenRecent.find((widget) => widget.widgetId === "recent-activity")?.visible).toBe(false);
-    expect(hiddenRecent.find((widget) => widget.widgetId === "upcoming-bills")?.y).toBe(2);
-    expectNoOverlap(hiddenRecent);
-
-    const restored = toggleDashboardWidgetVisibility(hiddenRecent, "recent-activity");
-    expect(restored.find((widget) => widget.widgetId === "recent-activity")?.visible).toBe(true);
-    expectNoOverlap(restored);
-
-    const hiddenBalance = toggleDashboardWidgetVisibility(layout, "balance");
-    expectNoOverlap(hiddenBalance);
-    const shownBalance = toggleDashboardWidgetVisibility(hiddenBalance, "balance");
-    expectNoOverlap(shownBalance);
-  });
-
-  it("reflows neighbours when resizing width or height", () => {
-    const layout = createDefaultLayout();
-    const wider = setDashboardWidgetSpan(layout, "balance", 2);
-    expect(wider.find((widget) => widget.widgetId === "balance")).toMatchObject({
-      span: 2,
-      x: 0,
-      y: 0,
-    });
-    expectNoOverlap(wider);
-
-    const taller = setDashboardWidgetRowSpan(layout, "balance", 4);
-    expect(taller.find((widget) => widget.widgetId === "balance")?.h).toBe(4);
-    expectNoOverlap(taller);
-
-    const ignored = setDashboardWidgetSpan(layout, "balance", 4 as never);
-    expect(ignored.find((widget) => widget.widgetId === "balance")?.span).toBe(1);
-  });
-
-  it("reflow keeps clones and valid bounds", () => {
-    const layout = cloneDashboardLayout(createDefaultLayout());
-    const result = reflowDashboardLayout(layout);
-    expect(result).toEqual(layout);
-    expect(result).not.toBe(layout);
+    const clone = cloneDashboardLayout(layout);
+    expect(clone).toEqual(layout);
+    expect(clone).not.toBe(layout);
   });
 });
 
 describe("dashboard layout styles", () => {
-  it("defines the cell grid, placeholder, handles and responsive behaviour", () => {
+  it("defines uniform standard cards, placeholder and responsive behaviour", () => {
     const css = readFileSync(resolve(process.cwd(), "app/assets/css/base.css"), "utf8");
 
     expect(css).toMatch(/\.dashboard-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,/s);
-    expect(css).toMatch(/\.dashboard-grid\s*\{[^}]*grid-auto-rows:/s);
-    expect(css).toMatch(/\.dashboard-grid-placeholder\s*\{[^}]*var\(--grid-col-start/s);
-    expect(css).toMatch(/\.dashboard-widget__resize-height-handle\s*\{/);
+    expect(css).toMatch(/\.dashboard-grid\s*\{[^}]*--hhb-dashboard-card-height:/s);
+    expect(css).toMatch(/\.dashboard-grid-placeholder\s*\{/);
     expect(css).toMatch(
       /@media\s*\(max-width:\s*800px\)\s*\{[\s\S]*?\.dashboard-grid\s*\{[^}]*grid-template-columns:\s*1fr/s,
     );
-    expect(css).toMatch(
-      /@media\s*\(max-width:\s*800px\)\s*\{[\s\S]*?\.dashboard-grid\s*\{[^}]*grid-auto-rows:\s*auto/s,
-    );
-    expect(css).toMatch(
-      /@media\s*\(max-width:\s*800px\)\s*\{[\s\S]*?\.dashboard-widget,[\s\S]*?grid-row:\s*auto/s,
-    );
-    expect(css).toMatch(
-      /@media\s*\(max-width:\s*800px\)\s*\{[\s\S]*?\.dashboard-widget__resize-handle,\s*\.dashboard-widget__resize-height-handle\s*\{[^}]*display:\s*none/s,
-    );
+    expect(css).not.toMatch(/dashboard-widget__resize-handle/);
+    expect(css).not.toMatch(/dashboard-hidden-tray/);
     expect(css).toMatch(
       /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?transition:\s*none/s,
     );
-    expect(css).toMatch(/\.dashboard-list\s*\{/);
-    expect(css).toMatch(/\.dashboard-hidden-tray--floating\s*\{[^}]*position:\s*fixed/s);
   });
 });
 
@@ -261,51 +193,21 @@ describe("validateDashboardWidgets", () => {
     const valid = createDefaultLayout();
     expect(() => validateDashboardWidgets([])).toThrow(/at least one widget/i);
     expect(() =>
-      validateDashboardWidgets([
-        ...valid,
-        { widgetId: "balance", visible: true, span: 1, x: 0, y: 0, h: 2 },
-      ]),
+      validateDashboardWidgets([...valid, { widgetId: "balance", visible: true }]),
     ).toThrow(/more than/i);
     expect(() =>
       validateDashboardWidgets([
-        { widgetId: "balance", visible: true, span: 1, x: 0, y: 0, h: 2 },
-        { widgetId: "balance", visible: false, span: 2, x: 0, y: 0, h: 2 },
+        { widgetId: "balance", visible: true },
+        { widgetId: "balance", visible: false },
       ]),
     ).toThrow(/Duplicate/i);
     expect(() =>
-      validateDashboardWidgets([{ widgetId: "other", visible: true, span: 1, x: 0, y: 0, h: 2 }]),
+      validateDashboardWidgets([{ widgetId: "other", visible: true }]),
     ).toThrow(/Unknown/i);
     expect(() =>
-      validateDashboardWidgets([{ widgetId: "balance", visible: "true", span: 1, x: 0, y: 0, h: 2 }]),
+      validateDashboardWidgets([{ widgetId: "balance", visible: "true" }]),
     ).toThrow(/visibility/i);
-    expect(() =>
-      validateDashboardWidgets([{ widgetId: "balance", visible: true, span: 0, x: 0, y: 0, h: 2 }]),
-    ).toThrow(/width/i);
-    expect(() =>
-      validateDashboardWidgets([{ widgetId: "balance", visible: true, span: 1, x: 0, y: 0, h: 1 }]),
-    ).toThrow(/height/i);
-    expect(() =>
-      validateDashboardWidgets([{ widgetId: "balance", visible: true, span: 2, x: 2, y: 0, h: 2 }]),
-    ).toThrow(/column/i);
-    expect(() =>
-      validateDashboardWidgets([{ widgetId: "balance", visible: true, span: 1, x: 0, y: -1, h: 2 }]),
-    ).toThrow(/row/i);
-    expect(() =>
-      validateDashboardWidgets([
-        { widgetId: "balance", visible: true, span: 1, x: 0, y: 0, h: 2 },
-        { widgetId: "monthly-spend", visible: true, span: 1, x: 0, y: 0, h: 2 },
-      ]),
-    ).toThrow(/overlap/i);
     expect(() => validateDashboardWidgets([null])).toThrow(/Invalid/i);
     expect(() => validateDashboardWidgets("nope")).toThrow(/list/i);
-  });
-
-  it("allows overlapping hidden widget coordinates because hidden widgets do not occupy cells", () => {
-    expect(
-      validateDashboardWidgets([
-        { widgetId: "balance", visible: true, span: 1, x: 0, y: 0, h: 2 },
-        { widgetId: "monthly-spend", visible: false, span: 1, x: 0, y: 0, h: 2 },
-      ]),
-    ).toHaveLength(2);
   });
 });
