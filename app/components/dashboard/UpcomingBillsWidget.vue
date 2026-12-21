@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { useRecurring } from "~/composables/useRecurring";
 import { useDashboardWidgetData } from "~/composables/useDashboardWidgetData";
+import Icon from "~/components/Icon.vue";
 import { formatCurrency, formatDate } from "~/utils/formatting";
 
 const shared = useDashboardWidgetData();
@@ -20,22 +21,26 @@ const upcomingRecurring = computed(() =>
 </script>
 
 <template>
-  <section class="hhb-card hhb-card--pad dashboard-section" :aria-busy="isLoading">
-    <div class="dashboard-section__header">
-      <h2 class="dashboard-section__title">Upcoming bills</h2>
-      <NuxtLink to="/recurring" class="dashboard-section__link">Manage recurring</NuxtLink>
+  <article class="hhb-card hhb-card--pad dashboard-card" :aria-busy="isLoading">
+    <h2 class="dashboard-card__label">Upcoming bills</h2>
+    <div class="dashboard-card__body">
+      <p v-if="isLoading" class="dashboard-card__loading">Loading upcoming bills…</p>
+      <ul v-else-if="upcomingRecurring.length > 0" class="dashboard-card__list" role="list">
+        <li v-for="item in upcomingRecurring" :key="item._id" class="dashboard-card__row">
+          <span class="dashboard-card__row-title dashboard-upcoming__name">
+            {{ item.name }}
+          </span>
+          <span class="dashboard-card__row-value">{{ formatCurrency(item.amount) }}</span>
+          <span class="dashboard-card__row-extra">{{ formatDate(item.nextDue) }}</span>
+        </li>
+      </ul>
+      <div v-else class="dashboard-widget-empty">
+        <p class="dashboard-widget-empty__title">No upcoming bills</p>
+        <p>Add a recurring expense to see it here.</p>
+      </div>
     </div>
-    <p v-if="isLoading" class="dashboard-card__loading">Loading upcoming bills…</p>
-    <ul v-else-if="upcomingRecurring.length > 0" class="dashboard-upcoming" role="list">
-      <li v-for="item in upcomingRecurring" :key="item._id" class="dashboard-upcoming__item">
-        <span class="dashboard-upcoming__name">{{ item.name }}</span>
-        <span class="dashboard-upcoming__amount">{{ formatCurrency(item.amount) }}</span>
-        <span class="dashboard-upcoming__date">{{ formatDate(item.nextDue) }}</span>
-      </li>
-    </ul>
-    <div v-else class="dashboard-widget-empty">
-      <p class="dashboard-widget-empty__title">No upcoming bills</p>
-      <p>Add a recurring expense to see it here.</p>
-    </div>
-  </section>
+    <NuxtLink to="/recurring" class="dashboard-card__link">
+      Manage recurring <Icon name="arrow-right" :size="14" />
+    </NuxtLink>
+  </article>
 </template>

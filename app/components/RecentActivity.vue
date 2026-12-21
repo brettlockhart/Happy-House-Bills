@@ -11,30 +11,34 @@ defineProps<{
 
 <template>
   <div class="recent-activity">
-    <div v-if="entries.length === 0" class="hhb-empty-state recent-activity__empty">
-      <span class="hhb-empty-state__icon" aria-hidden="true"><Icon name="receipt" :size="28" /></span>
-      <p class="hhb-empty-state__title">No activity yet</p>
-      <p class="hhb-empty-state__text">Add your first expense to see it here.</p>
+    <div v-if="entries.length === 0" class="recent-activity__empty">
+      <span class="recent-activity__empty-icon" aria-hidden="true">
+        <Icon name="receipt" :size="24" />
+      </span>
+      <p class="recent-activity__empty-title">No activity yet</p>
+      <p class="recent-activity__empty-text">Add your first expense to see it here.</p>
     </div>
 
-    <ul v-else class="recent-activity__list" role="list">
+    <ul v-else class="dashboard-card__list" role="list">
       <li
         v-for="entry in entries"
         :key="`${entry.type}-${entry.id}`"
-        class="recent-activity__row"
+        class="dashboard-card__row recent-activity__row"
       >
-        <span class="recent-activity__avatar" aria-hidden="true">
+        <span class="dashboard-card__row-icon recent-activity__avatar" aria-hidden="true">
           <Icon v-if="entry.type === 'settlement'" name="banknote" :size="16" />
           <Icon v-else :name="entry.categoryIcon || 'receipt'" :size="16" />
         </span>
 
-        <div class="recent-activity__main">
-          <div class="recent-activity__topline">
-            <span class="recent-activity__title">{{ entry.description || entry.category || "Expense" }}</span>
+        <div class="dashboard-card__row-main">
+          <div class="dashboard-card__row-topline">
+            <span class="dashboard-card__row-title">
+              {{ entry.description || entry.category || "Expense" }}
+            </span>
             <span v-if="entry.isPending" class="hhb-badge hhb-badge--warning">Pending</span>
           </div>
-          <div class="recent-activity__meta">
-            <span class="recent-activity__date">{{ formatRelativeDate(entry.date) }}</span>
+          <div class="dashboard-card__row-meta">
+            <span>{{ formatRelativeDate(entry.date) }}</span>
             <CategoryBadge
               v-if="entry.type === 'expense' && entry.category && entry.categoryColor"
               :category="entry.category"
@@ -45,7 +49,7 @@ defineProps<{
         </div>
 
         <span
-          class="recent-activity__amount"
+          class="dashboard-card__row-value"
           :class="{ 'recent-activity__amount--settlement': entry.type === 'settlement' }"
         >
           {{ formatCurrency(entry.amount) }}
@@ -56,31 +60,29 @@ defineProps<{
 </template>
 
 <style scoped>
-.recent-activity__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.recent-activity__row {
+.recent-activity {
   display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.recent-activity__amount--settlement {
+  color: var(--hhb-color-primary-dark);
+}
+
+.recent-activity__empty {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--hhb-space-3);
-  padding: var(--hhb-space-3) 0;
-  border-bottom: 1px solid var(--hhb-color-border);
+  justify-content: center;
+  gap: var(--hhb-space-1);
+  flex: 1;
+  padding: var(--hhb-space-2) 0;
+  text-align: center;
 }
 
-.recent-activity__row:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
-}
-
-.recent-activity__row:first-child {
-  padding-top: 0;
-}
-
-.recent-activity__avatar {
-  flex-shrink: 0;
+.recent-activity__empty-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -91,61 +93,14 @@ defineProps<{
   color: var(--hhb-color-text-secondary);
 }
 
-.recent-activity__main {
-  flex: 1;
-  min-width: 0;
-}
-
-.recent-activity__topline {
-  display: flex;
-  align-items: center;
-  gap: var(--hhb-space-2);
-  min-width: 0;
-}
-
-.recent-activity__title {
-  font-size: var(--hhb-text-sm);
-  font-weight: var(--hhb-font-medium);
-  color: var(--hhb-color-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recent-activity__meta {
-  display: flex;
-  align-items: center;
-  gap: var(--hhb-space-2);
-  margin-top: 2px;
-}
-
-.recent-activity__date {
-  font-size: var(--hhb-text-xs);
-  color: var(--hhb-color-text-secondary);
-}
-
-.recent-activity__amount {
-  flex-shrink: 0;
+.recent-activity__empty-title {
   font-size: var(--hhb-text-sm);
   font-weight: var(--hhb-font-semibold);
-  font-variant-numeric: tabular-nums;
+  color: var(--hhb-color-text);
 }
 
-.recent-activity__amount--settlement {
-  color: var(--hhb-color-primary-dark);
-}
-
-.recent-activity__empty {
-  padding: var(--hhb-space-6) var(--hhb-space-3);
-}
-
-@media (max-width: 640px) {
-  .recent-activity__row {
-    gap: var(--hhb-space-2);
-  }
-  .recent-activity__avatar {
-    width: 2rem;
-    height: 2rem;
-  }
+.recent-activity__empty-text {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-secondary);
 }
 </style>

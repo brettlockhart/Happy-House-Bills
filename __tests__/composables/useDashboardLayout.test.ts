@@ -143,20 +143,12 @@ describe("useDashboardLayout", () => {
     result.startEditing();
     expect(result.editMode.value).toBe(true);
     result.toggleWidget("balance");
-    result.moveWidget("needs-attention", -1);
 
     expect(result.draftLayout.value[0]).toEqual({
       widgetId: "balance",
       visible: false,
     });
-    expect(result.draftLayout.value[1]).toEqual({
-      widgetId: "needs-attention",
-      visible: true,
-    });
-    expect(result.draftLayout.value[2]).toEqual({
-      widgetId: "monthly-spend",
-      visible: true,
-    });
+    expect(result.draftLayout.value[1]?.visible).toBe(true);
 
     result.cancelEditing();
     expect(result.editMode.value).toBe(false);
@@ -164,27 +156,28 @@ describe("useDashboardLayout", () => {
     expect(result.layout.value[0]?.visible).toBe(true);
   });
 
-  it("reorders visible widgets in the local draft and discards changes on cancel", async () => {
+  it("reorders all widgets in the local draft and discards changes on cancel", async () => {
     setup();
     const { useDashboardLayout } = await import("../../app/composables/useDashboardLayout");
     const result = useDashboardLayout();
 
     result.startEditing();
     result.toggleWidget("monthly-spend");
-    result.reorderVisibleWidgets([
+    result.reorderWidgets([
       "needs-attention",
       "balance",
+      "monthly-spend",
       "recent-activity",
       "upcoming-bills",
     ]);
     expect(result.draftLayout.value.map((widget) => widget.widgetId)).toEqual([
       "needs-attention",
-      "monthly-spend",
       "balance",
+      "monthly-spend",
       "recent-activity",
       "upcoming-bills",
     ]);
-    expect(result.draftLayout.value[1]).toEqual({
+    expect(result.draftLayout.value[2]).toEqual({
       widgetId: "monthly-spend",
       visible: false,
     });

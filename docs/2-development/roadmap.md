@@ -222,10 +222,10 @@ receipt detection warns on duplicates. Deploy from clean repo to production in u
 **Reference:** `docs/hearthgrid.md`
 
 HearthGrid is now TallyDuo's simplified **uniform-card** dashboard grid: every card has the same
-size, cards reorder by dragging, and visibility is managed with Shown/Hidden tabs. The earlier
-adaptive resize/collision engine is archived at
-`docs/4-archive/historical/hearthgrid-adaptive-engine.md` (git commit `b52e88f`) and will only be
-developed separately if an advanced grid is needed later.
+size, cards reorder by dragging or keyboard arrows, and visibility is toggled directly on cards in
+edit mode (all cards, including hidden ones, are shown while editing). The earlier adaptive
+resize/collision engine is archived at `docs/4-archive/historical/hearthgrid-adaptive-engine.md`
+(git commit `b52e88f`) and will only be developed separately if an advanced grid is needed later.
 
 #### Priority 1 — Highest value for TallyDuo
 
@@ -236,19 +236,21 @@ developed separately if an advanced grid is needed later.
   Chrome; add Playwright/browser-level tests for critical interactions.
 - **Drag auto-scroll:** automatically scroll the Dashboard when dragging a card near the viewport
   edge on long layouts, especially on mobile.
-- **Mobile editing UX:** verify single-column drag reorder and the Shown/Hidden manager work well
-  on touch devices; ensure card height and content remain consistent on small screens.
+- **Mobile editing UX:** verify single-column drag reorder, keyboard reorder and on-card
+  visibility toggles work well on touch devices; ensure card height and content remain consistent
+  on small screens.
 - **Content-fit review:** ensure each widget's content fits the standard card height, limiting
   list previews (Recent activity/Upcoming bills) and adding clear internal overflow behaviour.
 - **Interaction edge-case tests:** cover nested scroll containers, rapid reordering, lost pointer
-  capture/window blur, keyboard tab navigation and visibility changes through save/load.
+  capture/window blur, keyboard card reordering, on-card visibility toggles and visibility changes
+  through save/load.
 
 #### Priority 2 — Useful TallyDuo capabilities
 
 - **Widget ordering persistence refinements:** explicit migration hooks for future
   `layoutVersion` changes and cleanup of legacy geometry fields from stored layouts.
 - **Optional widget tabs/grouping:** if the dashboard grows beyond the current widget set,
-  evaluate grouping widgets into tabs or sections using the existing Shown/Hidden tab pattern.
+  evaluate grouping widgets into tabs or sections using the existing uniform card model.
 - **Widget-level constraints:** allow a future widget to be pinned/non-movable if needed.
 - **Performance instrumentation:** lightweight measurements for drag reorder and render timings.
 

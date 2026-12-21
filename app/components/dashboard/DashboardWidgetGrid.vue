@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from "vue";
+import Icon from "~/components/Icon.vue";
 import { getDashboardWidgetDefinition } from "~/components/dashboard/registry";
 import {
   hearthGridMoveToIndex,
@@ -32,13 +33,16 @@ const FALLBACK_GAP = 16;
 
 const props = withDefaults(defineProps<{
   widgets: DashboardWidgetLayout[];
+  layout?: "grid" | "list";
   editMode?: boolean;
 }>(), {
+  layout: "grid",
   editMode: false,
 });
 
 const emit = defineEmits<{
-  reorder: [orderedVisibleIds: DashboardWidgetId[]];
+  reorder: [orderedIds: DashboardWidgetId[]];
+  toggle: [widgetId: DashboardWidgetId];
 }>();
 
 const gridRef = ref<HTMLElement | null>(null);
@@ -69,6 +73,10 @@ const displayWidgets = computed<DashboardWidgetLayout[]>(() => {
   return ordered;
 });
 
+function widgetTitle(widgetId: DashboardWidgetId): string {
+  return getDashboardWidgetDefinition(widgetId).title;
+}
+
 function setBodyClass(className: string, active: boolean) {
   if (typeof document === "undefined") return;
   const classList = document.body?.classList as DOMTokenList | undefined;
@@ -92,6 +100,7 @@ function readGap(): number {
 }
 
 function gridColumns(): number {
+  if (props.layout === "list") return 1;
   if (
     typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&
@@ -409,6 +418,37 @@ function handlePointerCancel(event?: Event) {
   cancelActiveInteraction();
 }
 
+function moveCardBy(widgetId: DashboardWidgetId, delta: number) {
+  const order = props.widgets.map((widget) => ({ id: widget.widgetId }));
+  const index = order.findIndex((item) => item.id === widgetId);
+  if (index < 0) return;
+  const targetIndex = Math.max(0, Math.min(order.length - 1, index + delta));
+  if (targetIndex === index) return;
+  const next = hearthGridMoveToIndex(order, widgetId, targetIndex).map(
+    (item) => item.id as DashboardWidgetId,
+  );
+  emit("reorder", next);
+}
+
+function onCardKeydown(widgetId: DashboardWidgetId, event: KeyboardEvent) {
+  if (!props.editMode) return;
+  if (event.target !== event.currentTarget) return;
+  const columns = gridColumns();
+  let delta = 0;
+  if (props.layout === "list") {
+    if (event.key === "ArrowUp") delta = -1;
+    else if (event.key === "ArrowDown") delta = 1;
+  } else if (event.key === "ArrowLeft") delta = -1;
+  else if (event.key === "ArrowRight") delta = 1;
+  else if (event.key === "ArrowUp") delta = -columns;
+  else if (event.key === "ArrowDown") delta = columns;
+  else if (event.key === "Home") delta = -props.widgets.length;
+  else if (event.key === "End") delta = props.widgets.length;
+  if (delta === 0) return;
+  event.preventDefault();
+  moveCardBy(widgetId, delta);
+}
+
 onBeforeUnmount(() => {
   finishInteraction();
 });
@@ -419,10 +459,12 @@ onBeforeUnmount(() => {
     ref="gridRef"
     class="dashboard-grid"
     :class="{
+      'dashboard-grid--list': props.layout === 'list',
       'dashboard-grid--editing': props.editMode,
       'dashboard-grid--dragging': Boolean(dragState),
     }"
     aria-label="Household summary"
+    role="list"
   >
     <template v-for="widget in displayWidgets" :key="widget.widgetId">
       <div
@@ -437,6 +479,7 @@ onBeforeUnmount(() => {
         :class="{
           'dashboard-widget--editing': props.editMode,
           'dashboard-widget--dragging': isFloatingSource(widget.widgetId),
+          'dashboard-widget--hidden': props.editMode && !widget.visible,
         }"
         :style="
           isFloatingSource(widget.widgetId) && dragState
@@ -444,11 +487,43 @@ onBeforeUnmount(() => {
             : undefined
         "
         :data-widget-id="widget.widgetId"
+        :data-visible="widget.visible ? 'true' : 'false'"
+        role="listitem"
+        :tabindex="props.editMode ? 0 : undefined"
+        :aria-label="
+          props.editMode
+            ? `${widgetTitle(widget.widgetId)}${widget.visible ? '' : ' (hidden)'}. Use arrow keys to reorder.`
+            : undefined
+        "
         @pointerdown="onCardPointerDown(widget.widgetId, $event)"
+        @keydown="onCardKeydown(widget.widgetId, $event)"
       >
-        <div class="dashboard-widget__content">
+        <div
+          class="dashboard-widget__content"
+          :inert="props.editMode ? true : undefined"
+        >
           <component :is="getDashboardWidgetDefinition(widget.widgetId).component" />
         </div>
+
+        <template v-if="props.editMode">
+          <span
+            v-if="!widget.visible"
+            class="dashboard-widget__hidden-badge"
+            aria-hidden="true"
+          >
+            Hidden
+          </span>
+          <button
+            type="button"
+            class="dashboard-widget__visibility-toggle"
+            :aria-label="`${widget.visible ? 'Hide' : 'Show'} ${widgetTitle(widget.widgetId)}`"
+            :title="`${widget.visible ? 'Hide' : 'Show'} ${widgetTitle(widget.widgetId)}`"
+            @pointerdown.stop
+            @click.stop="emit('toggle', widget.widgetId)"
+          >
+            <Icon :name="widget.visible ? 'eye-off' : 'eye'" :size="16" />
+          </button>
+        </template>
       </div>
     </template>
   </section>

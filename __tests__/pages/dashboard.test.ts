@@ -119,17 +119,22 @@ function makeRect(left: number, top: number, width: number, height: number): DOM
   } as DOMRect;
 }
 
-function columnWidth() {
-  return (GRID_WIDTH - GRID_GAP * 2) / 3;
+function columnWidth(columns = 3) {
+  return (GRID_WIDTH - GRID_GAP * (columns - 1)) / columns;
+}
+
+function layoutColumns(wrapper: ReturnType<typeof mount>) {
+  return wrapper.find(".dashboard-grid").classes().includes("dashboard-grid--list") ? 1 : 3;
 }
 
 function setGridGeometry(wrapper: ReturnType<typeof mount>) {
+  const columns = layoutColumns(wrapper);
   const grid = wrapper.find(".dashboard-grid").element as HTMLElement;
   grid.getBoundingClientRect = () => makeRect(0, 0, GRID_WIDTH, 900);
-  const width = columnWidth();
+  const width = columnWidth(columns);
   wrapper.findAll(".dashboard-widget").forEach((widget, index) => {
-    const col = index % 3;
-    const row = Math.floor(index / 3);
+    const col = index % columns;
+    const row = Math.floor(index / columns);
     const rect = makeRect(
       col * (width + GRID_GAP),
       row * (CARD_HEIGHT + GRID_GAP),
@@ -140,11 +145,12 @@ function setGridGeometry(wrapper: ReturnType<typeof mount>) {
   });
 }
 
-function slotPointer(index: number, grab = 50) {
-  const col = index % 3;
-  const row = Math.floor(index / 3);
+function slotPointer(index: number, grab = 50, columns = 3) {
+  const col = index % columns;
+  const row = Math.floor(index / columns);
+  const width = columnWidth(columns);
   return {
-    clientX: col * (columnWidth() + GRID_GAP) + grab,
+    clientX: col * (width + GRID_GAP) + grab,
     clientY: row * (CARD_HEIGHT + GRID_GAP) + grab,
   };
 }
@@ -207,17 +213,6 @@ async function clickButtonByLabel(wrapper: ReturnType<typeof mount>, label: stri
   await nextTick();
 }
 
-function findTab(wrapper: ReturnType<typeof mount>, label: string) {
-  const tab = wrapper.findAll('[role="tab"]').find((item) => item.text().includes(label));
-  expect(tab, `tab "${label}"`).toBeTruthy();
-  return tab!;
-}
-
-async function clickTab(wrapper: ReturnType<typeof mount>, label: string) {
-  findTab(wrapper, label).element.click();
-  await nextTick();
-}
-
 function startCardDrag(
   wrapper: ReturnType<typeof mount>,
   widgetId: string,
@@ -250,7 +245,7 @@ async function dragCardToSlot(
   options: { release?: boolean } = {},
 ) {
   const drag = startCardDrag(wrapper, widgetId);
-  const point = slotPointer(slotIndex, drag.grab);
+  const point = slotPointer(slotIndex, drag.grab, layoutColumns(wrapper));
   drag.element.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, ...point }));
   await nextTick();
   if (options.release !== false) {
@@ -382,7 +377,7 @@ describe("Dashboard page", () => {
 
     await clickButton(wrapper, "Edit dashboard");
     await flushPromises();
-    expect(focusSpy.mock.contexts).toContain(wrapper.find(".dashboard-manager").element);
+    expect(focusSpy.mock.contexts).toContain(wrapper.find(".dashboard-edit-toolbar").element);
 
     await clickButton(wrapper, "Cancel");
     await flushPromises();
@@ -390,23 +385,24 @@ describe("Dashboard page", () => {
     focusSpy.mockRestore();
   });
 
-  it("shows a uniform edit manager with no card resize controls", async () => {
+  it("shows all cards in edit mode with visibility controls and no resize tools", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
 
-    expect(wrapper.find(".dashboard-manager").exists()).toBe(true);
+    expect(wrapper.find(".dashboard-edit-toolbar").exists()).toBe(true);
+    expect(wrapper.find(".dashboard-manager").exists()).toBe(false);
     expect(wrapper.find(".dashboard-grid").classes()).toContain("dashboard-grid--editing");
+    expect(wrapper.findAll(".dashboard-widget")).toHaveLength(5);
+    expect(wrapper.findAll(".dashboard-widget__visibility-toggle")).toHaveLength(5);
     expect(wrapper.find(".dashboard-widget__resize-handle").exists()).toBe(false);
     expect(wrapper.find(".dashboard-widget__resize-height-handle").exists()).toBe(false);
     expect(wrapper.find("#dashboard-span-balance").exists()).toBe(false);
-    const tabs = wrapper.findAll('[role="tab"]');
-    expect(tabs).toHaveLength(2);
-    expect(tabs[0]?.text()).toContain("Shown");
-    expect(tabs[0]?.text()).toContain("5");
-    expect(tabs[1]?.text()).toContain("Hidden");
-    expect(tabs[1]?.text()).toContain("0");
+    expect(wrapper.find(".dashboard-widget__hidden-badge").exists()).toBe(false);
+    expect(wrapper.find(".dashboard-grid").attributes("role")).toBe("list");
+    const balance = wrapper.find('.dashboard-widget[data-widget-id="balance"]');
+    expect(balance.attributes("role")).toBe("listitem");
+    expect(balance.find(".dashboard-widget__content").attributes("inert")).toBeDefined();
   });
-
   it("reorders cards by dragging in the uniform grid", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
@@ -546,51 +542,56 @@ describe("Dashboard page", () => {
     }
   });
 
-  it("hides and shows cards using the Shown/Hidden tabs", async () => {
+  it("hides and shows cards with the card visibility toggle", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
 
     await clickButtonByLabel(wrapper, "Hide Household balance");
-    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').exists()).toBe(false);
-    expect(findTab(wrapper, "Shown").text()).toContain("4");
-    expect(findTab(wrapper, "Hidden").text()).toContain("1");
+    const balance = wrapper.find('.dashboard-widget[data-widget-id="balance"]');
+    expect(balance.exists()).toBe(true);
+    expect(balance.classes()).toContain("dashboard-widget--hidden");
+    expect(balance.attributes("data-visible")).toBe("false");
+    expect(balance.find(".dashboard-widget__hidden-badge").text()).toBe("Hidden");
 
-    await clickTab(wrapper, "Hidden");
-    expect(wrapper.find('[role="tabpanel"]').text()).toContain("Household balance");
     await clickButtonByLabel(wrapper, "Show Household balance");
-    expect(findTab(wrapper, "Hidden").text()).toContain("0");
+    expect(balance.classes()).not.toContain("dashboard-widget--hidden");
+    expect(balance.attributes("data-visible")).toBe("true");
 
-    await clickTab(wrapper, "Shown");
-    expect(wrapper.find('.dashboard-widget[data-widget-id="balance"]').exists()).toBe(true);
+    await clickButtonByLabel(wrapper, "Hide Spent this month");
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+    const payload = mockSaveMutate.mock.calls[0]?.[0] as {
+      widgets: Array<{ widgetId: string; visible: boolean }>;
+    };
+    expect(payload.widgets.find((widget) => widget.widgetId === "monthly-spend")?.visible).toBe(
+      false,
+    );
   });
 
-  it("supports keyboard tab switching and manager move controls", async () => {
+  it("reorders focused cards with the keyboard", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
 
-    const shownTab = findTab(wrapper, "Shown");
-    shownTab.element.dispatchEvent(
+    const balance = wrapper.find('.dashboard-widget[data-widget-id="balance"]');
+    expect(balance.attributes("tabindex")).toBe("0");
+    balance.element.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
     );
     await nextTick();
-    expect(findTab(wrapper, "Hidden").attributes("aria-selected")).toBe("true");
-    findTab(wrapper, "Hidden").element.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
-    );
-    await nextTick();
-    expect(findTab(wrapper, "Shown").attributes("aria-selected")).toBe("true");
-
-    expect(findButtonByLabel(wrapper, "Move Household balance up").attributes("disabled")).toBeDefined();
-    expect(findButtonByLabel(wrapper, "Move Upcoming bills down").attributes("disabled")).toBeDefined();
-    await clickButtonByLabel(wrapper, "Move Spent this month up");
     expect(widgetOrder(wrapper).slice(0, 2)).toEqual(["monthly-spend", "balance"]);
-  });
 
+    wrapper
+      .find('.dashboard-widget[data-widget-id="balance"]')
+      .element.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+      );
+    await nextTick();
+    expect(widgetOrder(wrapper).slice(0, 2)).toEqual(["balance", "monthly-spend"]);
+  });
   it("supports cancel, reset and all-hidden recovery", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
     await clickButtonByLabel(wrapper, "Hide Household balance");
-    await clickButtonByLabel(wrapper, "Move Spent this month up");
     await clickButton(wrapper, "Cancel");
     expect(widgetOrder(wrapper)).toEqual([
       "balance",
@@ -620,44 +621,127 @@ describe("Dashboard page", () => {
     expect(hiddenWrapper.findAll(".dashboard-widget")).toHaveLength(0);
     expect(hiddenWrapper.text()).toContain("No widgets are visible");
     await clickButton(hiddenWrapper, "Edit dashboard");
-    expect(findTab(hiddenWrapper, "Shown").text()).toContain("0");
-    expect(findTab(hiddenWrapper, "Hidden").text()).toContain("5");
-    await clickTab(hiddenWrapper, "Hidden");
+    expect(hiddenWrapper.findAll(".dashboard-widget")).toHaveLength(5);
+    expect(hiddenWrapper.findAll(".dashboard-widget__hidden-badge")).toHaveLength(5);
     await clickButtonByLabel(hiddenWrapper, "Show Household balance");
-    await clickTab(hiddenWrapper, "Shown");
-    expect(hiddenWrapper.find('.dashboard-widget[data-widget-id="balance"]').exists()).toBe(true);
+    expect(
+      hiddenWrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-visible"),
+    ).toBe("true");
+    await clickButton(hiddenWrapper, "Save");
+    await flushPromises();
+    expect(hiddenWrapper.findAll(".dashboard-widget")).toHaveLength(1);
   });
 
-  it("switches between grid and list views and keeps the manager in both", async () => {
+  it("reorders cards in list view by drag and keyboard", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "List");
+    await flushPromises();
+    await clickButton(wrapper, "Edit dashboard");
+    expect(wrapper.find(".dashboard-grid").classes()).toContain("dashboard-grid--list");
+
+    await dragCardToSlot(wrapper, "balance", 2);
+    expect(widgetOrder(wrapper)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "balance",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+
+    wrapper
+      .find('.dashboard-widget[data-widget-id="balance"]')
+      .element.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
+      );
+    await nextTick();
+    expect(widgetOrder(wrapper)).toEqual([
+      "monthly-spend",
+      "balance",
+      "needs-attention",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+
+    wrapper
+      .find('.dashboard-widget[data-widget-id="balance"]')
+      .element.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      );
+    await nextTick();
+    expect(widgetOrder(wrapper)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "balance",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+  });
+
+  it("reorders hidden cards while editing and keeps the hidden state", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    await clickButtonByLabel(wrapper, "Hide Household balance");
+
+    const drag = await dragCardToSlot(wrapper, "balance", 2, { release: false });
+    expect(widgetOrder(wrapper)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "balance",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes(),
+    ).toContain("dashboard-widget--hidden");
+
+    drag.element.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, ...drag.point }));
+    await nextTick();
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+
+    const payload = mockSaveMutate.mock.calls[0]?.[0] as {
+      widgets: Array<{ widgetId: string; visible: boolean }>;
+    };
+    expect(payload.widgets.map((widget) => widget.widgetId)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "balance",
+      "recent-activity",
+      "upcoming-bills",
+    ]);
+    expect(payload.widgets.find((widget) => widget.widgetId === "balance")?.visible).toBe(false);
+  });
+
+  it("switches between grid and list views and edits cards in both layouts", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     expect(wrapper.find(".dashboard-grid").exists()).toBe(true);
-    expect(wrapper.find(".dashboard-list").exists()).toBe(false);
+    expect(wrapper.find(".dashboard-grid").classes()).not.toContain("dashboard-grid--list");
 
     await clickButton(wrapper, "List");
     await flushPromises();
     expect(mockViewMutate).toHaveBeenCalledWith({ view: "list" });
-    expect(wrapper.find(".dashboard-list").exists()).toBe(true);
-    expect(wrapper.find(".dashboard-grid").exists()).toBe(false);
-    expect(wrapper.findAll(".dashboard-list__item")).toHaveLength(5);
+    expect(wrapper.find(".dashboard-grid").classes()).toContain("dashboard-grid--list");
+    expect(wrapper.findAll(".dashboard-widget")).toHaveLength(5);
 
     await clickButton(wrapper, "Edit dashboard");
-    expect(wrapper.find(".dashboard-manager").exists()).toBe(true);
+    expect(wrapper.find(".dashboard-edit-toolbar").exists()).toBe(true);
     await clickButtonByLabel(wrapper, "Hide Upcoming bills");
-    expect(wrapper.find('.dashboard-list__item[data-widget-id="upcoming-bills"]').exists()).toBe(false);
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').attributes("data-visible"),
+    ).toBe("false");
     await clickButton(wrapper, "Save");
     await flushPromises();
     expect(mockSaveMutate).toHaveBeenCalledWith(
       expect.objectContaining({
         view: "list",
-        widgets: expect.arrayContaining([
-          { widgetId: "upcoming-bills", visible: false },
-        ]),
+        widgets: expect.arrayContaining([{ widgetId: "upcoming-bills", visible: false }]),
       }),
     );
+    expect(wrapper.find('.dashboard-widget[data-widget-id="upcoming-bills"]').exists()).toBe(false);
 
     await clickButton(wrapper, "Grid");
     await flushPromises();
     expect(mockViewMutate).toHaveBeenLastCalledWith({ view: "grid" });
-    expect(wrapper.find(".dashboard-grid").exists()).toBe(true);
+    expect(wrapper.find(".dashboard-grid").classes()).not.toContain("dashboard-grid--list");
   });
 });

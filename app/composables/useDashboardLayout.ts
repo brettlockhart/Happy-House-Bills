@@ -7,8 +7,7 @@ import {
   createDefaultLayout,
   isDashboardView,
   mergeDashboardLayout,
-  moveDashboardWidget,
-  reorderVisibleWidgets,
+  reorderWidgets,
   toggleDashboardWidgetVisibility,
   type DashboardView,
   type DashboardWidgetId,
@@ -111,14 +110,9 @@ export function useDashboardLayout() {
     draftLayout.value = toggleDashboardWidgetVisibility(draftLayout.value, widgetId);
   }
 
-  function moveWidget(widgetId: DashboardWidgetId, direction: -1 | 1) {
+  function reorder(orderedIds: DashboardWidgetId[]) {
     if (!editMode.value) return;
-    draftLayout.value = moveDashboardWidget(draftLayout.value, widgetId, direction);
-  }
-
-  function reorderVisible(orderedVisibleIds: DashboardWidgetId[]) {
-    if (!editMode.value) return;
-    draftLayout.value = reorderVisibleWidgets(draftLayout.value, orderedVisibleIds);
+    draftLayout.value = reorderWidgets(draftLayout.value, orderedIds);
   }
 
   async function setView(nextView: DashboardView): Promise<boolean> {
@@ -182,8 +176,7 @@ export function useDashboardLayout() {
     startEditing,
     cancelEditing,
     toggleWidget,
-    moveWidget,
-    reorderVisibleWidgets: reorderVisible,
+    reorderWidgets: reorder,
     saveLayout,
     resetToDefault,
     setView,

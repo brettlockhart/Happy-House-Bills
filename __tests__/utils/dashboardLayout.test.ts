@@ -5,8 +5,7 @@ import {
   cloneDashboardLayout,
   createDefaultLayout,
   mergeDashboardLayout,
-  moveDashboardWidget,
-  reorderVisibleWidgets,
+  reorderWidgets,
   toggleDashboardWidgetVisibility,
   DASHBOARD_WIDGET_DEFAULTS,
 } from "../../app/utils/dashboardLayout";
@@ -92,7 +91,7 @@ describe("mergeDashboardLayout", () => {
 });
 
 describe("layout editing helpers", () => {
-  it("moves widgets within the same visibility group", () => {
+  it("reorders all widgets including hidden ones", () => {
     const layout = [
       { widgetId: "balance", visible: true },
       { widgetId: "monthly-spend", visible: false },
@@ -101,19 +100,22 @@ describe("layout editing helpers", () => {
       { widgetId: "upcoming-bills", visible: true },
     ] as const;
 
-    const moved = moveDashboardWidget(layout, "recent-activity", -1);
-    expect(moved.map((widget) => widget.widgetId)).toEqual([
+    expect(
+      reorderWidgets(layout, [
+        "needs-attention",
+        "balance",
+        "monthly-spend",
+        "upcoming-bills",
+        "recent-activity",
+      ]).map((widget) => widget.widgetId),
+    ).toEqual([
+      "needs-attention",
       "balance",
       "monthly-spend",
-      "recent-activity",
-      "needs-attention",
       "upcoming-bills",
+      "recent-activity",
     ]);
-    expect(moveDashboardWidget(layout, "balance", -1).map((w) => w.widgetId)).toEqual(
-      layout.map((w) => w.widgetId),
-    );
   });
-
   it("toggles visibility without changing order", () => {
     const layout = createDefaultLayout();
     const hidden = toggleDashboardWidgetVisibility(layout, "balance");
@@ -121,32 +123,6 @@ describe("layout editing helpers", () => {
     expect(hidden.map((widget) => widget.widgetId)).toEqual(
       layout.map((widget) => widget.widgetId),
     );
-  });
-
-  it("reorders visible widgets while preserving hidden slots", () => {
-    const layout = [
-      { widgetId: "balance", visible: true },
-      { widgetId: "monthly-spend", visible: false },
-      { widgetId: "needs-attention", visible: true },
-      { widgetId: "recent-activity", visible: true },
-      { widgetId: "upcoming-bills", visible: true },
-    ] as const;
-
-    const reordered = reorderVisibleWidgets(layout, [
-      "needs-attention",
-      "balance",
-      "upcoming-bills",
-      "recent-activity",
-    ]);
-
-    expect(reordered.map((widget) => widget.widgetId)).toEqual([
-      "needs-attention",
-      "monthly-spend",
-      "balance",
-      "upcoming-bills",
-      "recent-activity",
-    ]);
-    expect(reordered[1]).toEqual({ widgetId: "monthly-spend", visible: false });
   });
 
   it("clones layouts", () => {
@@ -164,6 +140,10 @@ describe("dashboard layout styles", () => {
     expect(css).toMatch(/\.dashboard-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,/s);
     expect(css).toMatch(/\.dashboard-grid\s*\{[^}]*--hhb-dashboard-card-height:/s);
     expect(css).toMatch(/\.dashboard-grid-placeholder\s*\{/);
+    expect(css).toMatch(/\.dashboard-widget__visibility-toggle\s*\{/);
+    expect(css).toMatch(/\.dashboard-widget__hidden-badge\s*\{/);
+    expect(css).toMatch(/\.dashboard-card__list\s*\{/);
+    expect(css).toMatch(/\.dashboard-card__row\s*\{[^}]*padding:\s*var\(--hhb-space-2\)/s);
     expect(css).toMatch(
       /@media\s*\(max-width:\s*800px\)\s*\{[\s\S]*?\.dashboard-grid\s*\{[^}]*grid-template-columns:\s*1fr/s,
     );

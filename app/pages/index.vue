@@ -4,9 +4,8 @@ import { useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { useDashboardLayout } from "~/composables/useDashboardLayout";
 import { provideDashboardWidgetData } from "~/composables/useDashboardWidgetData";
-import DashboardWidgetManager from "~/components/dashboard/DashboardWidgetManager.vue";
+import DashboardEditToolbar from "~/components/dashboard/DashboardEditToolbar.vue";
 import DashboardWidgetGrid from "~/components/dashboard/DashboardWidgetGrid.vue";
-import DashboardWidgetList from "~/components/dashboard/DashboardWidgetList.vue";
 import Icon from "~/components/Icon.vue";
 
 provideDashboardWidgetData();
@@ -21,8 +20,8 @@ const householdName = computed(() => {
 });
 
 const {
-  visibleWidgets,
   draftLayout,
+  visibleWidgets,
   view,
   editMode,
   isSaving,
@@ -30,25 +29,21 @@ const {
   startEditing,
   cancelEditing,
   toggleWidget,
-  moveWidget,
-  reorderVisibleWidgets,
+  reorderWidgets,
   saveLayout,
   resetToDefault,
   setView,
 } = useDashboardLayout();
 
+const displayedLayout = computed(() => (editMode.value ? draftLayout.value : visibleWidgets.value));
+
 const editorRef = ref<{ focusEditor: () => void } | null>(null);
 const editButtonRef = ref<HTMLButtonElement | null>(null);
 
-watch([editMode, view], async (values, previousValues) => {
-  const [isEditing, currentView] = values;
-  const wasEditing = previousValues?.[0] ?? false;
-  const previousView = previousValues?.[1];
+watch(editMode, async (isEditing, wasEditing) => {
   await nextTick();
   if (isEditing) {
-    if (!wasEditing || currentView !== previousView) {
-      editorRef.value?.focusEditor();
-    }
+    editorRef.value?.focusEditor();
   } else if (wasEditing) {
     editButtonRef.value?.focus();
   }
@@ -101,27 +96,24 @@ watch([editMode, view], async (values, previousValues) => {
 
     <p v-if="error" class="dashboard-error" role="alert">{{ error }}</p>
 
-    <DashboardWidgetManager
+    <DashboardEditToolbar
       v-if="editMode"
       ref="editorRef"
-      :widgets="draftLayout"
       :saving="isSaving"
-      @toggle="toggleWidget"
-      @move="moveWidget"
       @save="saveLayout"
       @cancel="cancelEditing"
       @reset="resetToDefault"
     />
 
     <DashboardWidgetGrid
-      v-if="view === 'grid'"
-      :widgets="visibleWidgets"
+      :widgets="displayedLayout"
+      :layout="view"
       :edit-mode="editMode"
-      @reorder="reorderVisibleWidgets"
+      @reorder="reorderWidgets"
+      @toggle="toggleWidget"
     />
-    <DashboardWidgetList v-else :widgets="visibleWidgets" />
 
-    <div v-if="visibleWidgets.length === 0" class="hhb-card hhb-card--pad dashboard-empty" role="status">
+    <div v-if="visibleWidgets.length === 0 && !editMode" class="hhb-card hhb-card--pad dashboard-empty" role="status">
       <h2 class="dashboard-empty__title">No widgets are visible</h2>
       <p class="dashboard-empty__text">
         Choose Edit dashboard to turn widgets back on.
