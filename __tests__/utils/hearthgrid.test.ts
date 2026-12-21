@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
+  HEARTHGRID_AUTOSCROLL_EDGE,
+  HEARTHGRID_AUTOSCROLL_MAX_SPEED,
   HEARTHGRID_COLUMNS,
+  hearthGridAutoScrollDelta,
   hearthGridMoveBy,
   hearthGridMoveToIndex,
   hearthGridPointToIndex,
@@ -113,5 +116,51 @@ describe("HearthGrid slot targeting", () => {
         0,
       ),
     ).toBe(0);
+  });
+});
+
+describe("HearthGrid drag auto-scroll", () => {
+  const viewportHeight = 800;
+
+  it("returns zero in the centre of the viewport", () => {
+    expect(hearthGridAutoScrollDelta(200, viewportHeight)).toBe(0);
+    expect(hearthGridAutoScrollDelta(400, viewportHeight)).toBe(0);
+    expect(hearthGridAutoScrollDelta(viewportHeight - HEARTHGRID_AUTOSCROLL_EDGE, viewportHeight)).toBe(0);
+    expect(hearthGridAutoScrollDelta(HEARTHGRID_AUTOSCROLL_EDGE, viewportHeight)).toBe(0);
+  });
+
+  it("scrolls up near the top edge with speed proportional to distance", () => {
+    const nearEdge = hearthGridAutoScrollDelta(HEARTHGRID_AUTOSCROLL_EDGE - 1, viewportHeight);
+    const midZone = hearthGridAutoScrollDelta(HEARTHGRID_AUTOSCROLL_EDGE / 2, viewportHeight);
+    const atEdge = hearthGridAutoScrollDelta(0, viewportHeight);
+    expect(nearEdge).toBeLessThan(0);
+    expect(midZone).toBeLessThan(nearEdge);
+    expect(atEdge).toBe(-HEARTHGRID_AUTOSCROLL_MAX_SPEED);
+  });
+
+  it("scrolls down near the bottom edge with speed proportional to distance", () => {
+    const nearEdge = hearthGridAutoScrollDelta(
+      viewportHeight - HEARTHGRID_AUTOSCROLL_EDGE + 1,
+      viewportHeight,
+    );
+    const midZone = hearthGridAutoScrollDelta(
+      viewportHeight - HEARTHGRID_AUTOSCROLL_EDGE / 2,
+      viewportHeight,
+    );
+    const atEdge = hearthGridAutoScrollDelta(viewportHeight, viewportHeight);
+    expect(nearEdge).toBeGreaterThan(0);
+    expect(midZone).toBeGreaterThan(nearEdge);
+    expect(atEdge).toBe(HEARTHGRID_AUTOSCROLL_MAX_SPEED);
+  });
+
+  it("clamps out-of-viewport pointer positions and handles invalid viewports", () => {
+    expect(hearthGridAutoScrollDelta(-100, viewportHeight)).toBe(-HEARTHGRID_AUTOSCROLL_MAX_SPEED);
+    expect(hearthGridAutoScrollDelta(viewportHeight + 200, viewportHeight)).toBe(
+      HEARTHGRID_AUTOSCROLL_MAX_SPEED,
+    );
+    expect(hearthGridAutoScrollDelta(10, 0)).toBe(0);
+    expect(hearthGridAutoScrollDelta(Number.NaN, viewportHeight)).toBe(0);
+    expect(hearthGridAutoScrollDelta(10, viewportHeight, 20, 10)).toBe(-5);
+    expect(hearthGridAutoScrollDelta(100, 100, 200, 10)).toBe(10);
   });
 });

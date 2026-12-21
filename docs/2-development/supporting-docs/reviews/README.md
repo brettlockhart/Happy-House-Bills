@@ -30,6 +30,7 @@ All reviews are complete for D1–D16. The following slices have been promoted t
 |-------|------|----------|---------|-----------|---------------|
 | D30 — Per-Membership User Preferences | Uncommitted work | — | Awaiting review | 12-December-2026 | 13-December-2026 |
 | D31 — Receipt Storage Quota & Data Portability | Uncommitted work | — | Awaiting review | 13-December-2026 | 13-December-2026 |
+| Dashboard follow-up — cross-section drag, library controls, widget settings, undo and polish | Uncommitted work | big-review | Fixes applied — awaiting re-review | 21-December-2026 | 21-December-2026 |
 
 
 ## Completed Reviews

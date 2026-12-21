@@ -4,15 +4,40 @@ import { useExpenses } from "~/composables/useExpenses";
 import { useDashboardWidgetData } from "~/composables/useDashboardWidgetData";
 import Icon from "~/components/Icon.vue";
 import { formatCurrency } from "~/utils/formatting";
-import { getTopSpendingCategories } from "~/utils/dashboardMetrics";
+import {
+  getMonthlyCategorySpending,
+  getTopSpendingCategories,
+} from "~/utils/dashboardMetrics";
+import type { DashboardTopCategoriesSettings } from "~~/convex/functions/dashboardWidgets";
+
+const props = defineProps<{
+  settings?: DashboardTopCategoriesSettings | null;
+}>();
 
 const shared = useDashboardWidgetData();
 const { data: expenses, isLoading: expensesLoading } = shared?.expenses ?? useExpenses();
 
 const isLoading = computed(() => Boolean(expensesLoading?.value));
-const categories = computed(() =>
-  getTopSpendingCategories((expenses.value || []) as Array<{ date: string; amount: number; status?: string; category?: string }>),
+const expenseList = computed(
+  () =>
+    (expenses.value || []) as Array<{
+      date: string;
+      amount: number;
+      status?: string;
+      category?: string;
+    }>,
 );
+const selectedCategory = computed(() => props.settings?.category?.trim() ?? "");
+const categories = computed(() => {
+  if (!selectedCategory.value) {
+    return getTopSpendingCategories(expenseList.value);
+  }
+  const selected = selectedCategory.value.toLowerCase();
+  const match = getMonthlyCategorySpending(expenseList.value).find(
+    (category) => category.category.toLowerCase() === selected,
+  );
+  return match ? [match] : [];
+});
 </script>
 
 <template>
@@ -34,9 +59,21 @@ const categories = computed(() =>
           </div>
         </li>
       </ul>
-      <div v-else class="dashboard-widget-empty">
-        <p class="dashboard-widget-empty__title">No spending this month</p>
-        <p>Approved expenses will appear here.</p>
+      <div v-else class="dashboard-widget-empty" data-widget-empty="top-categories">
+        <p class="dashboard-widget-empty__title">
+          {{
+            selectedCategory
+              ? `No spending in ${selectedCategory} this month`
+              : "No spending this month"
+          }}
+        </p>
+        <p>
+          {{
+            selectedCategory
+              ? "Approved expenses in this category will appear here."
+              : "Approved expenses will appear here."
+          }}
+        </p>
       </div>
     </div>
     <NuxtLink to="/analytics" class="dashboard-card__link">

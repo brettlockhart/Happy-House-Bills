@@ -133,6 +133,95 @@ describe("Modal.vue", () => {
     });
     expect(wrapper.find(".hhb-modal").attributes("tabindex")).toBe("-1");
   });
+
+  it("initialises focus, Escape handling and scroll lock when mounted already open", async () => {
+    const body = document.body as unknown as { style?: { overflow: string } };
+    const hadStyle = Boolean(body.style);
+    if (!body.style) body.style = { overflow: "" };
+    const documentTarget = document as unknown as {
+      addEventListener?: typeof document.addEventListener;
+      removeEventListener?: typeof document.removeEventListener;
+    };
+    const originalAdd = documentTarget.addEventListener;
+    const originalRemove = documentTarget.removeEventListener;
+    const keydownHandlers = new Set<EventListener>();
+    documentTarget.addEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+    ) => {
+      if (type === "keydown" && typeof listener === "function") {
+        keydownHandlers.add(listener as EventListener);
+      }
+    }) as typeof document.addEventListener;
+    documentTarget.removeEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+    ) => {
+      if (type === "keydown" && typeof listener === "function") {
+        keydownHandlers.delete(listener as EventListener);
+      }
+    }) as typeof document.removeEventListener;
+    try {
+      const trigger = { focus: vi.fn() } as unknown as HTMLElement;
+      mockActiveElement(trigger);
+      const wrapper = mountModal();
+      const firstButton = wrapper.find(".hhb-modal__close").element as HTMLElement;
+      const firstFocusSpy = vi.spyOn(firstButton, "focus");
+      await flushPromises();
+
+      expect(firstFocusSpy).toHaveBeenCalled();
+      expect(body.style?.overflow).toBe("hidden");
+      expect(keydownHandlers.size).toBe(1);
+      for (const handler of keydownHandlers) {
+        handler(new KeyboardEvent("keydown", { key: "Escape" }));
+      }
+      expect(wrapper.emitted("close")).toBeTruthy();
+
+      wrapper.unmount();
+      expect(body.style?.overflow).toBe("");
+      expect(keydownHandlers.size).toBe(0);
+    } finally {
+      documentTarget.addEventListener = originalAdd;
+      documentTarget.removeEventListener = originalRemove;
+      if (!hadStyle) delete body.style;
+    }
+  });
+
+  it("does not unlock scroll or move focus when mounted closed", async () => {
+    const body = document.body as unknown as { style?: { overflow: string } };
+    const hadStyle = Boolean(body.style);
+    const previousOverflow = body.style?.overflow ?? "";
+    if (!body.style) body.style = { overflow: "" };
+    body.style.overflow = "hidden";
+    const trigger = { focus: vi.fn() } as unknown as HTMLElement;
+    mockActiveElement(trigger);
+
+    const wrapper = mount(Modal, {
+      props: { isOpen: false, title: "Test" },
+      global: teleportsStub,
+    });
+    await flushPromises();
+    expect(body.style.overflow).toBe("hidden");
+    expect(trigger.focus).not.toHaveBeenCalled();
+
+    wrapper.unmount();
+    expect(body.style.overflow).toBe("hidden");
+    body.style.overflow = previousOverflow;
+    if (!hadStyle) delete body.style;
+  });
+
+  it("restores previously focused element when unmounted while open", async () => {
+    const triggerFocus = vi.fn();
+    const trigger = { focus: triggerFocus } as unknown as HTMLElement;
+    mockActiveElement(trigger);
+    const wrapper = mountModal();
+    await flushPromises();
+
+    wrapper.unmount();
+    expect(triggerFocus).toHaveBeenCalled();
+
+    mockActiveElement(document.body);
+  });
 });
 
 describe("Modal.vue — close interactions", () => {

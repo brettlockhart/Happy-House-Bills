@@ -63,9 +63,150 @@ export const DASHBOARD_WIDGET_DEFAULTS: readonly DashboardWidgetDefault[] = [
   { widgetId: "storage-usage", defaultVisible: false, defaultSection: "grid" },
 ];
 
-export const DASHBOARD_LAYOUT_VERSION = 4;
+export const DASHBOARD_LAYOUT_VERSION = 5;
 
 export const MAX_DASHBOARD_WIDGETS = DASHBOARD_WIDGET_IDS.length;
+
+export const DASHBOARD_SETTINGS_WIDGET_IDS = ["budget-goal", "top-categories"] as const;
+
+export type DashboardSettingsWidgetId = (typeof DASHBOARD_SETTINGS_WIDGET_IDS)[number];
+
+export const MAX_DASHBOARD_WIDGET_SETTING_LENGTH = 128;
+
+export interface DashboardBudgetGoalSettings {
+  goalId: string | null;
+}
+
+export interface DashboardTopCategoriesSettings {
+  category: string | null;
+}
+
+export interface DashboardWidgetSettings {
+  "budget-goal"?: DashboardBudgetGoalSettings;
+  "top-categories"?: DashboardTopCategoriesSettings;
+}
+
+export type DashboardWidgetSettingsValue =
+  | DashboardBudgetGoalSettings
+  | DashboardTopCategoriesSettings;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function normalizeSettingString(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > MAX_DASHBOARD_WIDGET_SETTING_LENGTH) return null;
+  return trimmed;
+}
+
+export function isDashboardSettingsWidgetId(value: unknown): value is DashboardSettingsWidgetId {
+  return (
+    typeof value === "string" &&
+    (DASHBOARD_SETTINGS_WIDGET_IDS as readonly string[]).includes(value)
+  );
+}
+
+export function createDefaultDashboardWidgetSettings(): DashboardWidgetSettings {
+  return {};
+}
+
+export function cloneDashboardWidgetSettings(
+  settings: DashboardWidgetSettings,
+): DashboardWidgetSettings {
+  const clone: DashboardWidgetSettings = {};
+  if (settings["budget-goal"]) {
+    clone["budget-goal"] = { goalId: settings["budget-goal"].goalId };
+  }
+  if (settings["top-categories"]) {
+    clone["top-categories"] = { category: settings["top-categories"].category };
+  }
+  return clone;
+}
+
+export function normalizeDashboardWidgetSettings(input: unknown): DashboardWidgetSettings {
+  if (!isPlainRecord(input)) return {};
+  const normalized: DashboardWidgetSettings = {};
+  const budgetGoal = Object.hasOwn(input, "budget-goal") ? input["budget-goal"] : undefined;
+  if (isPlainRecord(budgetGoal) && Object.hasOwn(budgetGoal, "goalId")) {
+    const goalId = normalizeSettingString(budgetGoal.goalId);
+    if (goalId) normalized["budget-goal"] = { goalId };
+  }
+  const topCategories = Object.hasOwn(input, "top-categories")
+    ? input["top-categories"]
+    : undefined;
+  if (isPlainRecord(topCategories) && Object.hasOwn(topCategories, "category")) {
+    const category = normalizeSettingString(topCategories.category);
+    if (category) normalized["top-categories"] = { category };
+  }
+  return normalized;
+}
+
+function validateSettingEntry(
+  widgetId: DashboardSettingsWidgetId,
+  raw: unknown,
+): DashboardWidgetSettings {
+  if (!isPlainRecord(raw)) {
+    throw new Error("Invalid dashboard widget settings");
+  }
+  const expectedKey = widgetId === "budget-goal" ? "goalId" : "category";
+  const keys = Object.keys(raw);
+  if (keys.some((key) => key !== expectedKey)) {
+    throw new Error("Invalid dashboard widget settings");
+  }
+  const rawValue = Object.hasOwn(raw, expectedKey) ? raw[expectedKey] : undefined;
+  if (rawValue !== null && rawValue !== undefined && typeof rawValue !== "string") {
+    throw new Error("Invalid dashboard widget settings");
+  }
+  if (typeof rawValue !== "string") return {};
+  const trimmed = rawValue.trim();
+  if (!trimmed || trimmed.length > MAX_DASHBOARD_WIDGET_SETTING_LENGTH) {
+    throw new Error("Invalid dashboard widget settings");
+  }
+  if (widgetId === "budget-goal") {
+    return { "budget-goal": { goalId: trimmed } };
+  }
+  return { "top-categories": { category: trimmed } };
+}
+
+export function validateDashboardWidgetSettings(input: unknown): DashboardWidgetSettings {
+  if (input === undefined || input === null) return {};
+  if (!isPlainRecord(input)) {
+    throw new Error("Invalid dashboard widget settings");
+  }
+  let validated: DashboardWidgetSettings = {};
+  for (const key of Object.keys(input)) {
+    if (!isDashboardSettingsWidgetId(key)) {
+      throw new Error("Unknown dashboard widget settings");
+    }
+    validated = {
+      ...validated,
+      ...validateSettingEntry(key, input[key]),
+    };
+  }
+  return validated;
+}
+
+export function setDashboardWidgetSetting(
+  settings: DashboardWidgetSettings,
+  widgetId: DashboardSettingsWidgetId,
+  value: DashboardWidgetSettingsValue,
+): DashboardWidgetSettings {
+  const next = cloneDashboardWidgetSettings(settings);
+  if (widgetId === "budget-goal") {
+    const goalId = "goalId" in value ? normalizeSettingString(value.goalId) : null;
+    if (goalId) next["budget-goal"] = { goalId };
+    else delete next["budget-goal"];
+    return next;
+  }
+  const category = "category" in value ? normalizeSettingString(value.category) : null;
+  if (category) next["top-categories"] = { category };
+  else delete next["top-categories"];
+  return next;
+}
 
 export function isDashboardWidgetId(value: unknown): value is DashboardWidgetId {
   return typeof value === "string" && (DASHBOARD_WIDGET_IDS as readonly string[]).includes(value);

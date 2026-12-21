@@ -1,15 +1,31 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { useDashboardLayout } from "~/composables/useDashboardLayout";
 import { provideDashboardWidgetData } from "~/composables/useDashboardWidgetData";
 import DashboardEditToolbar from "~/components/dashboard/DashboardEditToolbar.vue";
+import DashboardHybridBoard from "~/components/dashboard/DashboardHybridBoard.vue";
 import DashboardWidgetGrid from "~/components/dashboard/DashboardWidgetGrid.vue";
 import DashboardWidgetLibrary from "~/components/dashboard/DashboardWidgetLibrary.vue";
+import DashboardWidgetSettingsModal from "~/components/dashboard/DashboardWidgetSettingsModal.vue";
 import DashboardMemberBalancesGate from "~/components/dashboard/DashboardMemberBalancesGate.vue";
+import { getDashboardWidgetDefinition } from "~/components/dashboard/registry";
 import Icon from "~/components/Icon.vue";
-import type { DashboardHybridSection } from "~/utils/dashboardLayout";
+import type {
+  DashboardHybridSection,
+  DashboardSettingsWidgetId,
+  DashboardWidgetId,
+  DashboardWidgetSettingsValue,
+} from "~/utils/dashboardLayout";
+
+interface DashboardToast {
+  message: string;
+  kind: "save" | "reset" | "error";
+  action?: "undo";
+}
+
+const TOAST_DURATION_MS = 5000;
 
 provideDashboardWidgetData();
 
@@ -24,6 +40,7 @@ const householdName = computed(() => {
 
 const {
   draftLayout,
+  widgetSettings,
   visibleWidgets,
   view,
   hybridSections,
@@ -33,12 +50,17 @@ const {
   startEditing,
   cancelEditing,
   toggleWidget,
+  setWidgetsVisibility,
   reorderWidgets,
   reorderSection,
   moveWidgetToSection,
+  moveWidgetToSectionAt,
+  setWidgetSetting,
   moveSection,
   saveLayout,
   resetToDefault,
+  undoLastAction,
+  clearUndo,
   setView,
 } = useDashboardLayout();
 
@@ -49,16 +71,7 @@ const memberWidgetsNeeded = computed(() =>
   ),
 );
 const hiddenCount = computed(() => draftLayout.value.filter((widget) => !widget.visible).length);
-
-function sectionLabel(sectionId: DashboardHybridSection): string {
-  return sectionId === "grid" ? "Grid cards" : "List cards";
-}
-
-function sectionDescription(sectionId: DashboardHybridSection): string {
-  return sectionId === "grid"
-    ? "Compact overview cards arranged in a grid."
-    : "Cards stacked as a single-column list.";
-}
+const gridLayout = computed<"grid" | "list">(() => (view.value === "list" ? "list" : "grid"));
 
 function widgetsForSection(sectionId: DashboardHybridSection) {
   return displayedLayout.value.filter((widget) => widget.section === sectionId);
@@ -71,17 +84,175 @@ const displayedSections = computed(() =>
 );
 
 const libraryOpen = ref(false);
+const settingsWidgetId = ref<DashboardSettingsWidgetId | null>(null);
 const editorRef = ref<{ focusEditor: () => void } | null>(null);
 const editButtonRef = ref<HTMLButtonElement | null>(null);
+const announcement = ref("");
+let announcementToken = 0;
+const toast = ref<DashboardToast | null>(null);
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+function announce(message: string) {
+  const token = ++announcementToken;
+  if (announcement.value === message) {
+    announcement.value = "";
+    nextTick(() => {
+      if (token === announcementToken) {
+        announcement.value = message;
+      }
+    });
+    return;
+  }
+  announcement.value = message;
+}
+
+function handleStartEditing() {
+  dismissToast(true);
+  startEditing();
+}
+
+function widgetTitle(widgetId: DashboardWidgetId): string {
+  return getDashboardWidgetDefinition(widgetId).title;
+}
+
+function sectionTitle(sectionId: DashboardHybridSection): string {
+  return sectionId === "grid" ? "Grid" : "List";
+}
+
+function clearToastTimer() {
+  if (toastTimer !== null) {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+  }
+}
+
+function dismissToast(alsoClearUndo = false) {
+  clearToastTimer();
+  toast.value = null;
+  if (alsoClearUndo) clearUndo();
+}
+
+function showToast(nextToast: DashboardToast) {
+  clearToastTimer();
+  toast.value = nextToast;
+  toastTimer = setTimeout(() => {
+    toast.value = null;
+    toastTimer = null;
+    clearUndo();
+  }, TOAST_DURATION_MS);
+}
+
+function handleToggleWidget(widgetId: DashboardWidgetId) {
+  const wasVisible =
+    draftLayout.value.find((widget) => widget.widgetId === widgetId)?.visible ?? false;
+  toggleWidget(widgetId);
+  announce(`${widgetTitle(widgetId)} ${wasVisible ? "hidden" : "shown"}.`);
+}
+
+function handleSetVisibility(widgetIds: DashboardWidgetId[], visible: boolean) {
+  setWidgetsVisibility(widgetIds, visible);
+  if (widgetIds.length === 0) return;
+  const noun = widgetIds.length === 1 ? "widget" : "widgets";
+  announce(`${widgetIds.length} ${noun} ${visible ? "shown" : "hidden"}.`);
+}
+
+function handleSectionToggle(widgetId: DashboardWidgetId, section: DashboardHybridSection) {
+  moveWidgetToSection(widgetId, section);
+  announce(`${widgetTitle(widgetId)} moved to ${sectionTitle(section)} section.`);
+}
+
+function handleMoveWidget(
+  widgetId: DashboardWidgetId,
+  section: DashboardHybridSection,
+  index: number,
+) {
+  const originalSection = draftLayout.value.find(
+    (widget) => widget.widgetId === widgetId,
+  )?.section;
+  moveWidgetToSectionAt(widgetId, section, index);
+  if (originalSection !== section) {
+    announce(`${widgetTitle(widgetId)} moved to ${sectionTitle(section)} section.`);
+  } else if (originalSection) {
+    announce(`${widgetTitle(widgetId)} reordered.`);
+  }
+}
+
+function openWidgetSettings(widgetId: DashboardWidgetId) {
+  if (!editMode.value) return;
+  if (widgetId !== "budget-goal" && widgetId !== "top-categories") return;
+  settingsWidgetId.value = widgetId;
+}
+
+function closeWidgetSettings() {
+  settingsWidgetId.value = null;
+}
+
+function applyWidgetSettings(
+  widgetId: DashboardSettingsWidgetId,
+  value: DashboardWidgetSettingsValue,
+) {
+  setWidgetSetting(widgetId, value);
+  settingsWidgetId.value = null;
+  announce(`${widgetTitle(widgetId)} settings updated.`);
+}
+
+async function handleSave() {
+  if (isSaving.value) return;
+  const saved = await saveLayout();
+  if (!saved) {
+    announce("Dashboard could not be saved.");
+    return;
+  }
+  showToast({ message: "Dashboard saved", kind: "save", action: "undo" });
+  announce("Dashboard saved.");
+}
+
+async function handleReset() {
+  if (isSaving.value) return;
+  const reset = await resetToDefault();
+  if (!reset) {
+    announce("Dashboard could not be reset to default.");
+    return;
+  }
+  showToast({ message: "Dashboard reset to default", kind: "reset", action: "undo" });
+  announce("Dashboard reset to default.");
+}
+
+async function handleUndo() {
+  if (!toast.value || toast.value.action !== "undo" || isSaving.value) return;
+  const undone = await undoLastAction();
+  if (!undone) {
+    showToast({ message: "Unable to undo change", kind: "error" });
+    announce("Unable to undo change.");
+    return;
+  }
+  dismissToast();
+  announce("Change undone.");
+}
 
 watch(editMode, async (isEditing, wasEditing) => {
-  if (!isEditing) libraryOpen.value = false;
+  if (!isEditing) {
+    libraryOpen.value = false;
+    settingsWidgetId.value = null;
+  }
   await nextTick();
   if (isEditing) {
     editorRef.value?.focusEditor();
   } else if (wasEditing) {
     editButtonRef.value?.focus();
   }
+});
+
+watch(
+  () => view.value,
+  () => {
+    libraryOpen.value = false;
+    settingsWidgetId.value = null;
+  },
+);
+
+onBeforeUnmount(() => {
+  dismissToast(true);
 });
 </script>
 
@@ -132,7 +303,7 @@ watch(editMode, async (isEditing, wasEditing) => {
           ref="editButtonRef"
           type="button"
           class="hhb-btn hhb-btn--secondary hhb-btn--sm"
-          @click="startEditing"
+          @click="handleStartEditing"
         >
           <Icon name="sliders" :size="14" />
           Edit dashboard
@@ -148,86 +319,55 @@ watch(editMode, async (isEditing, wasEditing) => {
       :saving="isSaving"
       :hidden-count="hiddenCount"
       @open-library="libraryOpen = true"
-      @save="saveLayout"
+      @save="handleSave"
       @cancel="cancelEditing"
-      @reset="resetToDefault"
+      @reset="handleReset"
     />
 
     <DashboardWidgetLibrary
       :is-open="libraryOpen"
       :widgets="draftLayout"
-      @toggle="toggleWidget"
+      :view="view"
+      :announcement="announcement"
+      @toggle="handleToggleWidget"
+      @section-toggle="handleSectionToggle"
+      @set-visibility="handleSetVisibility"
       @close="libraryOpen = false"
     />
 
+    <DashboardWidgetSettingsModal
+      v-if="settingsWidgetId !== null"
+      :is-open="true"
+      :widget-id="settingsWidgetId"
+      :settings="widgetSettings"
+      @close="closeWidgetSettings"
+      @apply="applyWidgetSettings"
+    />
+
     <DashboardMemberBalancesGate :enabled="memberWidgetsNeeded">
-      <div v-if="view === 'hybrid'" class="dashboard-hybrid">
-      <section
-        v-for="(sectionId, index) in displayedSections"
-        :key="sectionId"
-        class="dashboard-hybrid__section"
-        :data-hybrid-section="sectionId"
-        :aria-labelledby="`dashboard-hybrid-${sectionId}-title`"
-      >
-        <header class="dashboard-hybrid__header">
-          <div class="dashboard-hybrid__heading">
-            <h2 :id="`dashboard-hybrid-${sectionId}-title`" class="dashboard-hybrid__title">
-              {{ sectionLabel(sectionId) }}
-            </h2>
-            <p class="dashboard-hybrid__desc">{{ sectionDescription(sectionId) }}</p>
-          </div>
-          <div v-if="editMode" class="dashboard-hybrid__section-controls">
-            <button
-              type="button"
-              class="hhb-btn hhb-btn--secondary hhb-btn--sm"
-              :disabled="index === 0"
-              :aria-label="`Move ${sectionLabel(sectionId)} section up`"
-              @click="moveSection(sectionId, -1)"
-            >
-              Move section up
-            </button>
-            <button
-              type="button"
-              class="hhb-btn hhb-btn--secondary hhb-btn--sm"
-              :disabled="index === hybridSections.length - 1"
-              :aria-label="`Move ${sectionLabel(sectionId)} section down`"
-              @click="moveSection(sectionId, 1)"
-            >
-              Move section down
-            </button>
-          </div>
-        </header>
-
-        <DashboardWidgetGrid
-          v-if="widgetsForSection(sectionId).length > 0"
-          :widgets="widgetsForSection(sectionId)"
-          :layout="sectionId"
-          :edit-mode="editMode"
-          :show-section-toggle="editMode"
-          @reorder="reorderSection(sectionId, $event)"
-          @toggle="toggleWidget"
-          @section-toggle="moveWidgetToSection($event, sectionId === 'grid' ? 'list' : 'grid')"
-        />
-
-        <div
-          v-if="editMode && widgetsForSection(sectionId).length === 0"
-          class="hhb-empty dashboard-hybrid__empty"
-        >
-          <p class="hhb-empty__title">No cards in this section</p>
-          <p class="hhb-empty__hint">
-            Use a card's section button in the other section to move it here.
-          </p>
-        </div>
-      </section>
-      </div>
+      <DashboardHybridBoard
+        v-if="view === 'hybrid'"
+        :sections="displayedSections"
+        :widgets="displayedLayout"
+        :edit-mode="editMode"
+        :widget-settings="widgetSettings"
+        @reorder-section="reorderSection"
+        @toggle="handleToggleWidget"
+        @section-toggle="handleSectionToggle"
+        @move-section="moveSection"
+        @settings="openWidgetSettings"
+        @move-widget="handleMoveWidget"
+      />
 
       <DashboardWidgetGrid
         v-else
         :widgets="displayedLayout"
-        :layout="view"
+        :layout="gridLayout"
         :edit-mode="editMode"
+        :widget-settings="widgetSettings"
         @reorder="reorderWidgets"
-        @toggle="toggleWidget"
+        @toggle="handleToggleWidget"
+        @settings="openWidgetSettings"
       />
     </DashboardMemberBalancesGate>
 
@@ -236,6 +376,37 @@ watch(editMode, async (isEditing, wasEditing) => {
       <p class="dashboard-empty__text">
         Choose Edit dashboard to turn widgets back on.
       </p>
+    </div>
+
+    <div
+      v-if="toast"
+      class="dashboard-toast"
+      :class="`dashboard-toast--${toast.kind}`"
+      data-dashboard-toast
+    >
+      <Icon :name="toast.kind === 'error' ? 'alert-triangle' : 'check'" :size="18" />
+      <span class="dashboard-toast__message">{{ toast.message }}</span>
+      <button
+        v-if="toast.action === 'undo'"
+        type="button"
+        class="dashboard-toast__action"
+        :disabled="isSaving"
+        data-dashboard-toast-undo
+        @click="handleUndo"
+      >
+        Undo
+      </button>
+    </div>
+
+    <div
+      v-if="!libraryOpen"
+      class="sr-only dashboard-live-region"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      data-dashboard-live-region
+    >
+      {{ announcement }}
     </div>
   </div>
 </template>
@@ -295,46 +466,55 @@ watch(editMode, async (isEditing, wasEditing) => {
   cursor: not-allowed;
 }
 
-.dashboard-hybrid {
+.dashboard-toast {
+  position: fixed;
+  right: var(--hhb-space-4);
+  bottom: var(--hhb-space-4);
+  z-index: var(--hhb-z-toast, 80);
   display: flex;
-  flex-direction: column;
-  gap: var(--hhb-space-5);
-}
-
-.dashboard-hybrid__section {
-  display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: var(--hhb-space-3);
-}
-
-.dashboard-hybrid__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--hhb-space-3);
-}
-
-.dashboard-hybrid__heading {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.dashboard-hybrid__title {
-  font-size: var(--hhb-text-base);
-  font-weight: var(--hhb-font-semibold);
+  max-width: min(24rem, calc(100vw - 2rem));
+  padding: var(--hhb-space-3) var(--hhb-space-4);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-bg-elevated, var(--hhb-color-bg));
   color: var(--hhb-color-text);
-}
-
-.dashboard-hybrid__desc {
+  box-shadow: var(--hhb-shadow-md, 0 8px 24px rgb(0 0 0 / 12%));
   font-size: var(--hhb-text-sm);
-  color: var(--hhb-color-text-secondary);
 }
 
-.dashboard-hybrid__section-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--hhb-space-2);
+.dashboard-toast--error {
+  border-color: var(--hhb-color-error);
+}
+
+.dashboard-toast__message {
+  flex: 1;
+  font-weight: var(--hhb-font-medium);
+}
+
+.dashboard-toast__action {
+  min-height: 2rem;
+  padding: var(--hhb-space-1) var(--hhb-space-3);
+  border: 1px solid var(--hhb-color-primary);
+  border-radius: var(--hhb-radius-sm);
+  background: var(--hhb-color-primary-subtle);
+  color: var(--hhb-color-primary-dark);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-semibold);
+  cursor: pointer;
+}
+
+.dashboard-toast__action:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+  .dashboard-view-toggle__button,
+  .dashboard-toast__action {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 </style>

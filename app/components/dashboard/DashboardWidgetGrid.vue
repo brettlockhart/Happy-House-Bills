@@ -6,7 +6,13 @@ import {
   hearthGridMoveToIndex,
   hearthGridPointToIndex,
 } from "~/utils/hearthgrid";
-import type { DashboardWidgetId, DashboardWidgetLayout } from "~/utils/dashboardLayout";
+import { createDragAutoScroller } from "~/utils/dragAutoScroll";
+import type {
+  DashboardWidgetDragStart,
+  DashboardWidgetId,
+  DashboardWidgetLayout,
+  DashboardWidgetSettings,
+} from "~/utils/dashboardLayout";
 
 interface PendingDrag {
   widgetId: DashboardWidgetId;
@@ -28,6 +34,15 @@ interface ActiveDrag {
   cardHeight: number;
 }
 
+type RenderEntry =
+  | { kind: "placeholder"; key: string }
+  | {
+      kind: "widget";
+      key: string;
+      widget: DashboardWidgetLayout;
+      floating: boolean;
+    };
+
 const DRAG_ACTIVATION_DISTANCE = 5;
 const FALLBACK_GAP = 16;
 
@@ -36,21 +51,39 @@ const props = withDefaults(defineProps<{
   layout?: "grid" | "list";
   editMode?: boolean;
   showSectionToggle?: boolean;
+  coordinateDrag?: boolean;
+  placeholderIndex?: number | null;
+  floatingWidget?: DashboardWidgetLayout | null;
+  floatingStyle?: Record<string, string | number> | null;
+  widgetSettings?: DashboardWidgetSettings;
 }>(), {
   layout: "grid",
   editMode: false,
   showSectionToggle: false,
+  coordinateDrag: false,
+  placeholderIndex: null,
+  floatingWidget: null,
+  floatingStyle: null,
+  widgetSettings: () => ({}),
 });
 
 const emit = defineEmits<{
   reorder: [orderedIds: DashboardWidgetId[]];
   toggle: [widgetId: DashboardWidgetId];
   sectionToggle: [widgetId: DashboardWidgetId];
+  settings: [widgetId: DashboardWidgetId];
+  dragStart: [payload: DashboardWidgetDragStart];
 }>();
 
 const gridRef = ref<HTMLElement | null>(null);
 const previewOrder = ref<DashboardWidgetId[] | null>(null);
 const dragState = ref<ActiveDrag | null>(null);
+const autoScroller = createDragAutoScroller({
+  onScroll: () => {
+    const state = dragState.value;
+    if (state) updateDragPreview(state.pointerX, state.pointerY);
+  },
+});
 let pendingDrag: PendingDrag | null = null;
 let activeHandle: HTMLElement | null = null;
 let activePointerId: number | null = null;
@@ -76,8 +109,72 @@ const displayWidgets = computed<DashboardWidgetLayout[]>(() => {
   return ordered;
 });
 
+const renderEntries = computed<RenderEntry[]>(() => {
+  if (props.coordinateDrag) {
+    const entries: RenderEntry[] = [];
+    const placeholderIndex = props.placeholderIndex;
+    const widgets = props.widgets;
+    for (let index = 0; index < widgets.length; index += 1) {
+      if (placeholderIndex === index) {
+        entries.push({ kind: "placeholder", key: `placeholder-${index}` });
+      }
+      const widget = widgets[index];
+      if (widget) {
+        entries.push({
+          kind: "widget",
+          key: `widget-${widget.widgetId}`,
+          widget,
+          floating: false,
+        });
+      }
+    }
+    if (placeholderIndex !== null && placeholderIndex >= widgets.length) {
+      entries.push({ kind: "placeholder", key: "placeholder-end" });
+    }
+    if (props.floatingWidget) {
+      entries.push({
+        kind: "widget",
+        key: `floating-${props.floatingWidget.widgetId}`,
+        widget: props.floatingWidget,
+        floating: true,
+      });
+    }
+    return entries;
+  }
+  const entries: RenderEntry[] = [];
+  for (const widget of displayWidgets.value) {
+    if (dragState.value?.widgetId === widget.widgetId) {
+      entries.push({ kind: "placeholder", key: `placeholder-${widget.widgetId}` });
+      entries.push({
+        kind: "widget",
+        key: `widget-${widget.widgetId}`,
+        widget,
+        floating: true,
+      });
+    } else {
+      entries.push({
+        kind: "widget",
+        key: `widget-${widget.widgetId}`,
+        widget,
+        floating: false,
+      });
+    }
+  }
+  return entries;
+});
+
 function widgetTitle(widgetId: DashboardWidgetId): string {
   return getDashboardWidgetDefinition(widgetId).title;
+}
+
+function widgetComponentProps(widgetId: DashboardWidgetId): Record<string, unknown> {
+  if (widgetId === "budget-goal") {
+    return { settings: props.widgetSettings?.["budget-goal"] ?? null };
+  }
+  if (widgetId === "top-categories") {
+    return { settings: props.widgetSettings?.["top-categories"] ?? null };
+  }
+  return {};
 }
 
 function setBodyClass(className: string, active: boolean) {
@@ -208,7 +305,7 @@ function isFloatingSource(widgetId: DashboardWidgetId): boolean {
   return Boolean(state && state.widgetId === widgetId);
 }
 
-function floatingStyle(state: ActiveDrag) {
+function internalFloatingStyle(state: ActiveDrag) {
   return {
     position: "fixed" as const,
     left: `${state.pointerX - state.grabOffsetX}px`,
@@ -217,6 +314,13 @@ function floatingStyle(state: ActiveDrag) {
     height: `${state.cardHeight}px`,
     zIndex: 80,
   };
+}
+
+function entryStyle(entry: { widget: DashboardWidgetLayout; floating: boolean }) {
+  if (!entry.floating) return undefined;
+  const state = dragState.value;
+  if (state) return internalFloatingStyle(state);
+  return props.floatingStyle ?? undefined;
 }
 
 function isDuplicatePointerEvent(event: Event): boolean {
@@ -248,6 +352,7 @@ function finishInteraction() {
   dragState.value = null;
   previewOrder.value = null;
   cancelPreviewAnimations();
+  autoScroller.stop();
   unbindHandle();
   setBodyClass("dashboard-dragging", false);
 }
@@ -319,6 +424,19 @@ function onCardPointerDown(widgetId: DashboardWidgetId, event: PointerEvent) {
   );
   const rect = sourceElement?.getBoundingClientRect();
   if (!rect) return;
+  if (props.coordinateDrag) {
+    emit("dragStart", {
+      widgetId,
+      startX: event.clientX,
+      startY: event.clientY,
+      grabOffsetX: event.clientX - rect.left,
+      grabOffsetY: event.clientY - rect.top,
+      cardWidth: rect.width,
+      cardHeight: rect.height,
+      section: props.layout,
+    });
+    return;
+  }
   pendingDrag = {
     widgetId,
     startX: event.clientX,
@@ -390,10 +508,12 @@ function handlePointerMove(event: PointerEvent) {
     if (Math.hypot(deltaX, deltaY) < DRAG_ACTIVATION_DISTANCE) return;
     activatePendingDrag(event);
     updateDragPreview(event.clientX, event.clientY);
+    autoScroller.update(event.clientY);
     return;
   }
   if (dragState.value) {
     updateDragPreview(event.clientX, event.clientY);
+    autoScroller.update(event.clientY);
   }
 }
 
@@ -464,53 +584,55 @@ onBeforeUnmount(() => {
     :class="{
       'dashboard-grid--list': props.layout === 'list',
       'dashboard-grid--editing': props.editMode,
-      'dashboard-grid--dragging': Boolean(dragState),
+      'dashboard-grid--dragging': Boolean(dragState || props.floatingWidget),
     }"
     aria-label="Household summary"
     role="list"
   >
-    <template v-for="widget in displayWidgets" :key="widget.widgetId">
+    <template v-for="entry in renderEntries" :key="entry.key">
       <div
-        v-if="dragState?.widgetId === widget.widgetId"
+        v-if="entry.kind === 'placeholder'"
         class="dashboard-grid-placeholder"
         aria-hidden="true"
       >
         <span>Drop here</span>
       </div>
       <div
+        v-else
         class="dashboard-widget"
         :class="{
           'dashboard-widget--editing': props.editMode,
-          'dashboard-widget--dragging': isFloatingSource(widget.widgetId),
-          'dashboard-widget--hidden': props.editMode && !widget.visible,
+          'dashboard-widget--dragging':
+            entry.floating || isFloatingSource(entry.widget.widgetId),
+          'dashboard-widget--hidden': props.editMode && !entry.widget.visible,
         }"
-        :style="
-          isFloatingSource(widget.widgetId) && dragState
-            ? floatingStyle(dragState)
-            : undefined
-        "
-        :data-widget-id="widget.widgetId"
-        :data-visible="widget.visible ? 'true' : 'false'"
+        :style="entryStyle(entry)"
+        :data-widget-id="entry.widget.widgetId"
+        :data-floating="entry.floating ? 'true' : undefined"
+        :data-visible="entry.widget.visible ? 'true' : 'false'"
         role="listitem"
-        :tabindex="props.editMode ? 0 : undefined"
+        :tabindex="props.editMode && !entry.floating ? 0 : undefined"
         :aria-label="
-          props.editMode
-            ? `${widgetTitle(widget.widgetId)}${widget.visible ? '' : ' (hidden)'}. Use arrow keys to reorder.`
+          props.editMode && !entry.floating
+            ? `${widgetTitle(entry.widget.widgetId)}${entry.widget.visible ? '' : ' (hidden)'}. Use arrow keys to reorder.`
             : undefined
         "
-        @pointerdown="onCardPointerDown(widget.widgetId, $event)"
-        @keydown="onCardKeydown(widget.widgetId, $event)"
+        @pointerdown="entry.floating ? undefined : onCardPointerDown(entry.widget.widgetId, $event)"
+        @keydown="entry.floating ? undefined : onCardKeydown(entry.widget.widgetId, $event)"
       >
         <div
           class="dashboard-widget__content"
           :inert="props.editMode ? true : undefined"
         >
-          <component :is="getDashboardWidgetDefinition(widget.widgetId).component" />
+          <component
+            :is="getDashboardWidgetDefinition(entry.widget.widgetId).component"
+            v-bind="widgetComponentProps(entry.widget.widgetId)"
+          />
         </div>
 
-        <template v-if="props.editMode">
+        <template v-if="props.editMode && !entry.floating">
           <span
-            v-if="!widget.visible"
+            v-if="!entry.widget.visible"
             class="dashboard-widget__hidden-badge"
             aria-hidden="true"
           >
@@ -518,25 +640,36 @@ onBeforeUnmount(() => {
           </span>
           <div class="dashboard-widget__edit-actions">
             <button
+              v-if="getDashboardWidgetDefinition(entry.widget.widgetId).settingsKind"
+              type="button"
+              class="dashboard-widget__action-button dashboard-widget__settings-toggle"
+              :aria-label="`Widget settings for ${widgetTitle(entry.widget.widgetId)}`"
+              :title="`Widget settings for ${widgetTitle(entry.widget.widgetId)}`"
+              @pointerdown.stop
+              @click.stop="emit('settings', entry.widget.widgetId)"
+            >
+              <Icon name="settings" :size="16" />
+            </button>
+            <button
               v-if="props.showSectionToggle"
               type="button"
               class="dashboard-widget__action-button dashboard-widget__section-toggle"
-              :aria-label="`Move ${widgetTitle(widget.widgetId)} to ${props.layout === 'grid' ? 'list' : 'grid'} section`"
+              :aria-label="`Move ${widgetTitle(entry.widget.widgetId)} to ${props.layout === 'grid' ? 'list' : 'grid'} section`"
               :title="`Move to ${props.layout === 'grid' ? 'list' : 'grid'} section`"
               @pointerdown.stop
-              @click.stop="emit('sectionToggle', widget.widgetId)"
+              @click.stop="emit('sectionToggle', entry.widget.widgetId)"
             >
               <Icon :name="props.layout === 'grid' ? 'list' : 'layout-grid'" :size="16" />
             </button>
             <button
               type="button"
               class="dashboard-widget__action-button dashboard-widget__visibility-toggle"
-              :aria-label="`${widget.visible ? 'Hide' : 'Show'} ${widgetTitle(widget.widgetId)}`"
-              :title="`${widget.visible ? 'Hide' : 'Show'} ${widgetTitle(widget.widgetId)}`"
+              :aria-label="`${entry.widget.visible ? 'Hide' : 'Show'} ${widgetTitle(entry.widget.widgetId)}`"
+              :title="`${entry.widget.visible ? 'Hide' : 'Show'} ${widgetTitle(entry.widget.widgetId)}`"
               @pointerdown.stop
-              @click.stop="emit('toggle', widget.widgetId)"
+              @click.stop="emit('toggle', entry.widget.widgetId)"
             >
-              <Icon :name="widget.visible ? 'eye-off' : 'eye'" :size="16" />
+              <Icon :name="entry.widget.visible ? 'eye-off' : 'eye'" :size="16" />
             </button>
           </div>
         </template>

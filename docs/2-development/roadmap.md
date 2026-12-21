@@ -1,7 +1,7 @@
 # Implementation Roadmap
 
 **Project:** TallyDuo
-**Status:** Active — Phase 1 complete; Phases 3–5 expansion complete; D28/D29 implemented; HearthGrid expanded widget catalog and hybrid layout live
+**Status:** Active — Phase 1 complete; Phases 3–5 expansion complete; D28/D29 implemented; HearthGrid expanded widget catalog and hybrid layout live; dashboard follow-up implemented in working tree pending deployment
 **Last updated:** 21-December-2026
 
 Phases are sequential and build on one another. Each phase ends with a concrete milestone
@@ -229,22 +229,37 @@ groups cards into reorderable Grid cards and List cards sections. The earlier ad
 resize/collision engine is archived at `docs/4-archive/historical/hearthgrid-adaptive-engine.md`
 (git commit `b52e88f`) and will only be developed separately if an advanced grid is needed later.
 
-#### Priority 1 — Highest value for TallyDuo
+#### Implemented in dashboard follow-up (pending deployment, not yet live)
+
+- **Cross-section Hybrid drag:** drag cards within and between Grid/List sections, including empty
+  sections used as drop targets; Escape/pointer cancel/window blur restores order and section.
+- **Library controls:** All/Shown/Hidden status filters with scoped counts, bulk Show all / Hide
+  all with disabled states and counts, section/pattern totals and explicit Hybrid Grid/List
+  segmented controls with `aria-pressed`.
+- **Accessibility announcements:** polite visually hidden live region for card/library visibility,
+  section moves, bulk actions, save/reset and undo.
+- **Per-widget settings:** persisted optional `widgetSettings` map for Goal progress (featured
+  active goal) and Top categories (featured category), with validation, legacy migration, reset
+  clearing and draft Apply/Cancel.
+- **Save feedback and undo:** transient saved/reset toast with Undo through the persistence path;
+  new action replaces the toast and timers/listeners clean up on unmount.
+- **Mobile polish and real-browser tests:** drag auto-scroll with pure delta helper, coarse-pointer
+  44px targets, deterministic Playwright harness and `npm run test:e2e` covering Grid drag, Hybrid
+  cross-section drag, empty-section drop, library segment move and cancellation.
+- **Layout version 5:** `widgetSettings` schema support and tests.
+
+#### Priority 1 — Remaining highest value for TallyDuo
 
 - **Grid polish and drop visuals:** refine the uniform placeholder/card styling and remove any
   leftover visual noise; keep the standard card height and spacing consistent across views.
-- **Real-browser and touch hardening:** test whole-card drag reorder, pointer capture loss, page
+- **Cross-browser and device hardening:** verify whole-card drag reorder, pointer capture loss, page
   scrolling and cancellation in Chrome, Safari and Firefox on desktop plus iOS Safari and Android
-  Chrome; add Playwright/browser-level tests for critical interactions.
-- **Drag auto-scroll:** automatically scroll the Dashboard when dragging a card near the viewport
-  edge on long layouts, especially on mobile.
+  Chrome; extend the deterministic Playwright suite where practical.
 - **Mobile editing UX:** verify single-column drag reorder, keyboard reorder and on-card
   visibility toggles work well on touch devices; ensure card height and content remain consistent
   on small screens.
 - **Content-fit review:** ensure each of the 15 widgets fits the standard card height, limiting
   list previews and adding clear internal overflow behaviour, especially in Hybrid List sections.
-- **Hybrid editing polish:** test per-section keyboard/drag reordering, empty-section states and
-  section movement on touch devices; keep section headings and controls clear on small screens.
 - **Interaction edge-case tests:** cover nested scroll containers, rapid reordering, lost pointer
   capture/window blur, keyboard card reordering, on-card visibility toggles, Widget library filters
   and visibility changes through save/load.

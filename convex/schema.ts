@@ -477,6 +477,20 @@ export default defineSchema({
     hybridSections: v.optional(
       v.array(v.union(v.literal("grid"), v.literal("list"))),
     ),
+    widgetSettings: v.optional(
+      v.object({
+        "budget-goal": v.optional(
+          v.object({
+            goalId: v.union(v.string(), v.null()),
+          }),
+        ),
+        "top-categories": v.optional(
+          v.object({
+            category: v.union(v.string(), v.null()),
+          }),
+        ),
+      }),
+    ),
     layoutVersion: v.number(),
     updatedAt: v.number(),
   })

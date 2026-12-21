@@ -11,6 +11,7 @@ const mockExpenses = ref<Array<Record<string, unknown>>>([]);
 const mockPendingExpenses = ref<Array<Record<string, unknown>>>([]);
 const mockSettlements = ref<Array<Record<string, unknown>>>([]);
 const mockRecurring = ref<Array<Record<string, unknown>>>([]);
+const mockGoals = ref<Array<Record<string, unknown>>>([]);
 const mockLayoutData = ref<unknown>(null);
 const mockQueryCalls: Array<{ name: string; args: unknown }> = [];
 
@@ -83,8 +84,8 @@ vi.mock("~/composables/useRecurring", () => ({
 
 vi.mock("~/composables/useGoals", () => ({
   useGoals: vi.fn(() => ({
-    activeGoals: computed(() => []),
-    isLoading: { value: false },
+    activeGoals: computed(() => mockGoals.value),
+    isLoading: computed(() => false),
   })),
 }));
 
@@ -194,27 +195,127 @@ function slotPointer(index: number, grab = 50, columns = 3) {
 }
 
 function captureWindowEvents(types: string[]) {
-  const handlers = new Map<string, Set<EventListener>>();
-  for (const type of types) handlers.set(type, new Set());
+  const windowHandlers = new Map<string, Set<EventListener>>();
+  for (const type of types) windowHandlers.set(type, new Set());
+  const documentHandlers = new Map<string, Set<EventListener>>([
+    ["visibilitychange", new Set()],
+  ]);
   const originalAdd = window.addEventListener;
   const originalRemove = window.removeEventListener;
-  window.addEventListener = ((type: string, listener: EventListenerOrEventListenerObject | null) => {
-    if (typeof listener === "function" && handlers.has(type)) {
-      handlers.get(type)?.add(listener as EventListener);
+  const documentTarget = document as unknown as {
+    addEventListener?: typeof window.addEventListener;
+    removeEventListener?: typeof window.removeEventListener;
+  };
+  const originalDocumentAdd = documentTarget.addEventListener;
+  const originalDocumentRemove = documentTarget.removeEventListener;
+  const documentVisibilityDescriptor = Object.getOwnPropertyDescriptor(
+    document,
+    "visibilityState",
+  );
+
+  window.addEventListener = ((
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | AddEventListenerOptions,
+  ) => {
+    if (typeof listener === "function" && windowHandlers.has(type)) {
+      windowHandlers.get(type)?.add(listener as EventListener);
+    } else if (typeof originalAdd === "function") {
+      originalAdd.call(window, type, listener, options);
     }
   }) as typeof window.addEventListener;
-  window.removeEventListener = ((type: string, listener: EventListenerOrEventListenerObject | null) => {
-    if (typeof listener === "function") handlers.get(type)?.delete(listener as EventListener);
+  window.removeEventListener = ((
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | EventListenerOptions,
+  ) => {
+    if (typeof listener === "function" && windowHandlers.has(type)) {
+      windowHandlers.get(type)?.delete(listener as EventListener);
+    } else if (typeof originalRemove === "function") {
+      originalRemove.call(window, type, listener, options);
+    }
   }) as typeof window.removeEventListener;
+  documentTarget.addEventListener = ((
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | AddEventListenerOptions,
+  ) => {
+    if (typeof listener === "function" && documentHandlers.has(type)) {
+      documentHandlers.get(type)?.add(listener as EventListener);
+    } else if (typeof originalDocumentAdd === "function") {
+      originalDocumentAdd.call(documentTarget, type, listener, options);
+    }
+  }) as typeof window.addEventListener;
+  documentTarget.removeEventListener = ((
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | EventListenerOptions,
+  ) => {
+    if (typeof listener === "function" && documentHandlers.has(type)) {
+      documentHandlers.get(type)?.delete(listener as EventListener);
+    } else if (typeof originalDocumentRemove === "function") {
+      originalDocumentRemove.call(documentTarget, type, listener, options);
+    }
+  }) as typeof window.removeEventListener;
+
+  function countHandlers(handlers: Map<string, Set<EventListener>>, type?: string) {
+    if (type) return handlers.get(type)?.size ?? 0;
+    let total = 0;
+    for (const set of handlers.values()) total += set.size;
+    return total;
+  }
+
   return {
     trigger(type: string, event: Event) {
-      for (const handler of handlers.get(type) ?? []) handler(event);
+      for (const handler of windowHandlers.get(type) ?? []) handler(event);
+    },
+    triggerDocument(type: string, event: Event) {
+      for (const handler of documentHandlers.get(type) ?? []) handler(event);
+    },
+    setDocumentVisibility(state: DocumentVisibilityState) {
+      Object.defineProperty(document, "visibilityState", {
+        value: state,
+        configurable: true,
+        writable: true,
+      });
+    },
+    windowListenerCount(type?: string) {
+      return countHandlers(windowHandlers, type);
+    },
+    documentListenerCount(type?: string) {
+      return countHandlers(documentHandlers, type);
+    },
+    listenerCount() {
+      return countHandlers(windowHandlers) + countHandlers(documentHandlers);
     },
     restore() {
       window.addEventListener = originalAdd;
       window.removeEventListener = originalRemove;
+      documentTarget.addEventListener = originalDocumentAdd;
+      documentTarget.removeEventListener = originalDocumentRemove;
+      if (documentVisibilityDescriptor) {
+        Object.defineProperty(document, "visibilityState", documentVisibilityDescriptor);
+      } else {
+        delete (document as unknown as { visibilityState?: DocumentVisibilityState }).visibilityState;
+      }
     },
   };
+}
+
+function ensureBodyClassList() {
+  const body = document.body as unknown as {
+    classList?: DOMTokenList;
+  };
+  if (!body) return null;
+  if (!body.classList) {
+    const classes = new Set<string>();
+    body.classList = {
+      add: (name: string) => classes.add(name),
+      remove: (name: string) => classes.delete(name),
+      contains: (name: string) => classes.has(name),
+    } as unknown as DOMTokenList;
+  }
+  return body.classList;
 }
 
 function currentMonthDate(day = 10) {
@@ -227,6 +328,114 @@ function widgetOrder(wrapper: ReturnType<typeof mount>): string[] {
   return wrapper
     .findAll(".dashboard-widget")
     .map((widget) => widget.attributes("data-widget-id") ?? "");
+}
+
+function sectionWidgetOrder(wrapper: ReturnType<typeof mount>, section: string): string[] {
+  return wrapper
+    .findAll(`[data-hybrid-section="${section}"] .dashboard-widget:not([data-floating])`)
+    .map((widget) => widget.attributes("data-widget-id") ?? "");
+}
+
+const HYBRID_GRID_TOP = 0;
+const HYBRID_LIST_TOP = 1400;
+
+function setHybridGeometry(wrapper: ReturnType<typeof mount>) {
+  for (const section of wrapper.findAll("[data-hybrid-section]")) {
+    const sectionId = section.attributes("data-hybrid-section") ?? "grid";
+    const frame = section.find("[data-hybrid-drop-frame]").element as HTMLElement;
+    const top = sectionId === "grid" ? HYBRID_GRID_TOP : HYBRID_LIST_TOP;
+    const height = sectionId === "grid" ? 900 : 2400;
+    frame.getBoundingClientRect = () => makeRect(0, top, GRID_WIDTH, height);
+    const columns = sectionId === "grid" ? 3 : 1;
+    const width = columnWidth(columns);
+    section
+      .findAll(".dashboard-widget:not([data-floating])")
+      .forEach((widget, index) => {
+        const col = index % columns;
+        const row = Math.floor(index / columns);
+        const rect = makeRect(
+          col * (width + GRID_GAP),
+          top + row * (CARD_HEIGHT + GRID_GAP),
+          width,
+          CARD_HEIGHT,
+        );
+        (widget.element as HTMLElement).getBoundingClientRect = () => rect;
+      });
+  }
+}
+
+function hybridPointerFor(
+  section: string,
+  index: number,
+  cardWidth: number,
+  cardHeight: number,
+  grab = 50,
+) {
+  const top = section === "grid" ? HYBRID_GRID_TOP : HYBRID_LIST_TOP;
+  const columns = section === "grid" ? 3 : 1;
+  const width = columnWidth(columns);
+  const col = index % columns;
+  const row = Math.floor(index / columns);
+  const centerX = col * (width + GRID_GAP) + width / 2;
+  const centerY = top + row * (CARD_HEIGHT + GRID_GAP) + CARD_HEIGHT / 2;
+  return {
+    clientX: centerX + grab - cardWidth / 2,
+    clientY: centerY + grab - cardHeight / 2,
+  };
+}
+
+const HYBRID_WINDOW_EVENTS = [
+  "pointermove",
+  "pointerup",
+  "pointercancel",
+  "keydown",
+  "blur",
+];
+
+async function startHybridDrag(
+  wrapper: ReturnType<typeof mount>,
+  events: ReturnType<typeof captureWindowEvents>,
+  widgetId: string,
+  sourceSection: string,
+) {
+  setHybridGeometry(wrapper);
+  const card = wrapper.find(
+    `[data-hybrid-section="${sourceSection}"] .dashboard-widget[data-widget-id="${widgetId}"]`,
+  );
+  const rect = (card.element as HTMLElement).getBoundingClientRect();
+  const grab = 50;
+  const startX = rect.left + grab;
+  const startY = rect.top + grab;
+  card.find(".dashboard-widget__content").element.dispatchEvent(
+    new MouseEvent("pointerdown", {
+      bubbles: true,
+      cancelable: true,
+      clientX: startX,
+      clientY: startY,
+      button: 0,
+    }),
+  );
+  return { rect, grab };
+}
+
+async function dragHybridTo(
+  wrapper: ReturnType<typeof mount>,
+  events: ReturnType<typeof captureWindowEvents>,
+  widgetId: string,
+  sourceSection: string,
+  targetSection: string,
+  targetIndex: number,
+  options: { release?: boolean } = {},
+) {
+  const { rect, grab } = await startHybridDrag(wrapper, events, widgetId, sourceSection);
+  const point = hybridPointerFor(targetSection, targetIndex, rect.width, rect.height, grab);
+  events.trigger("pointermove", new MouseEvent("pointermove", point));
+  await nextTick();
+  if (options.release !== false) {
+    events.trigger("pointerup", new MouseEvent("pointerup", point));
+    await nextTick();
+  }
+  return { point };
 }
 
 function findButton(wrapper: ReturnType<typeof mount>, text: string) {
@@ -300,6 +509,7 @@ describe("Dashboard page", () => {
     mockPendingExpenses.value = [];
     mockSettlements.value = [];
     mockRecurring.value = [];
+    mockGoals.value = [];
     mockLayoutData.value = null;
     mockQueryCalls.length = 0;
     mutationCallCount = 0;
@@ -439,7 +649,8 @@ describe("Dashboard page", () => {
     expect(wrapper.find(".dashboard-grid").classes()).toContain("dashboard-grid--editing");
     expect(wrapper.findAll(".dashboard-widget")).toHaveLength(15);
     expect(wrapper.findAll(".dashboard-widget__visibility-toggle")).toHaveLength(15);
-    expect(wrapper.findAll(".dashboard-widget__action-button")).toHaveLength(15);
+    expect(wrapper.findAll(".dashboard-widget__settings-toggle")).toHaveLength(2);
+    expect(wrapper.findAll(".dashboard-widget__action-button")).toHaveLength(17);
     expect(wrapper.find(".dashboard-widget__resize-handle").exists()).toBe(false);
     expect(wrapper.find(".dashboard-widget__resize-height-handle").exists()).toBe(false);
     expect(wrapper.find("#dashboard-span-balance").exists()).toBe(false);
@@ -886,6 +1097,60 @@ describe("Dashboard page", () => {
     expect(wrapper.text()).not.toContain("List cards");
   });
 
+  it("moves a widget between hybrid sections from the widget library", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Hybrid");
+    await flushPromises();
+    await clickButton(wrapper, "Edit dashboard");
+
+    const libraryButton = wrapper
+      .findAll("button")
+      .find((button) => button.text().includes("Widget library"));
+    (libraryButton!.element as HTMLButtonElement).click();
+    await nextTick();
+    await flushPromises();
+
+    const listOption = wrapper.find(
+      "[data-library-widget-id='storage-usage'] [data-library-section-option='list']",
+    );
+    expect(listOption.attributes("aria-label")).toBe("Move Storage usage to list section");
+    expect(listOption.attributes("aria-pressed")).toBe("false");
+    (listOption.element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.find("[data-dashboard-live-region]").text()).toBe(
+      "Storage usage moved to List section.",
+    );
+
+    expect(
+      wrapper
+        .find("[data-library-widget-id='storage-usage'] [data-library-section-option='list']")
+        .attributes("aria-pressed"),
+    ).toBe("true");
+    expect(
+      wrapper
+        .find("[data-library-widget-id='storage-usage'] [data-library-section-option='grid']")
+        .attributes("aria-label"),
+    ).toBe("Move Storage usage to grid section");
+    expect(
+      wrapper.find(
+        "[data-hybrid-section='list'] .dashboard-widget[data-widget-id='storage-usage']",
+      ).exists(),
+    ).toBe(true);
+
+    const doneButton = wrapper.findAll("button").find((button) => button.text().trim() === "Done");
+    (doneButton!.element as HTMLButtonElement).click();
+    await nextTick();
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+
+    const payload = mockSaveMutate.mock.calls[0]?.[0] as {
+      widgets: Array<{ widgetId: string; section: string }>;
+    };
+    expect(payload.widgets.find((widget) => widget.widgetId === "storage-usage")?.section).toBe(
+      "list",
+    );
+  });
+
   it("opens the widget library, filters widgets and saves visibility changes", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");
@@ -905,6 +1170,7 @@ describe("Dashboard page", () => {
     expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(1);
     const storageItem = wrapper.find("[data-library-widget-id='storage-usage']");
     expect(storageItem.text()).toContain("Hidden");
+    expect(storageItem.find("[data-library-pattern='grid']").text()).toBe("Grid pattern");
     (storageItem.find("button").element as HTMLButtonElement).click();
     await nextTick();
     expect(
@@ -928,5 +1194,797 @@ describe("Dashboard page", () => {
       visible: true,
       section: "grid",
     });
+  });
+
+  it("drags cards across hybrid sections and saves the new section and order", async () => {
+    const windowEvents = captureWindowEvents(HYBRID_WINDOW_EVENTS);
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Hybrid");
+      await flushPromises();
+      await clickButton(wrapper, "Edit dashboard");
+
+      await dragHybridTo(wrapper, windowEvents, "balance", "grid", "grid", 2);
+      expect(wrapper.find("[data-dashboard-live-region]").text()).toBe(
+        "Household balance reordered.",
+      );
+      expect(sectionWidgetOrder(wrapper, "grid").slice(0, 4)).toEqual([
+        "monthly-spend",
+        "needs-attention",
+        "balance",
+        "spending-pace",
+      ]);
+      expect(sectionWidgetOrder(wrapper, "list").slice(0, 2)).toEqual([
+        "recent-activity",
+        "upcoming-bills",
+      ]);
+
+      const crossDrag = await dragHybridTo(
+        wrapper,
+        windowEvents,
+        "balance",
+        "grid",
+        "list",
+        0,
+        { release: false },
+      );
+      expect(
+        wrapper.find("[data-hybrid-section='list'] .dashboard-grid-placeholder").exists(),
+      ).toBe(true);
+      expect(
+        wrapper.find("[data-hybrid-section='list'] .dashboard-grid-placeholder").text(),
+      ).toBe("Drop here");
+      expect(sectionWidgetOrder(wrapper, "grid")).not.toContain("balance");
+
+      windowEvents.trigger("pointerup", new MouseEvent("pointerup", crossDrag.point));
+      await nextTick();
+      expect(sectionWidgetOrder(wrapper, "list").slice(0, 3)).toEqual([
+        "balance",
+        "recent-activity",
+        "upcoming-bills",
+      ]);
+      expect(sectionWidgetOrder(wrapper, "grid")).not.toContain("balance");
+
+      await clickButton(wrapper, "Save");
+      await flushPromises();
+      const payload = mockSaveMutate.mock.calls[0]?.[0] as {
+        widgets: Array<{ widgetId: string; section: string }>;
+      };
+      const listIds = payload.widgets
+        .filter((widget) => widget.section === "list")
+        .map((widget) => widget.widgetId);
+      expect(listIds.slice(0, 3)).toEqual(["balance", "recent-activity", "upcoming-bills"]);
+      expect(payload.widgets.find((widget) => widget.widgetId === "balance")?.section).toBe("list");
+      wrapper.unmount();
+    } finally {
+      windowEvents.restore();
+    }
+  });
+
+  it("drags a card into an empty hybrid section", async () => {
+    mockLayoutData.value = {
+      widgets: createDefaultLayout().map((widget) => ({ ...widget, section: "grid" })),
+      view: "hybrid",
+      hybridSections: ["grid", "list"],
+    };
+    const windowEvents = captureWindowEvents(HYBRID_WINDOW_EVENTS);
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Edit dashboard");
+      expect(
+        wrapper.find("[data-hybrid-section='list'] .dashboard-hybrid__empty").exists(),
+      ).toBe(true);
+      expect(
+        wrapper.find("[data-hybrid-section='list'] [data-hybrid-drop-frame='list']").exists(),
+      ).toBe(true);
+
+      await dragHybridTo(wrapper, windowEvents, "balance", "grid", "list", 0, { release: false });
+      expect(
+        wrapper.find("[data-hybrid-section='list'] .dashboard-grid-placeholder").exists(),
+      ).toBe(true);
+      expect(
+        wrapper.find("[data-hybrid-section='list'] .dashboard-hybrid__empty").exists(),
+      ).toBe(false);
+
+      const point = hybridPointerFor("list", 0, columnWidth(3), CARD_HEIGHT);
+      windowEvents.trigger("pointerup", new MouseEvent("pointerup", point));
+      await nextTick();
+      expect(sectionWidgetOrder(wrapper, "list")).toEqual(["balance"]);
+      expect(sectionWidgetOrder(wrapper, "grid")).toHaveLength(14);
+
+      await clickButton(wrapper, "Save");
+      await flushPromises();
+      const payload = mockSaveMutate.mock.calls[0]?.[0] as {
+        widgets: Array<{ widgetId: string; section: string }>;
+      };
+      expect(payload.widgets.find((widget) => widget.widgetId === "balance")?.section).toBe("list");
+      wrapper.unmount();
+    } finally {
+      windowEvents.restore();
+    }
+  });
+
+  it("restores section and order when a cross-section drag is cancelled", async () => {
+    const windowEvents = captureWindowEvents(HYBRID_WINDOW_EVENTS);
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Hybrid");
+      await flushPromises();
+      await clickButton(wrapper, "Edit dashboard");
+
+      const originalGrid = sectionWidgetOrder(wrapper, "grid");
+      const originalList = sectionWidgetOrder(wrapper, "list");
+      const drag = await dragHybridTo(wrapper, windowEvents, "balance", "grid", "list", 0, {
+        release: false,
+      });
+      expect(
+        wrapper.find("[data-hybrid-section='list'] .dashboard-grid-placeholder").exists(),
+      ).toBe(true);
+
+      windowEvents.trigger(
+        "keydown",
+        new KeyboardEvent("keydown", { key: "Escape", cancelable: true }),
+      );
+      await nextTick();
+      expect(sectionWidgetOrder(wrapper, "grid")).toEqual(originalGrid);
+      expect(sectionWidgetOrder(wrapper, "list")).toEqual(originalList);
+      expect(wrapper.find(".dashboard-grid-placeholder").exists()).toBe(false);
+
+      windowEvents.trigger("pointerup", new MouseEvent("pointerup", drag.point));
+      await nextTick();
+      expect(sectionWidgetOrder(wrapper, "grid")).toEqual(originalGrid);
+      expect(sectionWidgetOrder(wrapper, "list")).toEqual(originalList);
+      wrapper.unmount();
+    } finally {
+      windowEvents.restore();
+    }
+  });
+
+  it("announces visibility, section and bulk actions in the live region", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Hybrid");
+    await flushPromises();
+    await clickButton(wrapper, "Edit dashboard");
+    const liveRegion = () => wrapper.find("[data-dashboard-live-region]");
+    expect(liveRegion().attributes("role")).toBe("status");
+    expect(liveRegion().attributes("aria-live")).toBe("polite");
+    expect(liveRegion().attributes("aria-atomic")).toBe("true");
+
+    await clickButtonByLabel(wrapper, "Hide Household balance");
+    expect(liveRegion().text()).toBe("Household balance hidden.");
+    await clickButtonByLabel(wrapper, "Show Household balance");
+    expect(liveRegion().text()).toBe("Household balance shown.");
+
+    await clickButtonByLabel(wrapper, "Move Household balance to list section");
+    expect(liveRegion().text()).toBe("Household balance moved to List section.");
+
+    const libraryButton = wrapper
+      .findAll("button")
+      .find((button) => button.text().includes("Widget library"));
+    (libraryButton!.element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.findAll("[data-dashboard-live-region]")).toHaveLength(1);
+    const storageItem = wrapper.find("[data-library-widget-id='storage-usage']");
+    const showStorage = storageItem
+      .findAll("button")
+      .find((button) => button.attributes("aria-label") === "Show Storage usage");
+    (showStorage!.element as HTMLButtonElement).click();
+    await nextTick();
+    expect(liveRegion().text()).toBe("Storage usage shown.");
+
+    (wrapper.find("[data-library-status-filter='shown']").element as HTMLButtonElement).click();
+    await nextTick();
+    const hideAll = wrapper.find("[data-library-bulk='hide']");
+    (hideAll.element as HTMLButtonElement).click();
+    await nextTick();
+    expect(liveRegion().text()).toBe("6 widgets hidden.");
+
+    const doneButton = wrapper.findAll("button").find((button) => button.text().trim() === "Done");
+    (doneButton!.element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.find(".modal-stub").exists()).toBe(false);
+    expect(wrapper.findAll("[data-dashboard-live-region]")).toHaveLength(1);
+  });
+
+  it("opens widget settings from a card, applies draft settings and persists them on save", async () => {
+    mockGoals.value = [
+      { _id: "g1", name: "Holiday fund", progressPercent: 50, status: "active" },
+      { _id: "g2", name: "Rainy day", progressPercent: 20, status: "active" },
+    ];
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+
+    await clickButtonByLabel(wrapper, "Widget settings for Goal progress");
+    expect(wrapper.find(".modal-stub").exists()).toBe(true);
+    expect(wrapper.find("[data-settings-goal-select]").exists()).toBe(true);
+    const select = wrapper.find("[data-settings-goal-select]").element as HTMLSelectElement;
+    select.value = "g1";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await nextTick();
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.find(".modal-stub").exists()).toBe(false);
+    const goalCard = wrapper.find('[data-widget-id="budget-goal"]');
+    expect(goalCard.text()).toContain("Holiday fund");
+    expect(goalCard.text()).not.toContain("Rainy day");
+    expect(wrapper.find("[data-dashboard-live-region]").text()).toBe(
+      "Goal progress settings updated.",
+    );
+
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+    const payload = mockSaveMutate.mock.calls[0]?.[0] as {
+      widgetSettings: Record<string, unknown>;
+    };
+    expect(payload.widgetSettings).toEqual({ "budget-goal": { goalId: "g1" } });
+  });
+
+  it("discards widget settings on cancel and clears them to Automatic", async () => {
+    mockExpenses.value = [
+      { _id: "exp-1", date: currentMonthDate(2), amount: 60, status: "approved", category: "Groceries" },
+    ];
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+
+    await clickButtonByLabel(wrapper, "Widget settings for Top categories");
+    const select = wrapper.find("[data-settings-category-select]").element as HTMLSelectElement;
+    select.value = "Groceries";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await nextTick();
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(
+      wrapper.find('[data-widget-id="top-categories"]').text(),
+    ).toContain("100% of monthly spending");
+    await clickButton(wrapper, "Cancel");
+
+    await clickButton(wrapper, "Edit dashboard");
+    await clickButtonByLabel(wrapper, "Widget settings for Top categories");
+    expect((wrapper.find("[data-settings-category-select]").element as HTMLSelectElement).value).toBe(
+      "",
+    );
+    const cancel = wrapper
+      .findAll(".modal-stub button")
+      .find((button) => button.text().trim() === "Cancel");
+    (cancel!.element as HTMLButtonElement).click();
+    await nextTick();
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+    const payload = mockSaveMutate.mock.calls[0]?.[0] as {
+      widgetSettings: Record<string, unknown>;
+    };
+    expect(payload.widgetSettings).toEqual({});
+  });
+
+  it("clears a saved widget setting back to Automatic", async () => {
+    mockLayoutData.value = {
+      widgets: createDefaultLayout(),
+      widgetSettings: { "top-categories": { category: "Groceries" } },
+    };
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    await clickButtonByLabel(wrapper, "Widget settings for Top categories");
+    const select = wrapper.find("[data-settings-category-select]").element as HTMLSelectElement;
+    expect(select.value).toBe("Groceries");
+    select.value = "";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await nextTick();
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    await nextTick();
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+    const payload = mockSaveMutate.mock.calls[0]?.[0] as {
+      widgetSettings: Record<string, unknown>;
+    };
+    expect(payload.widgetSettings).toEqual({});
+  });
+
+  it("shows a saved toast and undoes visibility, order and settings through persistence", async () => {
+    mockExpenses.value = [
+      { _id: "exp-1", date: currentMonthDate(2), amount: 60, status: "approved", category: "Groceries" },
+    ];
+    const timeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Edit dashboard");
+      await clickButtonByLabel(wrapper, "Hide Household balance");
+      wrapper
+        .find('.dashboard-widget[data-widget-id="monthly-spend"]')
+        .element.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      await nextTick();
+      await clickButtonByLabel(wrapper, "Widget settings for Top categories");
+      const select = wrapper.find("[data-settings-category-select]").element as HTMLSelectElement;
+      select.value = "Groceries";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await nextTick();
+      (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+      await nextTick();
+
+      await clickButton(wrapper, "Save");
+      await flushPromises();
+      const toast = wrapper.find("[data-dashboard-toast]");
+      expect(toast.exists()).toBe(true);
+      expect(toast.text()).toContain("Dashboard saved");
+      expect(wrapper.find("[data-dashboard-toast-undo]").text()).toBe("Undo");
+      expect(wrapper.find("[data-dashboard-live-region]").text()).toBe("Dashboard saved.");
+      expect(mockSaveMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          widgetSettings: { "top-categories": { category: "Groceries" } },
+          widgets: expect.arrayContaining([
+            expect.objectContaining({ widgetId: "balance", visible: false }),
+          ]),
+        }),
+      );
+
+      const autoDismiss = timeoutSpy.mock.calls.find((call) => call[1] === 5000)?.[0] as
+        | (() => void)
+        | undefined;
+      expect(autoDismiss).toBeTypeOf("function");
+      autoDismiss?.();
+      await nextTick();
+      expect(wrapper.find("[data-dashboard-toast]").exists()).toBe(false);
+      wrapper.unmount();
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+
+    mockSaveMutate.mockClear();
+    mockSaveMutate.mockResolvedValue({ id: "layout-1" });
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    await clickButtonByLabel(wrapper, "Hide Household balance");
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+    (wrapper.find("[data-dashboard-toast-undo]").element as HTMLButtonElement).click();
+    await flushPromises();
+    expect(mockSaveMutate).toHaveBeenCalledTimes(2);
+    expect(mockSaveMutate.mock.calls[1]?.[0]).toEqual(
+      expect.objectContaining({
+        widgets: createDefaultLayout(),
+        widgetSettings: {},
+      }),
+    );
+    expect(wrapper.find("[data-dashboard-toast]").exists()).toBe(false);
+    expect(wrapper.find("[data-dashboard-live-region]").text()).toBe("Change undone.");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').exists(),
+    ).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("shows a reset toast and undoes reset to the previous saved layout", async () => {
+    const stored = createDefaultLayout().map((widget) =>
+      widget.widgetId === "balance" ? { ...widget, visible: false } : widget,
+    );
+    mockLayoutData.value = {
+      widgets: stored,
+      view: "grid",
+      hybridSections: ["list", "grid"],
+      widgetSettings: { "budget-goal": { goalId: "g1" } },
+    };
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    await clickButton(wrapper, "Reset to default");
+    await flushPromises();
+    expect(mockResetMutate).toHaveBeenCalledWith({});
+    const toast = wrapper.find("[data-dashboard-toast]");
+    expect(toast.text()).toContain("Dashboard reset to default");
+    expect(wrapper.find("[data-dashboard-live-region]").text()).toBe(
+      "Dashboard reset to default.",
+    );
+
+    (wrapper.find("[data-dashboard-toast-undo]").element as HTMLButtonElement).click();
+    await flushPromises();
+    expect(mockSaveMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        widgets: stored,
+        hybridSections: ["list", "grid"],
+        widgetSettings: { "budget-goal": { goalId: "g1" } },
+      }),
+    );
+    expect(wrapper.find("[data-dashboard-toast]").exists()).toBe(false);
+    expect(wrapper.find("[data-dashboard-live-region]").text()).toBe("Change undone.");
+    await clickButton(wrapper, "Edit dashboard");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-visible"),
+    ).toBe("false");
+    wrapper.unmount();
+  });
+
+  it("discards bulk visibility changes on cancel and restores defaults on reset", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    const openLibrary = () => {
+      const button = wrapper
+        .findAll("button")
+        .find((candidate) => candidate.text().includes("Widget library"));
+      (button!.element as HTMLButtonElement).click();
+    };
+
+    await openLibrary();
+    await nextTick();
+    (wrapper.find("[data-library-bulk='hide']").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-visible"),
+    ).toBe("false");
+    const done = wrapper.findAll("button").find((button) => button.text().trim() === "Done");
+    (done!.element as HTMLButtonElement).click();
+    await nextTick();
+    await clickButton(wrapper, "Cancel");
+    await clickButton(wrapper, "Edit dashboard");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-visible"),
+    ).toBe("true");
+
+    await openLibrary();
+    await nextTick();
+    (wrapper.find("[data-library-bulk='hide']").element as HTMLButtonElement).click();
+    await nextTick();
+    const doneAgain = wrapper.findAll("button").find((button) => button.text().trim() === "Done");
+    (doneAgain!.element as HTMLButtonElement).click();
+    await nextTick();
+    await clickButton(wrapper, "Reset to default");
+    await flushPromises();
+    expect(mockResetMutate).toHaveBeenCalledWith({});
+    await clickButton(wrapper, "Edit dashboard");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-visible"),
+    ).toBe("true");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="storage-usage"]').attributes("data-visible"),
+    ).toBe("false");
+    wrapper.unmount();
+  });
+
+  it("shows an error message when undo fails", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    await clickButtonByLabel(wrapper, "Hide Household balance");
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+    mockSaveMutate.mockRejectedValueOnce(new Error("Undo failed"));
+    (wrapper.find("[data-dashboard-toast-undo]").element as HTMLButtonElement).click();
+    await flushPromises();
+    expect(wrapper.find(".dashboard-error").text()).toBe("Unable to undo change");
+    expect(wrapper.find("[data-dashboard-toast]").text()).toContain("Unable to undo change");
+    expect(wrapper.find("[data-dashboard-live-region]").text()).toBe("Unable to undo change.");
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["pointercancel", "pointercancel"],
+    ["window blur", "blur"],
+  ])("cancels a hybrid drag on %s without changing order or leaking listeners", async (_label, eventType) => {
+    const windowEvents = captureWindowEvents(HYBRID_WINDOW_EVENTS);
+    const bodyClassList = ensureBodyClassList();
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Hybrid");
+      await flushPromises();
+      await clickButton(wrapper, "Edit dashboard");
+      const originalGrid = sectionWidgetOrder(wrapper, "grid");
+      const originalList = sectionWidgetOrder(wrapper, "list");
+
+      await dragHybridTo(wrapper, windowEvents, "balance", "grid", "list", 0, { release: false });
+      expect(
+        wrapper.find("[data-hybrid-section='list'] .dashboard-grid-placeholder").exists(),
+      ).toBe(true);
+      expect(bodyClassList?.contains("dashboard-dragging") ?? false).toBe(true);
+      expect(windowEvents.windowListenerCount("pointermove")).toBe(1);
+
+      windowEvents.trigger(eventType, new Event(eventType));
+      await nextTick();
+      expect(wrapper.find(".dashboard-grid-placeholder").exists()).toBe(false);
+      expect(sectionWidgetOrder(wrapper, "grid")).toEqual(originalGrid);
+      expect(sectionWidgetOrder(wrapper, "list")).toEqual(originalList);
+      expect(bodyClassList?.contains("dashboard-dragging") ?? false).toBe(false);
+      expect(windowEvents.listenerCount()).toBe(0);
+      wrapper.unmount();
+    } finally {
+      windowEvents.restore();
+    }
+  });
+
+  it("cancels a hybrid drag when the document becomes hidden", async () => {
+    const windowEvents = captureWindowEvents(HYBRID_WINDOW_EVENTS);
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Hybrid");
+      await flushPromises();
+      await clickButton(wrapper, "Edit dashboard");
+      const originalGrid = sectionWidgetOrder(wrapper, "grid");
+      const originalList = sectionWidgetOrder(wrapper, "list");
+
+      await dragHybridTo(wrapper, windowEvents, "balance", "grid", "list", 0, { release: false });
+      expect(windowEvents.documentListenerCount("visibilitychange")).toBe(1);
+      windowEvents.setDocumentVisibility("hidden");
+      windowEvents.triggerDocument("visibilitychange", new Event("visibilitychange"));
+      await nextTick();
+
+      expect(wrapper.find(".dashboard-grid-placeholder").exists()).toBe(false);
+      expect(sectionWidgetOrder(wrapper, "grid")).toEqual(originalGrid);
+      expect(sectionWidgetOrder(wrapper, "list")).toEqual(originalList);
+      expect(windowEvents.listenerCount()).toBe(0);
+      wrapper.unmount();
+    } finally {
+      windowEvents.restore();
+    }
+  });
+
+  it("cleans up hybrid drag listeners and preview when unmounting mid-drag", async () => {
+    const windowEvents = captureWindowEvents(HYBRID_WINDOW_EVENTS);
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Hybrid");
+      await flushPromises();
+      await clickButton(wrapper, "Edit dashboard");
+      await dragHybridTo(wrapper, windowEvents, "balance", "grid", "list", 0, { release: false });
+      expect(
+        wrapper.find("[data-hybrid-section='list'] .dashboard-grid-placeholder").exists(),
+      ).toBe(true);
+
+      wrapper.unmount();
+      expect(windowEvents.listenerCount()).toBe(0);
+    } finally {
+      windowEvents.restore();
+    }
+  });
+
+  it("drops hybrid cards into a single column on narrow viewports", async () => {
+    const windowEvents = captureWindowEvents(HYBRID_WINDOW_EVENTS);
+    const originalMatchMedia = (window as unknown as { matchMedia?: typeof window.matchMedia })
+      .matchMedia;
+    (window as unknown as { matchMedia: unknown }).matchMedia = vi.fn(() => ({
+      matches: true,
+      media: "(max-width: 800px)",
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    }));
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Hybrid");
+      await flushPromises();
+      await clickButton(wrapper, "Edit dashboard");
+      const { rect, grab } = await startHybridDrag(wrapper, windowEvents, "balance", "grid");
+      const point = {
+        clientX: 450 + grab - rect.width / 2,
+        clientY: 400 + grab - rect.height / 2,
+      };
+      windowEvents.trigger("pointermove", new MouseEvent("pointermove", point));
+      await nextTick();
+      windowEvents.trigger("pointerup", new MouseEvent("pointerup", point));
+      await nextTick();
+
+      expect(sectionWidgetOrder(wrapper, "grid").slice(0, 3)).toEqual([
+        "monthly-spend",
+        "balance",
+        "needs-attention",
+      ]);
+      wrapper.unmount();
+    } finally {
+      if (originalMatchMedia === undefined) {
+        delete (window as unknown as { matchMedia?: typeof window.matchMedia }).matchMedia;
+      } else {
+        (window as unknown as { matchMedia: typeof window.matchMedia }).matchMedia =
+          originalMatchMedia;
+      }
+      windowEvents.restore();
+    }
+  });
+
+  it("reads the grid gap from the inner grid when calculating hybrid drop indexes", async () => {
+    const windowEvents = captureWindowEvents(HYBRID_WINDOW_EVENTS);
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Hybrid");
+      await flushPromises();
+      await clickButton(wrapper, "Edit dashboard");
+      const grid = wrapper.find("[data-hybrid-section='grid'] .dashboard-grid")
+        .element as HTMLElement;
+      const view = grid.ownerDocument?.defaultView ?? window;
+      const originalGetComputedStyle = view.getComputedStyle;
+      const getComputedStyleSpy = vi.fn(
+        () => ({ columnGap: "24px", gap: "" }) as CSSStyleDeclaration,
+      );
+      view.getComputedStyle =
+        getComputedStyleSpy as unknown as typeof view.getComputedStyle;
+      try {
+        const { rect, grab } = await startHybridDrag(
+          wrapper,
+          windowEvents,
+          "monthly-spend",
+          "grid",
+        );
+        const point = {
+          clientX: 142 + grab - rect.width / 2,
+          clientY: 276 + grab - rect.height / 2,
+        };
+        windowEvents.trigger("pointermove", new MouseEvent("pointermove", point));
+        await nextTick();
+        windowEvents.trigger("pointerup", new MouseEvent("pointerup", point));
+        await nextTick();
+
+        expect(getComputedStyleSpy).toHaveBeenCalledWith(grid);
+        expect(sectionWidgetOrder(wrapper, "grid").slice(0, 3)).toEqual([
+          "monthly-spend",
+          "balance",
+          "needs-attention",
+        ]);
+      } finally {
+        view.getComputedStyle = originalGetComputedStyle;
+      }
+      wrapper.unmount();
+    } finally {
+      windowEvents.restore();
+    }
+  });
+
+  it("falls back to the board grid gap when the target drop frame is empty", async () => {
+    mockLayoutData.value = {
+      widgets: createDefaultLayout().map((widget) => ({ ...widget, section: "grid" })),
+      view: "hybrid",
+      hybridSections: ["grid", "list"],
+    };
+    const windowEvents = captureWindowEvents(HYBRID_WINDOW_EVENTS);
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Edit dashboard");
+      const grid = wrapper.find("[data-hybrid-section='grid'] .dashboard-grid")
+        .element as HTMLElement;
+      const listFrame = wrapper.find("[data-hybrid-section='list'] [data-hybrid-drop-frame='list']")
+        .element as HTMLElement;
+      expect(listFrame.querySelector(".dashboard-grid")).toBeNull();
+      const view = grid.ownerDocument?.defaultView ?? window;
+      const originalGetComputedStyle = view.getComputedStyle;
+      const getComputedStyleSpy = vi.fn(
+        () => ({ columnGap: "24px", gap: "" }) as CSSStyleDeclaration,
+      );
+      view.getComputedStyle =
+        getComputedStyleSpy as unknown as typeof view.getComputedStyle;
+      try {
+        await dragHybridTo(wrapper, windowEvents, "balance", "grid", "list", 0, {
+          release: false,
+        });
+        expect(getComputedStyleSpy).toHaveBeenCalledWith(grid);
+      } finally {
+        view.getComputedStyle = originalGetComputedStyle;
+      }
+      windowEvents.trigger(
+        "keydown",
+        new KeyboardEvent("keydown", { key: "Escape", cancelable: true }),
+      );
+      await nextTick();
+      wrapper.unmount();
+    } finally {
+      windowEvents.restore();
+    }
+  });
+
+  it("re-announces repeated identical edit actions", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    const liveRegion = () => wrapper.find("[data-dashboard-live-region]");
+
+    await clickButtonByLabel(wrapper, "Widget settings for Goal progress");
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(liveRegion().text()).toBe("Goal progress settings updated.");
+
+    await clickButtonByLabel(wrapper, "Widget settings for Goal progress");
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(liveRegion().text()).toBe("");
+    await nextTick();
+    expect(liveRegion().text()).toBe("Goal progress settings updated.");
+    wrapper.unmount();
+  });
+
+  it("does not let a stale deferred announcement overwrite a newer one", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+
+    await clickButtonByLabel(wrapper, "Widget settings for Goal progress");
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    await nextTick();
+    await clickButtonByLabel(wrapper, "Widget settings for Goal progress");
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    await clickButtonByLabel(wrapper, "Hide Household balance");
+    await nextTick();
+    await nextTick();
+    expect(wrapper.find("[data-dashboard-live-region]").text()).toBe(
+      "Household balance hidden.",
+    );
+    wrapper.unmount();
+  });
+
+  it("announces save and reset failures without showing a toast", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+
+    mockSaveMutate.mockRejectedValueOnce(new Error("Save failed"));
+    await clickButton(wrapper, "Save");
+    await flushPromises();
+    expect(wrapper.find(".dashboard-error").text()).toBe("Unable to save dashboard layout");
+    expect(wrapper.find("[data-dashboard-live-region]").text()).toBe(
+      "Dashboard could not be saved.",
+    );
+    expect(wrapper.find("[data-dashboard-toast]").exists()).toBe(false);
+
+    mockResetMutate.mockRejectedValueOnce(new Error("Reset failed"));
+    await clickButton(wrapper, "Reset to default");
+    await flushPromises();
+    expect(wrapper.find(".dashboard-error").text()).toBe("Unable to reset dashboard layout");
+    expect(wrapper.find("[data-dashboard-live-region]").text()).toBe(
+      "Dashboard could not be reset to default.",
+    );
+    expect(wrapper.find("[data-dashboard-toast]").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("auto-dismisses the saved toast after five seconds and cleans up timers", async () => {
+    vi.useFakeTimers();
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Edit dashboard");
+      await clickButtonByLabel(wrapper, "Hide Household balance");
+      await clickButton(wrapper, "Save");
+      await vi.advanceTimersByTimeAsync(0);
+      await nextTick();
+      expect(wrapper.find("[data-dashboard-toast]").exists()).toBe(true);
+      expect(wrapper.find("[data-dashboard-toast]").text()).toContain("Dashboard saved");
+
+      await vi.advanceTimersByTimeAsync(5000);
+      await nextTick();
+      expect(wrapper.find("[data-dashboard-toast]").exists()).toBe(false);
+
+      const clearSpy = vi.spyOn(globalThis, "clearTimeout");
+      await clickButton(wrapper, "Edit dashboard");
+      await clickButtonByLabel(wrapper, "Hide Recent activity");
+      await clickButton(wrapper, "Save");
+      await vi.advanceTimersByTimeAsync(0);
+      await nextTick();
+      expect(wrapper.find("[data-dashboard-toast]").exists()).toBe(true);
+      wrapper.unmount();
+      expect(clearSpy).toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(5000);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("ignores duplicate save clicks while saving and dismisses undo when editing restarts", async () => {
+    let resolveSave!: (value: unknown) => void;
+    mockSaveMutate.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    await clickButtonByLabel(wrapper, "Hide Household balance");
+
+    await clickButton(wrapper, "Save");
+    const savingButton = wrapper
+      .findAll("button")
+      .find((button) => button.text().trim() === "Saving…");
+    expect(savingButton).toBeTruthy();
+    expect(savingButton?.attributes("disabled")).toBeDefined();
+    (savingButton!.element as HTMLButtonElement).click();
+    expect(mockSaveMutate).toHaveBeenCalledTimes(1);
+
+    resolveSave({ id: "layout-1" });
+    await flushPromises();
+    expect(wrapper.find("[data-dashboard-toast]").exists()).toBe(true);
+
+    await clickButton(wrapper, "Edit dashboard");
+    expect(wrapper.find("[data-dashboard-toast]").exists()).toBe(false);
+    wrapper.unmount();
   });
 });

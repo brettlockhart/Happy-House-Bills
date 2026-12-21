@@ -4,6 +4,13 @@
 simple uniform-card grid: every widget card has the same size, cards are reordered by dragging
 or keyboard arrows, and visibility is managed on cards and in a categorised Widget library while
 editing. The Dashboard supports three views — Grid, List and Hybrid — using the same card model.
+Hybrid edit mode supports dragging cards within and between sections, including empty sections.
+
+The dashboard follow-up also adds library status filters, bulk visibility actions and section
+totals; explicit Hybrid Grid/List segmented controls; polite live announcements; small persisted
+settings for the Goal progress and Top categories widgets; a transient save/reset toast with Undo;
+mobile drag auto-scroll; and a deterministic real-browser Playwright harness. These changes are
+implemented in the repository but are not live until deployed.
 
 The earlier adaptive sizing/collision engine has been archived at
 `docs/4-archive/historical/hearthgrid-adaptive-engine.md` and in git commit `b52e88f`. It can be
@@ -17,7 +24,8 @@ developed separately as an advanced engine later without complicating TallyDuo t
 - Reordering works with whole-card drag or keyboard arrows.
 - Visibility can be changed with a card eye toggle or the searchable Widget library.
 - Hybrid layout groups cards into reorderable Grid cards and List cards sections.
-- Minimal layout state: widget order, visibility and hybrid section assignment only.
+- Minimal layout state: widget order, visibility, hybrid section assignment and optional small
+  settings for two settings-capable widgets only.
 - Consistent card purpose, content limits and typography across the 15-widget catalog.
 
 ## 2. Data model
@@ -32,12 +40,19 @@ interface DashboardWidgetState {
 }
 
 type DashboardView = "grid" | "list" | "hybrid"
+
+interface DashboardWidgetSettings {
+  "budget-goal"?: { goalId: string | null }
+  "top-categories"?: { category: string | null }
+}
 ```
 
-Order is represented by the stored widget array. `DASHBOARD_LAYOUT_VERSION` is `4`. Stored layouts
-also hold `view` (`grid` by default) and `hybridSections`, which defaults to `["grid", "list"]`.
-Legacy fields (`span`, `x`, `y`, `h`) from the previous adaptive engine remain optional in the
-Convex schema so existing documents stay valid; they are ignored and stripped on read.
+Order is represented by the stored widget array. `DASHBOARD_LAYOUT_VERSION` is `5`. Stored layouts
+also hold `view` (`grid` by default), `hybridSections` (defaulting to `["grid", "list"]`) and an
+optional root `widgetSettings` map keyed by settings-capable widget IDs. Null or absent settings
+values mean Automatic. Legacy fields (`span`, `x`, `y`, `h`) from the previous adaptive engine
+remain optional in the Convex schema so existing documents stay valid; they are ignored and
+stripped on read. Legacy documents without `widgetSettings` read as an empty map.
 
 The catalog has 15 widget IDs. The original five are visible by default; the ten newer widgets are
 hidden by default and can be enabled from the Widget library:
@@ -73,6 +88,13 @@ HearthGrid is pure TypeScript with no Vue, DOM or Convex dependencies:
 - `hearthGridMoveBy(items, activeId, direction)` — moves an item by one position.
 - `hearthGridPointToIndex(point, gridRect, metrics, itemCount)` — maps a card centre to a grid slot
   index using columns, gap, card width and card height.
+- `HEARTHGRID_AUTOSCROLL_EDGE = 72` and `HEARTHGRID_AUTOSCROLL_MAX_SPEED = 18`.
+- `hearthGridAutoScrollDelta(pointerY, viewportHeight, edgeSize?, maxSpeed?)` — returns a signed
+  per-frame scroll delta that is zero in the centre and grows proportionally near the top or bottom
+  edge, clamped to the maximum speed.
+
+`app/utils/dragAutoScroll.ts` wraps the pure helper in a small `requestAnimationFrame` scroller
+used by grid, page and Hybrid drag interactions.
 
 Unit tests live in `__tests__/utils/hearthgrid.test.ts`.
 
@@ -95,21 +117,48 @@ Unit tests live in `__tests__/utils/hearthgrid.test.ts`.
     - List: `ArrowUp` / `ArrowDown` move one position.
   - On-card visibility toggle (eye / eye-off) hides or shows the card. The card remains visible
     in edit mode with a `Hidden` badge and dashed outline while hidden.
-  - In Hybrid edit mode, each card also has a section button to move it to the other section.
+  - In Hybrid edit mode, each card also has a section button to move it to the other section, and
+    drag handling is coordinated by `DashboardHybridBoard.vue` across both section grids.
+  - Settings-capable cards (`budget-goal` and `top-categories`) also show a settings action that
+    opens `DashboardWidgetSettingsModal.vue`.
   - Card content is made `inert` while editing so embedded links cannot be focused or clicked
     during layout editing.
-  - `pointerup` emits the new widget order; Escape, `pointercancel`, window blur and hidden
-    visibility cancel and restore the order. `lostpointercapture` is ignored because window-level
-    pointer listeners keep the drag alive when DOM order changes.
+  - `pointerup` emits the new widget order or cross-section move; Escape, `pointercancel`, window
+    blur and hidden visibility cancel and restore both the original order and original section.
+    `lostpointercapture` is ignored because window-level pointer listeners keep the drag alive when
+    DOM order changes.
+  - While dragging, the viewport auto-scrolls when the pointer is near the top or bottom edge,
+    using `requestAnimationFrame` with speed proportional to edge distance; scrolling stops and
+    listeners/timers are cleaned up on drag end, cancellation and unmount.
 - Edit toolbar (`DashboardEditToolbar.vue`) provides Widget library (with a hidden-count badge),
-  Save, Cancel and Reset to default, plus brief instructions.
+  Save, Cancel and Reset to default, plus brief instructions. Save and Reset show a transient
+  toast (`Dashboard saved` / `Dashboard reset to default`) with an Undo action that auto-dismisses
+  after about five seconds. Undo restores the previous saved layout through the save mutation,
+  including visibility, order, sections and widget settings; a new save/reset replaces the toast,
+  duplicate actions are disabled while persisting, and undo failures show an error message.
 - `DashboardWidgetLibrary.vue` is a modal library with search by name, description or category,
-  category filters with per-category counts, Shown/Hidden status and Show/Hide buttons. Search and
-  category filters reset when the modal closes.
-- Hybrid view (`app/pages/index.vue`) renders ordered “Grid cards” and “List cards” sections, each
-  with its own reorder, visibility and empty editing state. Empty sections are hidden in normal
-  mode so only populated sections appear; editing shows empty-section guidance. Section controls
-  reorder the two sections up or down while editing.
+  category filters with total catalog counts per category, All/Shown/Hidden status filters whose
+  counts are scoped to the current search and category results, and bulk `Show all` / `Hide all`
+  actions applying to the currently listed widgets (with disabled states and change counts). It
+  shows section or pattern totals such as `Grid section · 3 shown / 7 total` in Hybrid view or
+  `Grid pattern · 5 shown / 15 total` in Grid/List view. Each line shows its Shown/Hidden status,
+  Show/Hide toggle and pattern indicator: in Grid or List view this is an informational pattern
+  pill, while in Hybrid view it is an explicit two-option Grid/List segmented control with icons,
+  active styling, `aria-pressed` and a labelled group (`Section for <Title>`). Clicking the active
+  option is a no-op; clicking the other option moves the widget to that section. Search, category
+  and status filters reset when the modal closes.
+- Hybrid view (`DashboardHybridBoard.vue` used by `app/pages/index.vue`) renders ordered
+  “Grid cards” and “List cards” sections, each with its own reorder, visibility and empty editing
+  state. Empty sections are hidden in normal mode so only populated sections appear. In edit mode
+  an empty section is a functional drop target rather than a static hint: dragging over either
+  section shows the uniform `Drop here` placeholder, including in an empty target section, and
+  dropping moves the widget to that section at the target index. Section controls reorder the two
+  sections up or down while editing.
+- `DashboardWidgetSettingsModal.vue` provides accessible labelled selects with Automatic, Apply and
+  Cancel semantics. `budget-goal` can feature one active goal (a missing/deleted goal falls
+  back to Automatic top-three goals); `top-categories` can feature one category from monthly
+  approved spending (a selected category without spending shows a clear empty state). Changes are
+  made to the draft layout and persisted only on Save; Cancel discards them and Reset clears them.
 
 ## 5. Card content standard
 
@@ -136,8 +185,8 @@ Every Dashboard card is a compact overview tile with the same structure and cont
 | `needs-attention` | Items requiring action | Pending expense count and receipt-review count, or "You're all caught up" | Two action rows | `/expenses` — View expenses |
 | `recent-activity` | Latest household money movement | Up to 3 most recent expenses/settlements with date and category | Three rows | `/expenses` — View all activity |
 | `upcoming-bills` | Next recurring outgoings | Up to 3 active recurring items with amount and due date | Three rows | `/recurring` — Manage recurring |
-| `budget-goal` | Active goal progress | Up to 3 active goals with progress bars | Three rows | `/analytics` — View goals |
-| `top-categories` | Largest spending categories this month | Up to 3 categories with amount and share of monthly spending | Three rows | `/analytics` — View analytics |
+| `budget-goal` | Active goal progress | Up to 3 active goals with progress bars, or one selected active goal (missing selection falls back to Automatic) | Three rows | `/analytics` — View goals |
+| `top-categories` | Largest spending categories this month | Up to 3 categories with amount and share of monthly spending, or one selected category with an empty state when it has no spending this month | Three rows | `/analytics` — View analytics |
 | `member-balances` | Individual member balances | Up to 3 members with signed balance and spent/share meta; paid-plan error state | Three rows | `/analytics` or `/billing` on plan error |
 | `spending-pace` | Current vs previous month spending | Percentage change, or current total when there is no prior month; totals hint | One value + one hint | `/analytics` — View trends |
 | `quick-actions` | Common task shortcuts | Add expense (opens dialog), scan receipt and settle up (opens settle-up flow) | Three action rows | `/expenses` — Open expenses |
@@ -162,22 +211,38 @@ subscribing on dashboards where both stay hidden.
 - `reorderWidgets(layout, orderedIds)` — reorders all widgets (including hidden) by explicit IDs.
 - `reorderSectionWidgets(layout, section, orderedIds)` — reorders widgets within one section.
 - `setDashboardWidgetSection(layout, widgetId, section)`
+- `moveDashboardWidgetToSection(layout, widgetId, section, targetIndex)` — moves a widget across
+  sections at an index while preserving the relative order of other widgets and the other section.
+- `setDashboardWidgetsVisibility(layout, widgetIds, visible)` — bulk visibility changes.
 - `toggleDashboardWidgetVisibility(layout, widgetId)`
 - `moveHybridSectionOrder(order, section, direction)`
+- Widget settings helpers: `createDefaultDashboardWidgetSettings`,
+  `cloneDashboardWidgetSettings`, `normalizeDashboardWidgetSettings` (tolerant read/legacy merge),
+  `validateDashboardWidgetSettings` (strict save validation) and `setDashboardWidgetSetting`.
 
 `useDashboardLayout.ts` exposes draft edit state and actions:
-`startEditing`, `cancelEditing`, `toggleWidget`, `reorderWidgets`, `reorderSection`,
-`moveWidgetToSection`, `moveSection`, `saveLayout`, `resetToDefault`, `setView`.
+`startEditing`, `cancelEditing`, `toggleWidget`, `setWidgetsVisibility`, `reorderWidgets`,
+`reorderSection`, `moveWidgetToSection`, `moveWidgetToSectionAt`, `setWidgetSetting`,
+`moveSection`, `saveLayout`, `resetToDefault`, `undoLastAction`, `clearUndo`, `setView` and
+`widgetSettings` (draft while editing, saved otherwise).
 
 Convex:
-- `dashboardLayouts.widgets` stores `{ widgetId, visible, section }` entries plus `view` and
-  `hybridSections`; legacy optional geometry fields remain in `convex/schema.ts`.
+- `dashboardLayouts.widgets` stores `{ widgetId, visible, section }` entries plus `view`,
+  `hybridSections` and an optional root `widgetSettings` map; legacy optional geometry fields
+  remain in `convex/schema.ts`.
 - Validation rejects empty/excessive lists, malformed entries, unknown IDs, duplicate IDs, invalid
-  visibility, invalid sections, invalid views and invalid hybrid section orders.
+  visibility, invalid sections, invalid views, invalid hybrid section orders and malformed or
+  unknown `widgetSettings` maps; settings values must be null or non-empty strings within the
+  length limit.
 - All reads/writes remain scoped by authenticated `userId` and `orgId`, with `assertOrgWriteAccess`
   on writes.
-- Reset restores the default widget order, visibility, sections and hybrid section order while
-  preserving the selected view.
+- Reset restores the default widget order, visibility, sections, hybrid section order and clears
+  widget settings while preserving the selected view.
+- Legacy documents keep their stored `layoutVersion` on read and are upgraded to `5` on the next
+  save. Settings validation requires plain records; malformed maps, unknown keys and non-plain
+  objects are rejected. Allow-listed validation and permission messages are shown; unexpected
+  backend errors use a generic user-facing fallback. `Modal` also initialises focus, scroll lock
+  and Escape handling when mounted already open and restores focus when unmounted while open.
 
 ## 7. Styling
 
@@ -189,12 +254,20 @@ Key classes in `app/assets/css/base.css`:
 - `.dashboard-grid-placeholder` — uniform drop placeholder.
 - `.dashboard-widget--dragging` — fixed floating card following the pointer.
 - `.dashboard-widget--hidden` — dashed hidden card state while editing.
-- `.dashboard-widget__action-button` — edit-mode action button styling for visibility and section
-  controls.
+- `.dashboard-widget__action-button` — edit-mode action button styling for visibility, section and
+  settings controls; coarse pointers use 44px touch targets.
 - `.dashboard-widget__visibility-toggle` — on-card eye button.
+- `.dashboard-widget__settings-toggle` — hook class on the settings action for settings-capable
+  cards.
 - `.dashboard-widget__hidden-badge` — visible `Hidden` status label.
+- `.sr-only` — visually hidden live-region utility.
 - `.dashboard-card*` — standard card structure, typography and list rows.
-- Dashboard Hybrid viewers and Widget library styles live in their page/component scoped CSS.
+- Dashboard Hybrid viewer styles (including `.dashboard-hybrid__drop-frame`, `.is-drag-over` and
+  empty drop targets), Widget library styles and page styles (including `.dashboard-toast`) live
+  in their component/page scoped CSS rather than `base.css`.
+  Library category/status filters, segmented section buttons, bulk buttons, modal buttons and the
+  modal close button use at least 44px minimum target sizes under `@media (pointer: coarse)` while
+  remaining compact on desktop.
 - Reduced-motion media query disables transitions/animations.
 
 ## 8. Accessibility
@@ -202,38 +275,95 @@ Key classes in `app/assets/css/base.css`:
 - Edit cards are focusable (`tabindex="0"` in edit mode) and support keyboard reordering; embedded
   card content is `inert` in edit mode.
 - Visibility toggles are buttons with accessible labels (`Hide <Title>` / `Show <Title>`), section
-  controls describe their target, and hidden cards have a visible text badge so state is not
-  conveyed by colour alone.
+  controls describe their target, settings buttons are labelled (`Widget settings for <Title>`),
+  and hidden cards have a visible text badge so state is not conveyed by colour alone.
 - Edit toolbar uses a labelled section; focus moves into it on entering edit mode and back to Edit
   dashboard on exit.
-- Widget library uses the shared modal focus handling, labelled search and category controls, and
-  Shown/Hidden text in addition to button labels.
-- Hybrid sections are labelled regions with move up/down buttons that disable at their boundaries.
+- A visually hidden `role="status" aria-live="polite" aria-atomic="true"` region announces
+  dashboard edit actions without moving focus: card and library Show/Hide (`<Title> shown.` /
+  `<Title> hidden.`), section moves (`<Title> moved to <Grid|List> section.`), reorders, settings
+  updates, bulk visibility changes (`3 widgets hidden.`), save success/failure, reset and undo
+  (`Change undone.`). Repeated identical messages are cleared and re-announced. The live region
+  moves inside the Widget library modal while it is open so announcements remain available inside
+  the `aria-modal` dialog. Toast feedback uses the same wording without being a second live
+  channel.
+- Widget library uses the shared modal focus handling, labelled search, category and status
+  controls, bulk action labels with change counts, and Shown/Hidden text in addition to button
+  labels. Pattern indicators are read-only text in Grid and List views; in Hybrid view the section
+  control is a labelled two-button group (`Section for <Title>`) with `aria-pressed` state and
+  meaningful target labels such as `Move Household balance to list section`.
+- Widget settings use a shared modal with labelled selects and Apply/Cancel buttons; the modal is
+  only mounted while a setting is being edited so closed dashboards do not subscribe to goals.
+- Undo is dismissed and cleared when edit mode starts, and the composable rejects undo while
+  editing so an undo cannot overwrite an in-progress draft.
+- Error feedback uses the `--hhb-color-error` token.
+- Hybrid sections are labelled regions with move up/down buttons that disable at their boundaries;
+  empty edit-mode sections are functional drop targets.
 - Normal-mode cards retain all links and heading semantics.
-- Drag interactions are pointer/touch supported; keyboard arrows provide equivalent reordering.
+- Drag interactions are pointer/touch supported; keyboard arrows and the card section button plus
+  library segmented control provide equivalent reordering and section movement.
+- Coarse-pointer card action buttons, library filters/segments/bulk buttons, view toggles, toast
+  actions and modal buttons meet a minimum 44px touch target while preserving focus-visible styles.
 
 ## 9. Testing
 
-- `__tests__/utils/hearthgrid.test.ts` — pure reorder and slot-index helpers.
-- `__tests__/utils/dashboardLayout.test.ts` — defaults, legacy migration, validation, visibility,
-  reorder, section moves, hybrid order and CSS contract.
+- `__tests__/utils/hearthgrid.test.ts` — pure reorder, slot-index and auto-scroll delta helpers.
+- `__tests__/utils/dragAutoScroll.test.ts` — rAF scheduling, edge scrolling, centre stop,
+  `onScroll` preview callback, `stop()` cancellation, fallback viewport height and missing browser
+  API guards.
+- `__tests__/utils/dashboardLayout.test.ts` — defaults, legacy migration, validation boundaries,
+  visibility, reorder, cross-section moves (including clamped/fractional indexes), bulk
+  visibility, widget settings helpers, hybrid order and CSS contract.
 - `__tests__/utils/dashboardMetrics.test.ts` — approved-expense filtering, spending pace, top
   categories, uncategorised expenses, recurring totals and signed formatting.
-- `__tests__/convex/dashboardLayouts.test.ts` — get/save/reset/setView, hybrid sections, validation
-  and auth scope.
+- `__tests__/convex/dashboardLayouts.test.ts` — get/save/reset/setView, hybrid sections, widget
+  settings migration/validation/reset, legacy `layoutVersion` preservation/upgrade and auth scope.
+- `__tests__/convex/dashboardSchema.test.ts` — schema and save-argument validator contract for
+  the optional `widgetSettings` map.
 - `__tests__/composables/useDashboardLayout.test.ts` — draft state, visibility/order, hybrid
-  actions, save/cancel/reset/view.
+  actions, bulk visibility, section moves with index, widget settings draft/save/cancel/reset,
+  save/reset undo, undo failure sanitisation, duplicate-action guards, `clearUndo`, no-snapshot
+  undo and undo-while-editing guard.
 - `__tests__/pages/dashboard.test.ts` — rendering, all-cards edit mode, visibility toggle, grid
-  drag, keyboard reorder, cancel/reset, all-hidden recovery, Grid/List/Hybrid switching, hybrid
-  section movement and ordering, and Widget library visibility changes.
+  drag, hybrid cross-section drag and empty-section drop, drag cancellation via Escape,
+  pointercancel, blur and hidden visibility, unmount listener cleanup, narrow-viewport columns,
+  inner-grid gap reading, keyboard reorder, cancel/reset, all-hidden recovery, Grid/List/Hybrid
+  switching, hybrid section movement and ordering, Widget library controls, live announcements
+  (including repeated messages), widget settings modal interaction, save/reset failures, toast
+  auto-dismiss/timer cleanup, duplicate-save guard and undo.
 - `__tests__/components/dashboardWidgets.test.ts` — registry categories, all 15 widget states and
-  links, Widget library search, category filters/counts, toggle/close and filter reset behaviour.
+  links, Goal progress and Top categories settings and fallbacks, Widget library search,
+  category/status filters and scoped counts, bulk actions and disabled states, section/pattern
+  totals, segmented Hybrid controls with `aria-pressed`, pattern indicators, toggle/close and
+  filter reset behaviour, settings modal and settings prop passing on cards.
+- Real-browser coverage uses Playwright with a deterministic Vite harness in `e2e/harness/` that
+  stubs composables and Convex/Clerk dependencies and renders the real dashboard components. It
+  does not depend on production credentials and binds only to loopback. The harness uses local
+  reactive state and does not exercise Convex persistence or the toast/Undo persistence path. Run
+  it with:
+
+  ```pwsh
+  npx playwright install chromium
+  npm run test:e2e
+  ```
+
+  The suite in `e2e/dashboard.spec.ts` covers pointer drag reorder in Grid view, cross-section
+  Hybrid dragging including an empty target section, cancelling a cross-section drag via Escape
+  and pointercancel, moving a card with the library segmented control, library status/bulk
+  actions, the settings modal (mounted with the same `v-if` + `:is-open="true"` pattern as the
+  page) and real-browser drag auto-scroll in both Grid and Hybrid views. Normal `npm test` stays
+  Vitest-only so it does not require a browser binary.
 
 ## 10. Future work
 
 Priorities for TallyDuo are tracked in `docs/2-development/roadmap.md`:
 
-- Priority 1: uniform grid visual polish, mobile drag/edit hardening, real-browser E2E coverage,
-  drag auto-scroll, content-fit checks for all 15 cards and hybrid section editing polish.
+- Implemented in the dashboard follow-up (pending deployment, not yet live): cross-section Hybrid
+  drag, library status filters/bulk actions/totals and segmented controls, live announcements,
+  per-widget settings for Goal progress and Top categories, save/reset toast with Undo, drag
+  auto-scroll, coarse-pointer touch targets and the deterministic Playwright harness.
+- Remaining Priority 1: cross-browser/device verification (Chrome, Safari, Firefox, iOS Safari and
+  Android Chrome), content-fit review for all 15 cards, broader touch-device editing checks and
+  visual polish for drop states.
 - Priority 2: optional widget-level capabilities without reintroducing resize complexity.
 - Later/separate: extract the archived adaptive engine as its own advanced library if needed.

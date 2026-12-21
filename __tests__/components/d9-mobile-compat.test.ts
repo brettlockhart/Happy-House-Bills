@@ -155,3 +155,88 @@ describe("D9: No secrets in runtime config", () => {
     expect(nuxtConfig).not.toContain("convexDeployKey");
   });
 });
+
+function coarsePointerBlocks(source: string): string[] {
+  const marker = "@media (pointer: coarse)";
+  const blocks: string[] = [];
+  let searchFrom = 0;
+  while (true) {
+    const markerIndex = source.indexOf(marker, searchFrom);
+    if (markerIndex === -1) break;
+    const openIndex = source.indexOf("{", markerIndex);
+    if (openIndex === -1) break;
+    let depth = 0;
+    let closeIndex = -1;
+    for (let index = openIndex; index < source.length; index += 1) {
+      if (source[index] === "{") depth += 1;
+      if (source[index] === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          closeIndex = index;
+          break;
+        }
+      }
+    }
+    if (closeIndex === -1) break;
+    blocks.push(source.slice(openIndex + 1, closeIndex));
+    searchFrom = closeIndex + 1;
+  }
+  return blocks;
+}
+
+function coarseBlockContaining(source: string, selector: string): string {
+  return coarsePointerBlocks(source).find((block) => block.includes(selector)) ?? "";
+}
+
+describe("D9: Dashboard touch target CSS contract", () => {
+  const library = readFileSync(
+    resolve(root, "app/components/dashboard/DashboardWidgetLibrary.vue"),
+    "utf-8",
+  );
+  const page = readFileSync(resolve(root, "app/pages/index.vue"), "utf-8");
+  const settingsModal = readFileSync(
+    resolve(root, "app/components/dashboard/DashboardWidgetSettingsModal.vue"),
+    "utf-8",
+  );
+  const modal = readFileSync(resolve(root, "app/components/Modal.vue"), "utf-8");
+
+  it("REQUIRES coarse-pointer card action buttons to be 44px", () => {
+    const block = coarseBlockContaining(baseCss, ".dashboard-widget__action-button");
+    expect(block).not.toBe("");
+    expect(block).toMatch(
+      /\.dashboard-widget__action-button\s*\{[^}]*width:\s*44px[^}]*height:\s*44px[^}]*\}/s,
+    );
+  });
+
+  it("REQUIRES coarse-pointer library controls to reach 44px in the same rule", () => {
+    const block = coarseBlockContaining(library, ".widget-library__category");
+    expect(block).not.toBe("");
+    expect(block).toMatch(
+      /\.widget-library__category,\s*\.widget-library__status-filter,\s*\.widget-library__segment-button,\s*\.widget-library__bulk-button\s*\{[^}]*min-height:\s*44px[^}]*min-width:\s*44px[^}]*\}/s,
+    );
+  });
+
+  it("REQUIRES coarse-pointer view toggles and toast actions to reach 44px", () => {
+    const block = coarseBlockContaining(page, ".dashboard-view-toggle__button");
+    expect(block).not.toBe("");
+    expect(block).toMatch(
+      /\.dashboard-view-toggle__button,\s*\.dashboard-toast__action\s*\{[^}]*min-height:\s*44px[^}]*min-width:\s*44px[^}]*\}/s,
+    );
+  });
+
+  it("REQUIRES coarse-pointer modal actions and close button to reach 44px", () => {
+    const settingsBlock = coarseBlockContaining(settingsModal, ".hhb-btn");
+    expect(settingsBlock).toMatch(/\.hhb-btn\s*\{[^}]*min-height:\s*44px[^}]*\}/s);
+    const closeBlock = coarseBlockContaining(modal, ".hhb-modal__close");
+    expect(closeBlock).not.toBe("");
+    expect(closeBlock).toMatch(
+      /\.hhb-modal__close\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px[^}]*width:\s*44px[^}]*height:\s*44px[^}]*\}/s,
+    );
+  });
+
+  it("REQUIRES generous global button targets on coarse pointers", () => {
+    const block = coarseBlockContaining(baseCss, ".hhb-btn");
+    expect(block).not.toBe("");
+    expect(block).toMatch(/\.hhb-btn,\s*\.hhb-nav-link,\s*\.hhb-tabs__tab\s*\{[^}]*min-height:\s*44px[^}]*\}/s);
+  });
+});

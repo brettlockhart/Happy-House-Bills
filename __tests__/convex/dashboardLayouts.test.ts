@@ -22,6 +22,7 @@ vi.mock("convex/values", () => ({
     id: () => ({ _isValidator: true }),
     object: () => ({ _isValidator: true }),
     array: () => ({ _isValidator: true }),
+    null: () => ({ _isValidator: true }),
   },
 }));
 
@@ -88,8 +89,9 @@ describe("dashboardLayouts.get", () => {
 
     expect(result.widgets).toEqual(createDefaultDashboardWidgets());
     expect(result.view).toBe("grid");
-    expect(result.layoutVersion).toBe(4);
+    expect(result.layoutVersion).toBe(5);
     expect(result.hybridSections).toEqual(["grid", "list"]);
+    expect(result.widgetSettings).toEqual({});
     expect(result.updatedAt).toBe(0);
     expect(ctx.db.query).toHaveBeenCalledWith("dashboardLayouts");
     expect(ctx.indexNames).toEqual(["by_user_org"]);
@@ -167,7 +169,9 @@ describe("dashboardLayouts.save", () => {
         orgId: "org-1",
         widgets,
         view: "grid",
-        layoutVersion: 4,
+        hybridSections: ["grid", "list"],
+        widgetSettings: {},
+        layoutVersion: 5,
         updatedAt: expect.any(Number),
       }),
     );
@@ -213,7 +217,8 @@ describe("dashboardLayouts.save", () => {
         widgets: reordered,
         view: "list",
         hybridSections: ["grid", "list"],
-        layoutVersion: 4,
+        widgetSettings: {},
+        layoutVersion: 5,
       }),
     );
     expect(patchCtx.db.insert).not.toHaveBeenCalled();
@@ -283,7 +288,9 @@ describe("dashboardLayouts.setView", () => {
         orgId: "org-1",
         widgets: createDefaultDashboardWidgets(),
         view: "list",
-        layoutVersion: 4,
+        hybridSections: ["grid", "list"],
+        widgetSettings: {},
+        layoutVersion: 5,
       }),
     );
   });
@@ -302,7 +309,7 @@ describe("dashboardLayouts.setView", () => {
     });
     expect(ctx.db.patch).toHaveBeenCalledWith(
       "layout-1",
-      expect.objectContaining({ view: "list", layoutVersion: 4 }),
+      expect.objectContaining({ view: "list", layoutVersion: 5 }),
     );
 
     await expect(
@@ -346,7 +353,8 @@ describe("dashboardLayouts.reset", () => {
         widgets: createDefaultDashboardWidgets(),
         view: "list",
         hybridSections: ["grid", "list"],
-        layoutVersion: 4,
+        widgetSettings: {},
+        layoutVersion: 5,
       }),
     );
     expect(ctx.db.delete).not.toHaveBeenCalled();
@@ -369,3 +377,151 @@ describe("dashboardLayouts.reset", () => {
     );
   });
 });
+
+describe("dashboard widget settings persistence", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRequireAuthenticatedOrg.mockResolvedValue({ userId: "user-1", orgId: "org-1" });
+    mockAssertOrgWriteAccess.mockResolvedValue(undefined);
+  });
+
+  it("reads legacy documents without settings and normalises malformed stored values", async () => {
+    const legacy = await get.handler(makeCtx({ _id: "legacy", widgets: [] }), {});
+    expect((legacy as { widgetSettings: unknown }).widgetSettings).toEqual({});
+
+    const malformed = await get.handler(
+      makeCtx({
+        _id: "layout-1",
+        widgets: [],
+        widgetSettings: {
+          "budget-goal": { goalId: "  goal-1  " },
+          "top-categories": { category: 42 },
+          "removed-widget": { goalId: "ignored" },
+        },
+      }),
+      {},
+    );
+    expect((malformed as { widgetSettings: unknown }).widgetSettings).toEqual({
+      "budget-goal": { goalId: "goal-1" },
+    });
+  });
+
+  it("validates and persists settings on save and preserves them when omitted", async () => {
+    const insertCtx = makeCtx(null);
+    const widgets = createDefaultDashboardWidgets();
+    await save.handler(insertCtx, {
+      widgets,
+      widgetSettings: {
+        "budget-goal": { goalId: "goal-1" },
+        "top-categories": { category: "Groceries" },
+      },
+    });
+    expect(insertCtx.db.insert).toHaveBeenCalledWith(
+      "dashboardLayouts",
+      expect.objectContaining({
+        widgetSettings: {
+          "budget-goal": { goalId: "goal-1" },
+          "top-categories": { category: "Groceries" },
+        },
+      }),
+    );
+
+    const patchCtx = makeCtx({
+      _id: "layout-1",
+      userId: "user-1",
+      orgId: "org-1",
+      widgets,
+      widgetSettings: { "budget-goal": { goalId: "goal-1" } },
+    });
+    await save.handler(patchCtx, { widgets, view: "grid" });
+    expect(patchCtx.db.patch).toHaveBeenCalledWith(
+      "layout-1",
+      expect.objectContaining({
+        widgetSettings: { "budget-goal": { goalId: "goal-1" } },
+      }),
+    );
+  });
+
+  it("rejects malformed settings maps and value types", async () => {
+    const ctx = makeCtx(null);
+    const widgets = createDefaultDashboardWidgets();
+    await expect(
+      save.handler(ctx, {
+        widgets,
+        widgetSettings: "broken",
+      } as never),
+    ).rejects.toThrow("Invalid dashboard widget settings");
+    await expect(
+      save.handler(ctx, {
+        widgets,
+        widgetSettings: { balance: { goalId: "goal-1" } },
+      } as never),
+    ).rejects.toThrow("Unknown dashboard widget settings");
+    await expect(
+      save.handler(ctx, {
+        widgets,
+        widgetSettings: { "budget-goal": { goalId: 123 } },
+      } as never),
+    ).rejects.toThrow("Invalid dashboard widget settings");
+    await expect(
+      save.handler(ctx, {
+        widgets,
+        widgetSettings: { "budget-goal": { goalId: "goal-1", extra: true } },
+      } as never),
+    ).rejects.toThrow("Invalid dashboard widget settings");
+    await expect(
+      save.handler(ctx, {
+        widgets,
+        widgetSettings: { "top-categories": { category: "x".repeat(200) } },
+      } as never),
+    ).rejects.toThrow("Invalid dashboard widget settings");
+    expect(ctx.db.insert).not.toHaveBeenCalled();
+  });
+
+  it("clears settings on reset", async () => {
+    const ctx = makeCtx({
+      _id: "layout-1",
+      view: "grid",
+      widgets: createDefaultDashboardWidgets(),
+      widgetSettings: {
+        "budget-goal": { goalId: "goal-1" },
+        "top-categories": { category: "Groceries" },
+      },
+    });
+    await reset.handler(ctx, {});
+    expect(ctx.db.patch).toHaveBeenCalledWith(
+      "layout-1",
+      expect.objectContaining({ widgetSettings: {} }),
+    );
+  });
+
+  it("preserves a legacy stored layoutVersion on read and upgrades it on the next save", async () => {
+    const widgets = createDefaultDashboardWidgets();
+    const legacy = await get.handler(
+      makeCtx({
+        _id: "legacy",
+        widgets,
+        layoutVersion: 4,
+        widgetSettings: { "budget-goal": { goalId: "goal-1" } },
+      }),
+      {},
+    );
+    expect((legacy as { layoutVersion: number }).layoutVersion).toBe(4);
+
+    const ctx = makeCtx({
+      _id: "legacy",
+      widgets,
+      layoutVersion: 4,
+      widgetSettings: { "budget-goal": { goalId: "goal-1" } },
+    });
+    await save.handler(ctx, { widgets });
+    expect(ctx.db.patch).toHaveBeenCalledWith(
+      "legacy",
+      expect.objectContaining({
+        layoutVersion: 5,
+        widgetSettings: { "budget-goal": { goalId: "goal-1" } },
+      }),
+    );
+  });
+});
+

@@ -5,25 +5,40 @@ import {
   DEFAULT_DASHBOARD_VIEW,
   DEFAULT_HYBRID_SECTION_ORDER,
   cloneDashboardLayout,
+  cloneDashboardWidgetSettings,
   createDefaultLayout,
   isDashboardView,
   mergeDashboardLayout,
+  moveDashboardWidgetToSection,
   moveHybridSectionOrder,
+  normalizeDashboardWidgetSettings,
   normalizeHybridSectionOrder,
   reorderSectionWidgets,
   reorderWidgets,
   setDashboardWidgetSection,
+  setDashboardWidgetSetting,
+  setDashboardWidgetsVisibility,
   toggleDashboardWidgetVisibility,
   type DashboardHybridSection,
+  type DashboardSettingsWidgetId,
   type DashboardView,
   type DashboardWidgetId,
   type DashboardWidgetLayout,
+  type DashboardWidgetSettings,
+  type DashboardWidgetSettingsValue,
 } from "~/utils/dashboardLayout";
 
 interface DashboardLayoutQueryResult {
   widgets?: unknown;
   view?: unknown;
   hybridSections?: unknown;
+  widgetSettings?: unknown;
+}
+
+interface UndoSnapshot {
+  widgets: DashboardWidgetLayout[];
+  hybridSections: DashboardHybridSection[];
+  widgetSettings: DashboardWidgetSettings;
 }
 
 function readServerLayout(data: unknown): DashboardWidgetLayout[] {
@@ -50,8 +65,32 @@ function readServerSections(data: unknown): DashboardHybridSection[] {
   return [...DEFAULT_HYBRID_SECTION_ORDER];
 }
 
+function readServerSettings(data: unknown): DashboardWidgetSettings {
+  if (data && typeof data === "object" && "widgetSettings" in data) {
+    return normalizeDashboardWidgetSettings(
+      (data as DashboardLayoutQueryResult).widgetSettings,
+    );
+  }
+  return {};
+}
+
+const SAFE_ERROR_PATTERNS = [
+  /^Invalid dashboard/,
+  /^Unknown dashboard/,
+  /^Dashboard layout/,
+  /^Duplicate dashboard widget/,
+  /^Invalid hybrid section/,
+  /^You do not have permission/,
+  /^Only active organisation admins/,
+];
+
 function toErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message) return error.message;
+  if (error instanceof Error) {
+    const message = error.message.trim();
+    if (message && SAFE_ERROR_PATTERNS.some((pattern) => pattern.test(message))) {
+      return message;
+    }
+  }
   return fallback;
 }
 
@@ -66,11 +105,15 @@ export function useDashboardLayout() {
 
   const editMode = ref(false);
   const actionError = ref<string | null>(null);
+  const actionPending = ref(false);
   const savedView = ref<DashboardView>(DEFAULT_DASHBOARD_VIEW);
   const savedSections = ref<DashboardHybridSection[]>([...DEFAULT_HYBRID_SECTION_ORDER]);
   const draftSections = ref<DashboardHybridSection[]>([...DEFAULT_HYBRID_SECTION_ORDER]);
   const savedLayout = ref<DashboardWidgetLayout[]>(createDefaultLayout());
   const draftLayout = ref<DashboardWidgetLayout[]>(createDefaultLayout());
+  const savedSettings = ref<DashboardWidgetSettings>({});
+  const draftSettings = ref<DashboardWidgetSettings>({});
+  const undoSnapshot = ref<UndoSnapshot | null>(null);
 
   watch(
     () => queryData.value,
@@ -78,9 +121,11 @@ export function useDashboardLayout() {
       savedLayout.value = readServerLayout(data);
       savedView.value = readServerView(data);
       savedSections.value = readServerSections(data);
+      savedSettings.value = readServerSettings(data);
       if (!editMode.value) {
         draftLayout.value = cloneDashboardLayout(savedLayout.value);
         draftSections.value = [...savedSections.value];
+        draftSettings.value = cloneDashboardWidgetSettings(savedSettings.value);
       }
     },
     { immediate: true },
@@ -94,6 +139,10 @@ export function useDashboardLayout() {
 
   const layout = computed<DashboardWidgetLayout[]>(() =>
     editMode.value ? draftLayout.value : savedLayout.value,
+  );
+
+  const widgetSettings = computed<DashboardWidgetSettings>(() =>
+    editMode.value ? draftSettings.value : savedSettings.value,
   );
 
   const visibleWidgets = computed(() =>
@@ -110,6 +159,7 @@ export function useDashboardLayout() {
 
   const isSaving = computed(
     () =>
+      actionPending.value ||
       Boolean(saveMutation.isPending?.value) ||
       Boolean(resetMutation.isPending?.value) ||
       Boolean(viewMutation.isPending?.value),
@@ -117,9 +167,12 @@ export function useDashboardLayout() {
 
   const isLoading = computed(() => Boolean(queryPending.value) || isSaving.value);
 
+  const canUndo = computed(() => undoSnapshot.value !== null);
+
   function startEditing() {
     draftLayout.value = cloneDashboardLayout(savedLayout.value);
     draftSections.value = [...savedSections.value];
+    draftSettings.value = cloneDashboardWidgetSettings(savedSettings.value);
     actionError.value = null;
     editMode.value = true;
   }
@@ -127,6 +180,7 @@ export function useDashboardLayout() {
   function cancelEditing() {
     draftLayout.value = cloneDashboardLayout(savedLayout.value);
     draftSections.value = [...savedSections.value];
+    draftSettings.value = cloneDashboardWidgetSettings(savedSettings.value);
     actionError.value = null;
     editMode.value = false;
   }
@@ -134,6 +188,11 @@ export function useDashboardLayout() {
   function toggleWidget(widgetId: DashboardWidgetId) {
     if (!editMode.value) return;
     draftLayout.value = toggleDashboardWidgetVisibility(draftLayout.value, widgetId);
+  }
+
+  function setWidgetsVisibility(widgetIds: DashboardWidgetId[], visible: boolean) {
+    if (!editMode.value) return;
+    draftLayout.value = setDashboardWidgetsVisibility(draftLayout.value, widgetIds, visible);
   }
 
   function reorder(orderedIds: DashboardWidgetId[]) {
@@ -149,6 +208,23 @@ export function useDashboardLayout() {
   function moveWidgetToSection(widgetId: DashboardWidgetId, section: DashboardHybridSection) {
     if (!editMode.value) return;
     draftLayout.value = setDashboardWidgetSection(draftLayout.value, widgetId, section);
+  }
+
+  function moveWidgetToSectionAt(
+    widgetId: DashboardWidgetId,
+    section: DashboardHybridSection,
+    index: number,
+  ) {
+    if (!editMode.value) return;
+    draftLayout.value = moveDashboardWidgetToSection(draftLayout.value, widgetId, section, index);
+  }
+
+  function setWidgetSetting(
+    widgetId: DashboardSettingsWidgetId,
+    value: DashboardWidgetSettingsValue,
+  ) {
+    if (!editMode.value) return;
+    draftSettings.value = setDashboardWidgetSetting(draftSettings.value, widgetId, value);
   }
 
   function moveSection(sectionId: DashboardHybridSection, direction: -1 | 1) {
@@ -172,28 +248,57 @@ export function useDashboardLayout() {
     }
   }
 
+  function takeSnapshot(): UndoSnapshot {
+    return {
+      widgets: cloneDashboardLayout(savedLayout.value),
+      hybridSections: [...savedSections.value],
+      widgetSettings: cloneDashboardWidgetSettings(savedSettings.value),
+    };
+  }
+
+  function applySnapshot(snapshot: UndoSnapshot) {
+    savedLayout.value = cloneDashboardLayout(snapshot.widgets);
+    draftLayout.value = cloneDashboardLayout(savedLayout.value);
+    savedSections.value = [...snapshot.hybridSections];
+    draftSections.value = [...savedSections.value];
+    savedSettings.value = cloneDashboardWidgetSettings(snapshot.widgetSettings);
+    draftSettings.value = cloneDashboardWidgetSettings(savedSettings.value);
+  }
+
   async function saveLayout(): Promise<boolean> {
-    if (!editMode.value) return false;
+    if (!editMode.value || actionPending.value) return false;
     actionError.value = null;
+    const snapshot = takeSnapshot();
+    actionPending.value = true;
     try {
       await saveMutation.mutate({
         widgets: cloneDashboardLayout(draftLayout.value),
         view: savedView.value,
         hybridSections: [...draftSections.value],
+        widgetSettings: cloneDashboardWidgetSettings(draftSettings.value),
       });
       savedLayout.value = cloneDashboardLayout(draftLayout.value);
       draftLayout.value = cloneDashboardLayout(savedLayout.value);
       savedSections.value = [...draftSections.value];
+      draftSections.value = [...savedSections.value];
+      savedSettings.value = cloneDashboardWidgetSettings(draftSettings.value);
+      draftSettings.value = cloneDashboardWidgetSettings(savedSettings.value);
+      undoSnapshot.value = snapshot;
       editMode.value = false;
       return true;
     } catch (caught) {
       actionError.value = toErrorMessage(caught, "Unable to save dashboard layout");
       return false;
+    } finally {
+      actionPending.value = false;
     }
   }
 
   async function resetToDefault(): Promise<boolean> {
+    if (actionPending.value) return false;
     actionError.value = null;
+    const snapshot = takeSnapshot();
+    actionPending.value = true;
     try {
       await resetMutation.mutate({});
       const defaults = createDefaultLayout();
@@ -201,12 +306,44 @@ export function useDashboardLayout() {
       draftLayout.value = cloneDashboardLayout(defaults);
       savedSections.value = [...DEFAULT_HYBRID_SECTION_ORDER];
       draftSections.value = [...DEFAULT_HYBRID_SECTION_ORDER];
+      savedSettings.value = {};
+      draftSettings.value = {};
+      undoSnapshot.value = snapshot;
       editMode.value = false;
       return true;
     } catch (caught) {
       actionError.value = toErrorMessage(caught, "Unable to reset dashboard layout");
       return false;
+    } finally {
+      actionPending.value = false;
     }
+  }
+
+  async function undoLastAction(): Promise<boolean> {
+    const snapshot = undoSnapshot.value;
+    if (!snapshot || actionPending.value || editMode.value) return false;
+    actionError.value = null;
+    actionPending.value = true;
+    try {
+      await saveMutation.mutate({
+        widgets: cloneDashboardLayout(snapshot.widgets),
+        view: savedView.value,
+        hybridSections: [...snapshot.hybridSections],
+        widgetSettings: cloneDashboardWidgetSettings(snapshot.widgetSettings),
+      });
+      applySnapshot(snapshot);
+      undoSnapshot.value = null;
+      return true;
+    } catch (caught) {
+      actionError.value = toErrorMessage(caught, "Unable to undo change");
+      return false;
+    } finally {
+      actionPending.value = false;
+    }
+  }
+
+  function clearUndo() {
+    undoSnapshot.value = null;
   }
 
   return {
@@ -215,19 +352,26 @@ export function useDashboardLayout() {
     draftLayout,
     view,
     hybridSections,
+    widgetSettings,
     editMode,
     isLoading,
     isSaving,
+    canUndo,
     error,
     startEditing,
     cancelEditing,
     toggleWidget,
+    setWidgetsVisibility,
     reorderWidgets: reorder,
     reorderSection,
     moveWidgetToSection,
+    moveWidgetToSectionAt,
+    setWidgetSetting,
     moveSection,
     saveLayout,
     resetToDefault,
+    undoLastAction,
+    clearUndo,
     setView,
   };
 }

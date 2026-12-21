@@ -71,10 +71,9 @@ export function getMonthlySpendingPace(
   return { currentTotal, previousTotal, changeAmount, changePercent, direction };
 }
 
-export function getTopSpendingCategories(
+export function getMonthlyCategorySpending(
   expenses: readonly DashboardExpenseLike[],
   now: Date = new Date(),
-  limit = 3,
 ): Array<{ category: string; amount: number; percent: number }> {
   const monthExpenses = getMonthApprovedExpenses(expenses, getMonthKey(now));
   const total = monthExpenses.reduce((sum, expense) => sum + expense.amount, 0);
@@ -89,8 +88,15 @@ export function getTopSpendingCategories(
       amount,
       percent: total > 0 ? Math.round((amount / total) * 100) : 0,
     }))
-    .sort((first, second) => second.amount - first.amount || first.category.localeCompare(second.category))
-    .slice(0, limit);
+    .sort((first, second) => second.amount - first.amount || first.category.localeCompare(second.category));
+}
+
+export function getTopSpendingCategories(
+  expenses: readonly DashboardExpenseLike[],
+  now: Date = new Date(),
+  limit = 3,
+): Array<{ category: string; amount: number; percent: number }> {
+  return getMonthlyCategorySpending(expenses, now).slice(0, limit);
 }
 
 export function getUncategorisedExpenses(

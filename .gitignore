@@ -38,3 +38,7 @@ coverage/
 dist/
 .wrangler/tmp/
 
+# Playwright
+test-results/
+playwright-report/
+

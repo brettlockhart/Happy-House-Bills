@@ -22,6 +22,9 @@ export interface HearthGridTargetMetrics {
   cardHeight: number;
 }
 
+export const HEARTHGRID_AUTOSCROLL_EDGE = 72;
+export const HEARTHGRID_AUTOSCROLL_MAX_SPEED = 18;
+
 function clampIndex(index: number, length: number): number {
   if (!Number.isFinite(index) || length <= 0) return 0;
   return Math.max(0, Math.min(length - 1, Math.round(index)));
@@ -73,4 +76,30 @@ export function hearthGridPointToIndex(
   );
   const row = Math.max(0, Math.floor(relativeY / (cardHeight + gap)));
   return Math.min(itemCount - 1, row * columns + column);
+}
+
+export function hearthGridAutoScrollDelta(
+  pointerY: number,
+  viewportHeight: number,
+  edgeSize: number = HEARTHGRID_AUTOSCROLL_EDGE,
+  maxSpeed: number = HEARTHGRID_AUTOSCROLL_MAX_SPEED,
+): number {
+  if (
+    !Number.isFinite(pointerY) ||
+    !Number.isFinite(viewportHeight) ||
+    viewportHeight <= 0
+  ) {
+    return 0;
+  }
+  const edge = Math.max(1, Math.min(edgeSize, viewportHeight / 2));
+  const speed = Math.max(0, maxSpeed);
+  if (pointerY < edge) {
+    const ratio = Math.min(1, Math.max(0, (edge - pointerY) / edge));
+    return -Math.ceil(ratio * speed);
+  }
+  if (pointerY > viewportHeight - edge) {
+    const ratio = Math.min(1, Math.max(0, (pointerY - (viewportHeight - edge)) / edge));
+    return Math.ceil(ratio * speed);
+  }
+  return 0;
 }

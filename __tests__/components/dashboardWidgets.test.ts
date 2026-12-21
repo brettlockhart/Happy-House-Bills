@@ -92,6 +92,12 @@ const MemberContributionsWidget = (await import("../../app/components/dashboard/
 const UncategorisedExpensesWidget = (await import("../../app/components/dashboard/UncategorisedExpensesWidget.vue")).default;
 const StorageUsageWidget = (await import("../../app/components/dashboard/StorageUsageWidget.vue")).default;
 const DashboardWidgetLibrary = (await import("../../app/components/dashboard/DashboardWidgetLibrary.vue")).default;
+const DashboardWidgetSettingsModal = (
+  await import("../../app/components/dashboard/DashboardWidgetSettingsModal.vue")
+).default;
+const DashboardWidgetGrid = (
+  await import("../../app/components/dashboard/DashboardWidgetGrid.vue")
+).default;
 const DashboardMemberBalancesGate = (
   await import("../../app/components/dashboard/DashboardMemberBalancesGate.vue")
 ).default;
@@ -293,6 +299,29 @@ describe("expanded dashboard widgets", () => {
     expect(wrapper.text()).toContain("No active goals");
   });
 
+  it("BudgetGoalWidget features a selected goal and falls back to automatic when missing", () => {
+    mockGoals.value = [
+      { _id: "g1", name: "Holiday fund", progressPercent: 50, status: "active" },
+      { _id: "g2", name: "Rainy day", progressPercent: 20, status: "active" },
+      { _id: "g3", name: "New car", progressPercent: 10, status: "active" },
+    ];
+    const wrapper = mount(BudgetGoalWidget, {
+      props: { settings: { goalId: "g2" } },
+      global: { stubs },
+    });
+    expect(wrapper.text()).toContain("Rainy day");
+    expect(wrapper.text()).not.toContain("Holiday fund");
+    expect(wrapper.text()).not.toContain("New car");
+
+    const fallback = mount(BudgetGoalWidget, {
+      props: { settings: { goalId: "deleted-goal" } },
+      global: { stubs },
+    });
+    expect(fallback.text()).toContain("Holiday fund");
+    expect(fallback.text()).toContain("New car");
+    expect(fallback.text()).not.toContain("No active goals");
+  });
+
   it("TopCategoriesWidget shows approved shares and an empty state", async () => {
     mockExpenses.value = [
       { _id: "1", date: currentMonthDate(2), amount: 60, status: "approved", category: "Groceries" },
@@ -310,6 +339,24 @@ describe("expanded dashboard widgets", () => {
     mockExpenses.value = [];
     await nextTick();
     expect(wrapper.text()).toContain("No spending this month");
+  });
+
+  it("TopCategoriesWidget features a selected category and shows an empty state without spending", async () => {
+    mockExpenses.value = [
+      { _id: "1", date: currentMonthDate(2), amount: 60, status: "approved", category: "Groceries" },
+      { _id: "2", date: currentMonthDate(3), amount: 40, status: "approved", category: "Rent" },
+    ];
+    const wrapper = mount(TopCategoriesWidget, {
+      props: { settings: { category: "Rent" } },
+      global: { stubs },
+    });
+    expect(wrapper.text()).toContain("Rent");
+    expect(wrapper.text()).toContain("40% of monthly spending");
+    expect(wrapper.text()).not.toContain("Groceries");
+
+    await wrapper.setProps({ settings: { category: "Travel" } });
+    expect(wrapper.find("[data-widget-empty='top-categories']").exists()).toBe(true);
+    expect(wrapper.text()).toContain("No spending in Travel this month");
   });
 
   it("MemberBalancesWidget renders balances and paid plan errors", () => {
@@ -625,7 +672,7 @@ describe("DashboardWidgetLibrary", () => {
   it("shows every widget and supports search, categories and empty results", async () => {
     const { createDefaultLayout } = await import("../../app/utils/dashboardLayout");
     const wrapper = mount(DashboardWidgetLibrary, {
-      props: { isOpen: true, widgets: createDefaultLayout() },
+      props: { isOpen: true, widgets: createDefaultLayout(), view: "grid" },
       global: { stubs: { Modal: ModalStub, Icon: true } },
     });
 
@@ -660,7 +707,7 @@ describe("DashboardWidgetLibrary", () => {
   it("shows Shown/Hidden status, emits toggle and close", async () => {
     const { createDefaultLayout } = await import("../../app/utils/dashboardLayout");
     const wrapper = mount(DashboardWidgetLibrary, {
-      props: { isOpen: true, widgets: createDefaultLayout() },
+      props: { isOpen: true, widgets: createDefaultLayout(), view: "grid" },
       global: { stubs: { Modal: ModalStub, Icon: true } },
     });
 
@@ -680,10 +727,108 @@ describe("DashboardWidgetLibrary", () => {
     expect(wrapper.emitted("close")).toHaveLength(1);
   });
 
+  it("shows informational pattern labels in Grid and List views", async () => {
+    const { createDefaultLayout } = await import("../../app/utils/dashboardLayout");
+
+    const gridWrapper = mount(DashboardWidgetLibrary, {
+      props: { isOpen: true, widgets: createDefaultLayout(), view: "grid" },
+      global: { stubs: { Modal: ModalStub, Icon: true } },
+    });
+    const gridPattern = gridWrapper.find(
+      "[data-library-widget-id='balance'] [data-library-pattern='grid']",
+    );
+    expect(gridPattern.text()).toBe("Grid pattern");
+    expect(gridPattern.attributes("title")).toBe("Grid pattern");
+    expect(gridWrapper.find("[data-library-section-toggle]").exists()).toBe(false);
+    expect(gridWrapper.find("[data-library-section-segment]").exists()).toBe(false);
+    expect(gridWrapper.find("[data-library-total='grid']").text()).toBe(
+      "Grid pattern · 5 shown / 15 total",
+    );
+
+    const listWrapper = mount(DashboardWidgetLibrary, {
+      props: { isOpen: true, widgets: createDefaultLayout(), view: "list" },
+      global: { stubs: { Modal: ModalStub, Icon: true } },
+    });
+    const listPattern = listWrapper.find(
+      "[data-library-widget-id='recent-activity'] [data-library-pattern='list']",
+    );
+    expect(listPattern.text()).toBe("List pattern");
+    expect(listPattern.attributes("title")).toBe("List pattern");
+    expect(listWrapper.find("[data-library-section-toggle]").exists()).toBe(false);
+    expect(listWrapper.find("[data-library-total='list']").text()).toBe(
+      "List pattern · 5 shown / 15 total",
+    );
+  });
+
+  it("toggles widgets between hybrid sections with a segmented control", async () => {
+    const { createDefaultLayout } = await import("../../app/utils/dashboardLayout");
+    const layout = createDefaultLayout();
+    const wrapper = mount(DashboardWidgetLibrary, {
+      props: { isOpen: true, widgets: layout, view: "hybrid" },
+      global: { stubs: { Modal: ModalStub, Icon: true } },
+    });
+
+    const balanceGroup = wrapper.find(
+      "[data-library-widget-id='balance'] [data-library-section-segment='balance']",
+    );
+    expect(balanceGroup.attributes("role")).toBe("group");
+    expect(balanceGroup.attributes("aria-label")).toBe("Section for Household balance");
+    const balanceGrid = balanceGroup.find("[data-library-section-option='grid']");
+    const balanceList = balanceGroup.find("[data-library-section-option='list']");
+    expect(balanceGrid.text()).toContain("Grid");
+    expect(balanceList.text()).toContain("List");
+    expect(balanceGrid.attributes("aria-pressed")).toBe("true");
+    expect(balanceList.attributes("aria-pressed")).toBe("false");
+    expect(balanceGrid.attributes("aria-label")).toBe(
+      "Household balance in grid section",
+    );
+    expect(balanceList.attributes("aria-label")).toBe(
+      "Move Household balance to list section",
+    );
+    expect(balanceList.attributes("title")).toBe("Move to List section");
+
+    (balanceGrid.element as HTMLButtonElement).click();
+    expect(wrapper.emitted("sectionToggle")).toBeUndefined();
+
+    (balanceList.element as HTMLButtonElement).click();
+    expect(wrapper.emitted("sectionToggle")).toEqual([["balance", "list"]]);
+
+    await wrapper.setProps({
+      widgets: layout.map((widget) =>
+        widget.widgetId === "balance" ? { ...widget, section: "list" } : widget,
+      ),
+    });
+    const movedGroup = wrapper.find(
+      "[data-library-widget-id='balance'] [data-library-section-segment='balance']",
+    );
+    expect(movedGroup.find("[data-library-section-option='grid']").attributes("aria-pressed")).toBe(
+      "false",
+    );
+    expect(movedGroup.find("[data-library-section-option='list']").attributes("aria-pressed")).toBe(
+      "true",
+    );
+    expect(movedGroup.find("[data-library-section-option='grid']").attributes("aria-label")).toBe(
+      "Move Household balance to grid section",
+    );
+
+    const recentGroup = wrapper.find(
+      "[data-library-widget-id='recent-activity'] [data-library-section-segment='recent-activity']",
+    );
+    expect(recentGroup.find("[data-library-section-option='list']").attributes("aria-pressed")).toBe(
+      "true",
+    );
+    expect(recentGroup.find("[data-library-section-option='grid']").attributes("aria-label")).toBe(
+      "Move Recent activity to grid section",
+    );
+    expect(wrapper.find("[data-library-widget-id='balance'] [data-library-pattern]").exists()).toBe(
+      false,
+    );
+  });
+
   it("resets filters when the library closes and reopens", async () => {
     const { createDefaultLayout } = await import("../../app/utils/dashboardLayout");
     const wrapper = mount(DashboardWidgetLibrary, {
-      props: { isOpen: true, widgets: createDefaultLayout() },
+      props: { isOpen: true, widgets: createDefaultLayout(), view: "grid" },
       global: { stubs: { Modal: ModalStub, Icon: true } },
     });
 
@@ -708,5 +853,309 @@ describe("DashboardWidgetLibrary", () => {
     await wrapper.setProps({ isOpen: true });
     expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(15);
     expect(wrapper.find(".widget-library__category.is-active").text()).toContain("All");
+  });
+
+  it("filters by status with counts scoped to search and category results", async () => {
+    const { createDefaultLayout } = await import("../../app/utils/dashboardLayout");
+    const wrapper = mount(DashboardWidgetLibrary, {
+      props: { isOpen: true, widgets: createDefaultLayout(), view: "grid" },
+      global: { stubs: { Modal: ModalStub, Icon: true } },
+    });
+
+    expect(wrapper.find("[data-library-status-count='all']").text()).toBe("15");
+    expect(wrapper.find("[data-library-status-count='shown']").text()).toBe("5");
+    expect(wrapper.find("[data-library-status-count='hidden']").text()).toBe("10");
+
+    const planningButton = wrapper
+      .findAll(".widget-library__category")
+      .find((button) => button.text().includes("Planning"));
+    (planningButton!.element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.find("[data-library-status-count='all']").text()).toBe("2");
+    expect(wrapper.find("[data-library-status-count='shown']").text()).toBe("0");
+    expect(wrapper.find("[data-library-status-count='hidden']").text()).toBe("2");
+
+    (wrapper.find("[data-library-status-filter='hidden']").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(2);
+    expect(wrapper.find("[data-library-status-filter='hidden']").attributes("aria-pressed")).toBe(
+      "true",
+    );
+
+    setLibrarySearch(wrapper, "recurring");
+    await nextTick();
+    expect(wrapper.findAll("[data-library-widget-id]").map((item) => item.attributes("data-library-widget-id"))).toEqual([
+      "recurring-total",
+    ]);
+    expect(wrapper.find("[data-library-status-count='all']").text()).toBe("1");
+    expect(wrapper.find("[data-library-status-count='hidden']").text()).toBe("1");
+
+    (wrapper.find("[data-library-status-filter='shown']").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(0);
+    expect(wrapper.text()).toContain("No widgets match your search");
+
+    setLibrarySearch(wrapper, "");
+    await nextTick();
+    expect(wrapper.find(".widget-library__category.is-active").text()).toContain("Planning");
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(0);
+    expect(wrapper.find(".widget-library__empty-title").text()).toBe(
+      "No widgets match your filters",
+    );
+  });
+
+  it("applies bulk show and hide to the filtered list with disabled states", async () => {
+    const { createDefaultLayout } = await import("../../app/utils/dashboardLayout");
+    const wrapper = mount(DashboardWidgetLibrary, {
+      props: { isOpen: true, widgets: createDefaultLayout(), view: "grid" },
+      global: { stubs: { Modal: ModalStub, Icon: true } },
+    });
+
+    const showAll = wrapper.find("[data-library-bulk='show']");
+    const hideAll = wrapper.find("[data-library-bulk='hide']");
+    expect(showAll.text()).toContain("Show all");
+    expect(showAll.find(".widget-library__bulk-count").text()).toBe("10");
+    expect(hideAll.find(".widget-library__bulk-count").text()).toBe("5");
+    expect(showAll.attributes("disabled")).toBeUndefined();
+
+    setLibrarySearch(wrapper, "quota");
+    await nextTick();
+    expect(wrapper.find("[data-library-bulk='show'] .widget-library__bulk-count").text()).toBe("1");
+    expect(wrapper.find("[data-library-bulk='hide'] .widget-library__bulk-count").text()).toBe("0");
+    expect(wrapper.find("[data-library-bulk='hide']").attributes("disabled")).toBeDefined();
+    (wrapper.find("[data-library-bulk='hide']").element as HTMLButtonElement).click();
+    expect(wrapper.emitted("setVisibility")).toBeUndefined();
+    (wrapper.find("[data-library-bulk='show']").element as HTMLButtonElement).click();
+    expect(wrapper.emitted("setVisibility")).toEqual([[["storage-usage"], true]]);
+
+    await wrapper.setProps({
+      widgets: createDefaultLayout().map((widget) =>
+        widget.widgetId === "storage-usage" ? { ...widget, visible: true } : widget,
+      ),
+    });
+    expect(wrapper.find("[data-library-bulk='show']").attributes("disabled")).toBeDefined();
+    expect(wrapper.find("[data-library-bulk='hide']").attributes("disabled")).toBeUndefined();
+    (wrapper.find("[data-library-bulk='hide']").element as HTMLButtonElement).click();
+    expect(wrapper.emitted("setVisibility")).toEqual([
+      [["storage-usage"], true],
+      [["storage-usage"], false],
+    ]);
+
+    setLibrarySearch(wrapper, "");
+    await nextTick();
+    (wrapper.find("[data-library-status-filter='shown']").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(6);
+    expect(wrapper.find("[data-library-bulk='show'] .widget-library__bulk-count").text()).toBe("0");
+    expect(wrapper.find("[data-library-bulk='hide'] .widget-library__bulk-count").text()).toBe("6");
+    (wrapper.find("[data-library-bulk='hide']").element as HTMLButtonElement).click();
+    expect(wrapper.emitted("setVisibility")?.[2]).toEqual([
+      [
+        "balance",
+        "monthly-spend",
+        "needs-attention",
+        "recent-activity",
+        "upcoming-bills",
+        "storage-usage",
+      ],
+      false,
+    ]);
+  });
+
+  it("shows hybrid section totals and resets status filters on close", async () => {
+    const { createDefaultLayout } = await import("../../app/utils/dashboardLayout");
+    const wrapper = mount(DashboardWidgetLibrary, {
+      props: { isOpen: true, widgets: createDefaultLayout(), view: "hybrid" },
+      global: { stubs: { Modal: ModalStub, Icon: true } },
+    });
+
+    expect(wrapper.find("[data-library-total='grid']").text()).toBe(
+      "Grid section · 3 shown / 7 total",
+    );
+    expect(wrapper.find("[data-library-total='list']").text()).toBe(
+      "List section · 2 shown / 8 total",
+    );
+
+    (wrapper.find("[data-library-status-filter='hidden']").element as HTMLButtonElement).click();
+    setLibrarySearch(wrapper, "quota");
+    await nextTick();
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(1);
+
+    await wrapper.setProps({ isOpen: false });
+    await wrapper.setProps({ isOpen: true });
+    expect(wrapper.find("[data-library-status-filter='all']").attributes("aria-pressed")).toBe(
+      "true",
+    );
+    expect((wrapper.find("input[type='search']").element as HTMLInputElement).value).toBe("");
+    expect(wrapper.findAll("[data-library-widget-id]")).toHaveLength(15);
+  });
+});
+
+describe("dashboard widget settings", () => {
+  const SettingsModalStub = {
+    props: ["isOpen", "title"],
+    setup(
+      props: { isOpen?: boolean; title?: string },
+      { slots }: { slots: { default?: () => unknown; footer?: () => unknown } },
+    ) {
+      return () =>
+        h("div", { class: "modal-stub", "data-title": props.title }, props.isOpen ? [slots.default?.(), slots.footer?.()] : []);
+    },
+  };
+
+  function selectValue(wrapper: ReturnType<typeof mount>, selector: string, value: string) {
+    const select = wrapper.find(selector).element as HTMLSelectElement;
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  it("applies and clears a featured goal in the settings modal", async () => {
+    mockGoals.value = [
+      { _id: "g1", name: "Holiday fund", progressPercent: 50, status: "active" },
+      { _id: "g2", name: "Rainy day", progressPercent: 20, status: "active" },
+    ];
+    const wrapper = mount(DashboardWidgetSettingsModal, {
+      props: { isOpen: true, widgetId: "budget-goal", settings: {} },
+      global: { stubs: { Modal: SettingsModalStub, Icon: true } },
+    });
+
+    expect(wrapper.find(".modal-stub").attributes("data-title")).toBe("Goal progress settings");
+    expect(wrapper.find("select").attributes("id")).toBe("dashboard-widget-setting-goal");
+    expect(wrapper.findAll("option").map((option) => option.text())).toEqual([
+      "Automatic (up to three active goals)",
+      "Holiday fund",
+      "Rainy day",
+    ]);
+    selectValue(wrapper, "[data-settings-goal-select]", "g2");
+    await nextTick();
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    expect(wrapper.emitted("apply")).toEqual([["budget-goal", { goalId: "g2" }]]);
+
+    await wrapper.setProps({ settings: { "budget-goal": { goalId: "g2" } } });
+    expect((wrapper.find("[data-settings-goal-select]").element as HTMLSelectElement).value).toBe(
+      "g2",
+    );
+    selectValue(wrapper, "[data-settings-goal-select]", "");
+    await nextTick();
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    expect(wrapper.emitted("apply")?.[1]).toEqual(["budget-goal", { goalId: null }]);
+  });
+
+  it("falls back to Automatic for a deleted goal and supports cancel", async () => {
+    mockGoals.value = [{ _id: "g1", name: "Holiday fund", progressPercent: 50, status: "active" }];
+    const wrapper = mount(DashboardWidgetSettingsModal, {
+      props: { isOpen: true, widgetId: "budget-goal", settings: { "budget-goal": { goalId: "deleted" } } },
+      global: { stubs: { Modal: SettingsModalStub, Icon: true } },
+    });
+
+    expect((wrapper.find("[data-settings-goal-select]").element as HTMLSelectElement).value).toBe(
+      "",
+    );
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    expect(wrapper.emitted("apply")).toEqual([["budget-goal", { goalId: null }]]);
+
+    const cancel = wrapper.findAll("button").find((button) => button.text().trim() === "Cancel");
+    (cancel!.element as HTMLButtonElement).click();
+    expect(wrapper.emitted("close")).toHaveLength(1);
+  });
+
+  it("offers monthly categories, preserves a zero-spending selection and clears it", async () => {
+    mockExpenses.value = [
+      { _id: "1", date: currentMonthDate(2), amount: 60, status: "approved", category: "Groceries" },
+      { _id: "2", date: currentMonthDate(3), amount: 40, status: "approved", category: "Rent" },
+    ];
+    const wrapper = mount(DashboardWidgetSettingsModal, {
+      props: { isOpen: true, widgetId: "top-categories", settings: {} },
+      global: { stubs: { Modal: SettingsModalStub, Icon: true } },
+    });
+
+    expect(wrapper.find(".modal-stub").attributes("data-title")).toBe("Top categories settings");
+    expect(wrapper.findAll("option").map((option) => option.text())).toEqual([
+      "Automatic (top three categories)",
+      "Groceries",
+      "Rent",
+    ]);
+    selectValue(wrapper, "[data-settings-category-select]", "Rent");
+    await nextTick();
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    expect(wrapper.emitted("apply")).toEqual([["top-categories", { category: "Rent" }]]);
+
+    await wrapper.setProps({
+      settings: { "top-categories": { category: "Travel" } },
+    });
+    const select = wrapper.find("[data-settings-category-select]").element as HTMLSelectElement;
+    expect(select.value).toBe("Travel");
+    expect(wrapper.findAll("option").map((option) => option.text())).toContain(
+      "Travel (no spending this month)",
+    );
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    expect(wrapper.emitted("apply")?.[1]).toEqual(["top-categories", { category: "Travel" }]);
+
+    selectValue(wrapper, "[data-settings-category-select]", "");
+    await nextTick();
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    expect(wrapper.emitted("apply")?.[2]).toEqual(["top-categories", { category: null }]);
+  });
+
+  it("shows settings actions only for settings-capable cards and passes settings safely", async () => {
+    const { createDefaultLayout } = await import("../../app/utils/dashboardLayout");
+    const wrapper = mount(DashboardWidgetGrid, {
+      props: {
+        widgets: createDefaultLayout(),
+        editMode: true,
+        widgetSettings: {
+          "budget-goal": { goalId: "g1" },
+          "top-categories": { category: "Groceries" },
+        },
+      },
+      global: { stubs },
+    });
+
+    expect(wrapper.findAll(".dashboard-widget__settings-toggle")).toHaveLength(2);
+    const goalButton = wrapper.find(
+      "[data-widget-id='budget-goal'] .dashboard-widget__settings-toggle",
+    );
+    expect(goalButton.attributes("aria-label")).toBe("Widget settings for Goal progress");
+    (goalButton.element as HTMLButtonElement).click();
+    expect(wrapper.emitted("settings")).toEqual([["budget-goal"]]);
+
+    expect(wrapper.findComponent(BudgetGoalWidget).props("settings")).toEqual({ goalId: "g1" });
+    expect(wrapper.findComponent(TopCategoriesWidget).props("settings")).toEqual({
+      category: "Groceries",
+    });
+    const balance = wrapper.findComponent(BalanceWidget);
+    expect(balance.props("settings")).toBeUndefined();
+    expect(balance.attributes("settings")).toBeUndefined();
+  });
+
+  it("handles a null widget selection, unknown title fallback and category casing", async () => {
+    mockExpenses.value = [
+      { _id: "1", date: currentMonthDate(2), amount: 60, status: "approved", category: "Groceries" },
+    ];
+    const empty = mount(DashboardWidgetSettingsModal, {
+      props: { isOpen: true, widgetId: null, settings: {} },
+      global: { stubs: { Modal: SettingsModalStub, Icon: true } },
+    });
+    expect(empty.find(".modal-stub").attributes("data-title")).toBe("Widget settings");
+    (empty.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    expect(empty.emitted("apply")).toBeUndefined();
+
+    const wrapper = mount(DashboardWidgetSettingsModal, {
+      props: {
+        isOpen: true,
+        widgetId: "top-categories",
+        settings: { "top-categories": { category: "groceries" } },
+      },
+      global: { stubs: { Modal: SettingsModalStub, Icon: true } },
+    });
+    expect(
+      (wrapper.find("[data-settings-category-select]").element as HTMLSelectElement).value,
+    ).toBe("Groceries");
+    expect(wrapper.findAll("option").map((option) => option.text())).toEqual([
+      "Automatic (top three categories)",
+      "Groceries",
+    ]);
+    (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
+    expect(wrapper.emitted("apply")).toEqual([["top-categories", { category: "Groceries" }]]);
   });
 });

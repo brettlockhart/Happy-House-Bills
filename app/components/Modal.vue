@@ -21,17 +21,21 @@ const emit = defineEmits<{
 
 const panelRef = ref<HTMLElement | null>(null);
 const previouslyFocused = ref<HTMLElement | null>(null);
+let scrollLocked = false;
 
 function lockScroll() {
-  if (typeof document !== "undefined" && document.body) {
+  if (typeof document !== "undefined" && document.body?.style) {
     document.body.style.overflow = "hidden";
+    scrollLocked = true;
   }
 }
 
 function unlockScroll() {
-  if (typeof document !== "undefined" && document.body) {
+  if (!scrollLocked) return;
+  if (typeof document !== "undefined" && document.body?.style) {
     document.body.style.overflow = "";
   }
+  scrollLocked = false;
 }
 
 function focusFirst() {
@@ -83,11 +87,14 @@ function handleBackdrop() {
   if (props.closeOnBackdrop) emit("close");
 }
 
+let unmounted = false;
+
 watch(() => props.isOpen, async (open) => {
   if (open) {
     previouslyFocused.value = document.activeElement as HTMLElement | null;
     lockScroll();
     await nextTick();
+    if (unmounted || !props.isOpen) return;
     focusFirst();
     if (typeof document !== "undefined" && document.addEventListener) {
       document.addEventListener("keydown", handleKeydown);
@@ -100,14 +107,20 @@ watch(() => props.isOpen, async (open) => {
     if (previouslyFocused.value && typeof previouslyFocused.value.focus === "function") {
       previouslyFocused.value.focus();
     }
+    previouslyFocused.value = null;
   }
-});
+}, { immediate: true });
 
 onUnmounted(() => {
+  unmounted = true;
   unlockScroll();
   if (typeof document !== "undefined" && document.removeEventListener) {
     document.removeEventListener("keydown", handleKeydown);
   }
+  if (previouslyFocused.value && typeof previouslyFocused.value.focus === "function") {
+    previouslyFocused.value.focus();
+  }
+  previouslyFocused.value = null;
 });
 </script>
 
@@ -184,5 +197,14 @@ onUnmounted(() => {
   justify-content: flex-end;
   gap: var(--hhb-space-2);
   margin-top: var(--hhb-space-5);
+}
+
+@media (pointer: coarse) {
+  .hhb-modal__close {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+  }
 }
 </style>

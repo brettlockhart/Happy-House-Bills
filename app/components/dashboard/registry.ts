@@ -63,12 +63,15 @@ export const DASHBOARD_WIDGET_CATEGORIES: readonly DashboardWidgetCategoryDefini
   },
 ];
 
+export type DashboardWidgetSettingsKind = "goal" | "category";
+
 export interface DashboardWidgetDefinition {
   id: DashboardWidgetId;
   title: string;
   description: string;
   category: DashboardWidgetCategory;
   component: Component;
+  settingsKind?: DashboardWidgetSettingsKind;
 }
 
 function defineWidget(
@@ -77,8 +80,9 @@ function defineWidget(
   description: string,
   category: DashboardWidgetCategory,
   component: Component,
+  settingsKind?: DashboardWidgetSettingsKind,
 ): DashboardWidgetDefinition {
-  return { id, title, description, category, component };
+  return { id, title, description, category, component, settingsKind };
 }
 
 export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
@@ -123,6 +127,7 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "Progress on active household saving or spending goals.",
     "planning",
     BudgetGoalWidget,
+    "goal",
   ),
   defineWidget(
     "top-categories",
@@ -130,6 +135,7 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "The largest spending categories this month.",
     "spending",
     TopCategoriesWidget,
+    "category",
   ),
   defineWidget(
     "member-balances",

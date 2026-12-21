@@ -3,13 +3,20 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   cloneDashboardLayout,
+  cloneDashboardWidgetSettings,
   createDefaultLayout,
   mergeDashboardLayout,
+  moveDashboardWidgetToSection,
   moveHybridSectionOrder,
+  normalizeDashboardWidgetSettings,
   reorderSectionWidgets,
   reorderWidgets,
   setDashboardWidgetSection,
+  setDashboardWidgetSetting,
+  setDashboardWidgetsVisibility,
   toggleDashboardWidgetVisibility,
+  validateDashboardWidgetSettings,
+  DASHBOARD_LAYOUT_VERSION,
   DASHBOARD_WIDGET_DEFAULTS,
   DEFAULT_HYBRID_SECTION_ORDER,
 } from "../../app/utils/dashboardLayout";
@@ -231,5 +238,204 @@ describe("validateDashboardWidgets", () => {
       validateDashboardWidgets([{ widgetId: "balance", visible: "true", section: "grid" }]),
     ).toThrow(/visibility/i);
     expect(() => validateDashboardWidgets([null])).toThrow(/Invalid/i);
+  });
+});
+
+describe("cross-section and bulk layout helpers", () => {
+  const layout = [
+    { widgetId: "balance", visible: true, section: "grid" },
+    { widgetId: "monthly-spend", visible: true, section: "grid" },
+    { widgetId: "recent-activity", visible: true, section: "list" },
+    { widgetId: "needs-attention", visible: true, section: "grid" },
+    { widgetId: "upcoming-bills", visible: true, section: "list" },
+  ];
+
+  it("moves a widget to another section at an index while preserving other ordering", () => {
+    const moved = moveDashboardWidgetToSection(layout, "balance", "list", 1);
+    expect(
+      moved.filter((widget) => widget.section === "list").map((widget) => widget.widgetId),
+    ).toEqual(["recent-activity", "balance", "upcoming-bills"]);
+    expect(moved.find((widget) => widget.widgetId === "balance")?.section).toBe("list");
+    expect(
+      moved.filter((widget) => widget.section === "grid").map((widget) => widget.widgetId),
+    ).toEqual(["monthly-spend", "needs-attention"]);
+    expect(moved).toHaveLength(5);
+  });
+
+  it("reorders within the same section and appends to an empty section", () => {
+    const reordered = moveDashboardWidgetToSection(layout, "needs-attention", "grid", 0);
+    expect(
+      reordered.filter((widget) => widget.section === "grid").map((widget) => widget.widgetId),
+    ).toEqual(["needs-attention", "balance", "monthly-spend"]);
+    expect(
+      reordered.filter((widget) => widget.section === "list").map((widget) => widget.widgetId),
+    ).toEqual(["recent-activity", "upcoming-bills"]);
+
+    const allGrid = layout.map((widget) => ({ ...widget, section: "grid" as const }));
+    const intoEmpty = moveDashboardWidgetToSection(allGrid, "balance", "list", 0);
+    expect(
+      intoEmpty.filter((widget) => widget.section === "list").map((widget) => widget.widgetId),
+    ).toEqual(["balance"]);
+    expect(intoEmpty).toHaveLength(5);
+  });
+
+  it("clamps indexes and returns a clone when the widget is missing", () => {
+    const moved = moveDashboardWidgetToSection(layout, "balance", "list", 99);
+    expect(
+      moved.filter((widget) => widget.section === "list").map((widget) => widget.widgetId),
+    ).toEqual(["recent-activity", "upcoming-bills", "balance"]);
+    const negative = moveDashboardWidgetToSection(layout, "balance", "list", -5);
+    expect(
+      negative.filter((widget) => widget.section === "list").map((widget) => widget.widgetId),
+    ).toEqual(["balance", "recent-activity", "upcoming-bills"]);
+    const notANumber = moveDashboardWidgetToSection(layout, "balance", "list", Number.NaN);
+    expect(
+      notANumber.filter((widget) => widget.section === "list").map((widget) => widget.widgetId),
+    ).toEqual(["balance", "recent-activity", "upcoming-bills"]);
+    const fractional = moveDashboardWidgetToSection(layout, "balance", "list", 1.4);
+    expect(
+      fractional.filter((widget) => widget.section === "list").map((widget) => widget.widgetId),
+    ).toEqual(["recent-activity", "balance", "upcoming-bills"]);
+    const missing = moveDashboardWidgetToSection(layout, "missing" as never, "list", 0);
+    expect(missing).toEqual(layout);
+    expect(missing).not.toBe(layout);
+  });
+
+  it("bulk updates visibility and keeps other widgets unchanged", () => {
+    const updated = setDashboardWidgetsVisibility(layout, ["balance", "upcoming-bills"], false);
+    expect(updated.find((widget) => widget.widgetId === "balance")?.visible).toBe(false);
+    expect(updated.find((widget) => widget.widgetId === "upcoming-bills")?.visible).toBe(false);
+    expect(updated.find((widget) => widget.widgetId === "balance")?.section).toBe("grid");
+    expect(updated.find((widget) => widget.widgetId === "monthly-spend")?.visible).toBe(true);
+    const unchanged = setDashboardWidgetsVisibility(layout, [], false);
+    expect(unchanged).toEqual(layout);
+    expect(unchanged).not.toBe(layout);
+    expect(
+      setDashboardWidgetsVisibility(layout, ["missing" as never], false),
+    ).toEqual(layout);
+  });
+});
+
+describe("dashboard widget settings helpers", () => {
+  it("uses layout version 5", () => {
+    expect(DASHBOARD_LAYOUT_VERSION).toBe(5);
+  });
+
+  it("sets, clones and clears settings", () => {
+    const initial = setDashboardWidgetSetting({}, "budget-goal", { goalId: " g1 " });
+    expect(initial).toEqual({ "budget-goal": { goalId: "g1" } });
+    const withCategory = setDashboardWidgetSetting(initial, "top-categories", {
+      category: "Groceries",
+    });
+    expect(withCategory).toEqual({
+      "budget-goal": { goalId: "g1" },
+      "top-categories": { category: "Groceries" },
+    });
+    const clone = cloneDashboardWidgetSettings(withCategory);
+    expect(clone).toEqual(withCategory);
+    expect(clone).not.toBe(withCategory);
+    expect(setDashboardWidgetSetting(withCategory, "budget-goal", { goalId: null })).toEqual({
+      "top-categories": { category: "Groceries" },
+    });
+    expect(setDashboardWidgetSetting(withCategory, "top-categories", { category: null })).toEqual({
+      "budget-goal": { goalId: "g1" },
+    });
+    expect(
+      setDashboardWidgetSetting(initial, "budget-goal", { goalId: "   " }),
+    ).toEqual({});
+    expect(
+      setDashboardWidgetSetting(initial, "budget-goal", { goalId: "g".repeat(129) }),
+    ).toEqual({});
+  });
+
+  it("normalises legacy and malformed settings on read", () => {
+    expect(normalizeDashboardWidgetSettings(undefined)).toEqual({});
+    expect(normalizeDashboardWidgetSettings("broken")).toEqual({});
+    expect(normalizeDashboardWidgetSettings([])).toEqual({});
+    expect(
+      normalizeDashboardWidgetSettings({
+        "budget-goal": { goalId: null },
+        "top-categories": { category: "   " },
+        extra: { goalId: "g1" },
+      }),
+    ).toEqual({});
+    expect(
+      normalizeDashboardWidgetSettings({
+        "budget-goal": { goalId: "g".repeat(129) },
+        "top-categories": { category: "Groceries" },
+      }),
+    ).toEqual({ "top-categories": { category: "Groceries" } });
+    expect(
+      normalizeDashboardWidgetSettings({
+        "budget-goal": { goalId: "g1" },
+        "top-categories": { category: "Groceries" },
+      }),
+    ).toEqual({
+      "budget-goal": { goalId: "g1" },
+      "top-categories": { category: "Groceries" },
+    });
+    class CustomSettings {
+      goalId = "g1";
+    }
+    expect(normalizeDashboardWidgetSettings(new CustomSettings())).toEqual({});
+    expect(
+      normalizeDashboardWidgetSettings(
+        Object.assign(Object.create(null) as Record<string, unknown>, {
+          "budget-goal": { goalId: "g1" },
+        }),
+      ),
+    ).toEqual({ "budget-goal": { goalId: "g1" } });
+  });
+
+  it("validates settings strictly on save", () => {
+    expect(validateDashboardWidgetSettings(undefined)).toEqual({});
+    expect(validateDashboardWidgetSettings(null)).toEqual({});
+    expect(
+      validateDashboardWidgetSettings({
+        "budget-goal": { goalId: "g1" },
+        "top-categories": { category: null },
+      }),
+    ).toEqual({ "budget-goal": { goalId: "g1" } });
+    expect(validateDashboardWidgetSettings({ "budget-goal": {} })).toEqual({});
+    expect(validateDashboardWidgetSettings({ "budget-goal": { goalId: "g".repeat(128) } })).toEqual({
+      "budget-goal": { goalId: "g".repeat(128) },
+    });
+    expect(() => validateDashboardWidgetSettings([])).toThrow(/Invalid dashboard widget settings/);
+    expect(() => validateDashboardWidgetSettings({ balance: { goalId: "g1" } })).toThrow(
+      /Unknown dashboard widget settings/,
+    );
+    expect(() =>
+      validateDashboardWidgetSettings(JSON.parse('{"__proto__":{"goalId":"g1"}}')),
+    ).toThrow(/Unknown dashboard widget settings/);
+    expect(() => validateDashboardWidgetSettings({ "budget-goal": null })).toThrow(
+      /Invalid dashboard widget settings/,
+    );
+    expect(() => validateDashboardWidgetSettings({ "budget-goal": [] })).toThrow(
+      /Invalid dashboard widget settings/,
+    );
+    expect(() => validateDashboardWidgetSettings({ "top-categories": "Groceries" })).toThrow(
+      /Invalid dashboard widget settings/,
+    );
+    expect(() => validateDashboardWidgetSettings({ "budget-goal": { goalId: 1 } })).toThrow(
+      /Invalid dashboard widget settings/,
+    );
+    expect(() =>
+      validateDashboardWidgetSettings({ "budget-goal": { goalId: "   " } }),
+    ).toThrow(/Invalid dashboard widget settings/);
+    expect(() =>
+      validateDashboardWidgetSettings({ "budget-goal": { goalId: "g".repeat(129) } }),
+    ).toThrow(/Invalid dashboard widget settings/);
+    expect(() =>
+      validateDashboardWidgetSettings({ "budget-goal": { goalId: "g1", category: "x" } }),
+    ).toThrow(/Invalid dashboard widget settings/);
+    expect(() =>
+      validateDashboardWidgetSettings({ "top-categories": { category: "x".repeat(200) } }),
+    ).toThrow(/Invalid dashboard widget settings/);
+    class CustomSetting {
+      goalId = "g1";
+    }
+    expect(() =>
+      validateDashboardWidgetSettings({ "budget-goal": new CustomSetting() }),
+    ).toThrow(/Invalid dashboard widget settings/);
   });
 });
