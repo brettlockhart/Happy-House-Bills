@@ -1,7 +1,7 @@
 # Implementation Roadmap
 
 **Project:** TallyDuo
-**Status:** Active — Phase 1 complete; Phases 3–5 expansion complete; D28/D29 implemented; HearthGrid expanded widget catalog and hybrid layout implemented, pending deployment
+**Status:** Active — Phase 1 complete; Phases 3–5 expansion complete; D28/D29 implemented; HearthGrid expanded widget catalog and hybrid layout live
 **Last updated:** 21-December-2026
 
 Phases are sequential and build on one another. Each phase ends with a concrete milestone
