@@ -616,6 +616,136 @@ describe("Dashboard page", () => {
     );
   });
 
+  it("keeps a dropped two-column card in place when it displaces a one-column card", async () => {
+    mockLayoutData.value = {
+      widgets: [
+        { widgetId: "balance", visible: true, span: 2, x: 0, y: 0, h: 2 },
+        { widgetId: "monthly-spend", visible: true, span: 1, x: 2, y: 0, h: 2 },
+        { widgetId: "needs-attention", visible: true, span: 1, x: 0, y: 2, h: 2 },
+        { widgetId: "recent-activity", visible: true, span: 2, x: 1, y: 2, h: 3 },
+        { widgetId: "upcoming-bills", visible: true, span: 3, x: 0, y: 5, h: 3 },
+      ],
+    };
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "Edit dashboard");
+    await dragCardToCell(wrapper, "balance", 1, 0);
+
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-x"),
+    ).toBe("1");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-y"),
+    ).toBe("0");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-w"),
+    ).toBe("2");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="monthly-spend"]').attributes("data-x"),
+    ).toBe("0");
+    expect(
+      wrapper.find('.dashboard-widget[data-widget-id="balance"]').classes(),
+    ).not.toContain("dashboard-widget--dragging");
+  });
+
+  it("keeps dragging and commits a two-column drop after pointer capture is lost", async () => {
+    mockLayoutData.value = {
+      widgets: [
+        { widgetId: "balance", visible: true, span: 2, x: 0, y: 0, h: 2 },
+        { widgetId: "monthly-spend", visible: true, span: 1, x: 2, y: 0, h: 2 },
+        { widgetId: "needs-attention", visible: true, span: 1, x: 0, y: 2, h: 2 },
+        { widgetId: "recent-activity", visible: true, span: 2, x: 1, y: 2, h: 3 },
+        { widgetId: "upcoming-bills", visible: true, span: 3, x: 0, y: 5, h: 3 },
+      ],
+    };
+    const windowEvents = captureWindowEvents(["pointermove", "pointerup", "pointercancel"]);
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Edit dashboard");
+      setGridGeometry(wrapper);
+      setWidgetRectsFromData(wrapper);
+      const content = wrapper.find(
+        '.dashboard-widget[data-widget-id="balance"] .dashboard-widget__content',
+      );
+      content.element.dispatchEvent(
+        new MouseEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 50,
+          clientY: 50,
+          button: 0,
+        }),
+      );
+      const point = cellPointer(50, 50, 1, 0);
+      windowEvents.trigger("pointermove", new MouseEvent("pointermove", point));
+      await nextTick();
+
+      expect(widgetOrder(wrapper)).toEqual([
+        "monthly-spend",
+        "balance",
+        "needs-attention",
+        "recent-activity",
+        "upcoming-bills",
+      ]);
+      expect(
+        wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-x"),
+      ).toBe("1");
+
+      wrapper
+        .find('.dashboard-widget[data-widget-id="balance"]')
+        .element.dispatchEvent(new Event("lostpointercapture"));
+      await nextTick();
+      expect(wrapper.find(".dashboard-widget--dragging").exists()).toBe(true);
+
+      windowEvents.trigger("pointerup", new MouseEvent("pointerup", point));
+      await nextTick();
+
+      expect(
+        wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-x"),
+      ).toBe("1");
+      expect(
+        wrapper.find('.dashboard-widget[data-widget-id="monthly-spend"]').attributes("data-x"),
+      ).toBe("0");
+    } finally {
+      windowEvents.restore();
+    }
+  });
+
+  it("keeps visual DOM order during drag and cancels when the window loses focus", async () => {
+    const windowEvents = captureWindowEvents(["blur"]);
+    try {
+      const wrapper = mount(Dashboard, { global: { stubs } });
+      await clickButton(wrapper, "Edit dashboard");
+      const drag = await dragCardToCell(wrapper, "balance", 0, 2, { release: false });
+
+      expect(widgetOrder(wrapper)).toEqual([
+        "monthly-spend",
+        "needs-attention",
+        "balance",
+        "recent-activity",
+        "upcoming-bills",
+      ]);
+
+      windowEvents.trigger("blur", new Event("blur"));
+      await nextTick();
+
+      expect(wrapper.find(".dashboard-widget--dragging").exists()).toBe(false);
+      expect(
+        wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-y"),
+      ).toBe("0");
+      expect(
+        wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]').attributes("data-w"),
+      ).toBe("3");
+
+      drag.element.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+      await nextTick();
+      expect(
+        wrapper.find('.dashboard-widget[data-widget-id="balance"]').attributes("data-y"),
+      ).toBe("0");
+    } finally {
+      windowEvents.restore();
+    }
+  });
+
   it("retargets the dragged card to a new grid cell without stale geometry", async () => {
     const wrapper = mount(Dashboard, { global: { stubs } });
     await clickButton(wrapper, "Edit dashboard");

@@ -507,13 +507,22 @@ function handleGlobalKeydown(event: KeyboardEvent) {
   cancelActiveInteraction();
 }
 
+function handleWindowBlur() {
+  cancelActiveInteraction();
+}
+
+function handleVisibilityChange() {
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    cancelActiveInteraction();
+  }
+}
+
 function bindHandle(handle: HTMLElement, pointerId?: number) {
   activeHandle = handle;
   activePointerId = typeof pointerId === "number" ? pointerId : null;
   handle.addEventListener("pointermove", handlePointerMove);
   handle.addEventListener("pointerup", handlePointerUp);
   handle.addEventListener("pointercancel", handlePointerCancel);
-  handle.addEventListener("lostpointercapture", handlePointerCancel);
   if (activePointerId !== null) {
     try {
       handle.setPointerCapture?.(activePointerId);
@@ -526,6 +535,10 @@ function bindHandle(handle: HTMLElement, pointerId?: number) {
     window.addEventListener("pointerup", handlePointerUp);
     window.addEventListener("pointercancel", handlePointerCancel);
     window.addEventListener("keydown", handleGlobalKeydown);
+    window.addEventListener("blur", handleWindowBlur);
+  }
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", handleVisibilityChange);
   }
 }
 
@@ -534,7 +547,6 @@ function unbindHandle() {
     activeHandle.removeEventListener("pointermove", handlePointerMove);
     activeHandle.removeEventListener("pointerup", handlePointerUp);
     activeHandle.removeEventListener("pointercancel", handlePointerCancel);
-    activeHandle.removeEventListener("lostpointercapture", handlePointerCancel);
     if (activePointerId !== null) {
       try {
         activeHandle.releasePointerCapture?.(activePointerId);
@@ -550,6 +562,10 @@ function unbindHandle() {
     window.removeEventListener("pointerup", handlePointerUp);
     window.removeEventListener("pointercancel", handlePointerCancel);
     window.removeEventListener("keydown", handleGlobalKeydown);
+    window.removeEventListener("blur", handleWindowBlur);
+  }
+  if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+    document.removeEventListener("visibilitychange", handleVisibilityChange);
   }
 }
 
