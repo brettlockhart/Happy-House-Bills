@@ -101,6 +101,54 @@ const DashboardWidgetGrid = (
 const DashboardMemberBalancesGate = (
   await import("../../app/components/dashboard/DashboardMemberBalancesGate.vue")
 ).default;
+const DashboardListItem = (
+  await import("../../app/components/dashboard/DashboardListItem.vue")
+).default;
+const BalanceListWidget = (
+  await import("../../app/components/dashboard/list/BalanceListWidget.vue")
+).default;
+const MonthlySpendListWidget = (
+  await import("../../app/components/dashboard/list/MonthlySpendListWidget.vue")
+).default;
+const NeedsAttentionListWidget = (
+  await import("../../app/components/dashboard/list/NeedsAttentionListWidget.vue")
+).default;
+const RecentActivityListWidget = (
+  await import("../../app/components/dashboard/list/RecentActivityListWidget.vue")
+).default;
+const UpcomingBillsListWidget = (
+  await import("../../app/components/dashboard/list/UpcomingBillsListWidget.vue")
+).default;
+const BudgetGoalListWidget = (
+  await import("../../app/components/dashboard/list/BudgetGoalListWidget.vue")
+).default;
+const TopCategoriesListWidget = (
+  await import("../../app/components/dashboard/list/TopCategoriesListWidget.vue")
+).default;
+const MemberBalancesListWidget = (
+  await import("../../app/components/dashboard/list/MemberBalancesListWidget.vue")
+).default;
+const SpendingPaceListWidget = (
+  await import("../../app/components/dashboard/list/SpendingPaceListWidget.vue")
+).default;
+const QuickActionsListWidget = (
+  await import("../../app/components/dashboard/list/QuickActionsListWidget.vue")
+).default;
+const ReceiptInboxListWidget = (
+  await import("../../app/components/dashboard/list/ReceiptInboxListWidget.vue")
+).default;
+const RecurringTotalListWidget = (
+  await import("../../app/components/dashboard/list/RecurringTotalListWidget.vue")
+).default;
+const MemberContributionsListWidget = (
+  await import("../../app/components/dashboard/list/MemberContributionsListWidget.vue")
+).default;
+const UncategorisedExpensesListWidget = (
+  await import("../../app/components/dashboard/list/UncategorisedExpensesListWidget.vue")
+).default;
+const StorageUsageListWidget = (
+  await import("../../app/components/dashboard/list/StorageUsageListWidget.vue")
+).default;
 
 const NuxtLinkStub = {
   props: ["to"],
@@ -143,6 +191,8 @@ describe("dashboard widget components", () => {
     for (const widgetId of DASHBOARD_WIDGET_IDS) {
       const definition = getDashboardWidgetDefinition(widgetId);
       expect(definition.component).toBeTruthy();
+      expect(definition.listComponent).toBeTruthy();
+      expect(["compact", "medium", "large"]).toContain(definition.listSize);
       expect(definition.title.length).toBeGreaterThan(0);
       expect(definition.description.length).toBeGreaterThan(0);
       expect(getDashboardWidgetCategory(definition.category).id).toBe(definition.category);
@@ -1157,5 +1207,376 @@ describe("dashboard widget settings", () => {
     ]);
     (wrapper.find("[data-settings-apply]").element as HTMLButtonElement).click();
     expect(wrapper.emitted("apply")).toEqual([["top-categories", { category: "Groceries" }]]);
+  });
+});
+
+describe("dashboard list widgets", () => {
+  beforeEach(() => {
+    mockBalance.value = 25;
+    mockBalancePending.value = false;
+    mockExpenses.value = [];
+    mockExpensesLoading.value = false;
+    mockPendingExpenses.value = [];
+    mockPendingLoading.value = false;
+    mockSettlements.value = [];
+    mockSettlementsLoading.value = false;
+    mockRecurring.value = [];
+    mockRecurringLoading.value = false;
+    mockGoals.value = [];
+    mockGoalsLoading.value = false;
+    mockConvexData.value = null;
+    mockConvexPending.value = false;
+    mockConvexError.value = null;
+    mockOpenAddExpense.mockClear();
+  });
+
+  it("assigns list components and default list sizes for every widget", async () => {
+    const { DASHBOARD_WIDGET_REGISTRY } = await import("../../app/components/dashboard/registry");
+    const sizes = Object.fromEntries(
+      DASHBOARD_WIDGET_REGISTRY.map((definition) => [definition.id, definition.listSize]),
+    );
+    expect(sizes).toEqual({
+      balance: "compact",
+      "monthly-spend": "medium",
+      "needs-attention": "medium",
+      "recent-activity": "large",
+      "upcoming-bills": "large",
+      "budget-goal": "large",
+      "top-categories": "large",
+      "member-balances": "medium",
+      "spending-pace": "medium",
+      "quick-actions": "large",
+      "receipt-inbox": "large",
+      "recurring-total": "compact",
+      "member-contributions": "medium",
+      "uncategorised-expenses": "compact",
+      "storage-usage": "medium",
+    });
+    for (const definition of DASHBOARD_WIDGET_REGISTRY) {
+      expect(definition.listComponent).toBeTruthy();
+    }
+  });
+
+  it("DashboardListItem toggles accessible details and collapses in edit mode", async () => {
+    const wrapper = mount(DashboardListItem, {
+      props: {
+        title: "Recent activity",
+        size: "large",
+        linkTo: "/expenses",
+        linkLabel: "View all activity",
+        expandable: true,
+      },
+      slots: {
+        value: "<span>3 items</span>",
+        default: "<p>Summary content</p>",
+        details: "<p>More details</p>",
+      },
+      global: { stubs },
+    });
+
+    expect(wrapper.classes()).toContain("dashboard-list-item--large");
+    expect(wrapper.text()).toContain("Recent activity");
+    expect(wrapper.text()).toContain("3 items");
+    expect(wrapper.text()).toContain("Summary content");
+    expect(wrapper.text()).not.toContain("More details");
+    expect(wrapper.find("a").attributes("href")).toBe("/expenses");
+    expect(wrapper.find("a").attributes("aria-label")).toBe("View all activity");
+
+    const toggle = wrapper.find(".dashboard-list-item__toggle");
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    expect(toggle.attributes("aria-controls")).toBeUndefined();
+    (toggle.element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.find(".dashboard-list-item__toggle").attributes("aria-expanded")).toBe("true");
+    const controlsId = wrapper.find(".dashboard-list-item__toggle").attributes("aria-controls");
+    expect(controlsId).toBeTruthy();
+    expect(wrapper.find(".dashboard-list-item__details").text()).toBe("More details");
+    expect(wrapper.find(".dashboard-list-item__details").attributes("id")).toBe(controlsId);
+
+    await wrapper.setProps({ editMode: true });
+    expect(wrapper.text()).not.toContain("More details");
+    expect(wrapper.find(".dashboard-list-item__toggle").exists()).toBe(false);
+
+    await wrapper.setProps({ editMode: false });
+    expect(wrapper.find(".dashboard-list-item__toggle").attributes("aria-expanded")).toBe("false");
+
+    (wrapper.find(".dashboard-list-item__toggle").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.find(".dashboard-list-item__details").exists()).toBe(true);
+    await wrapper.setProps({ expandable: false });
+    await nextTick();
+    expect(wrapper.find(".dashboard-list-item__details").exists()).toBe(false);
+    expect(wrapper.classes()).not.toContain("is-expanded");
+  });
+
+  it("renders list rows with size classes in DashboardWidgetGrid list layout", async () => {
+    const { createDefaultLayout } = await import("../../app/utils/dashboardLayout");
+    const wrapper = mount(DashboardWidgetGrid, {
+      props: {
+        widgets: createDefaultLayout(),
+        layout: "list",
+        editMode: true,
+        widgetSettings: {
+          "budget-goal": { goalId: "g1" },
+          "top-categories": { category: "Groceries" },
+        },
+      },
+      global: { stubs },
+    });
+
+    expect(wrapper.findAll(".dashboard-list-item")).toHaveLength(15);
+    expect(wrapper.findAll(".dashboard-widget--list")).toHaveLength(15);
+    expect(wrapper.findAll(".dashboard-list-item--compact")).toHaveLength(3);
+    expect(wrapper.findAll(".dashboard-list-item--medium")).toHaveLength(6);
+    expect(wrapper.findAll(".dashboard-list-item--large")).toHaveLength(6);
+    expect(wrapper.find(".dashboard-list-item__toggle").exists()).toBe(false);
+    expect(wrapper.findComponent(BudgetGoalListWidget).props("settings")).toEqual({
+      goalId: "g1",
+    });
+    expect(wrapper.findComponent(TopCategoriesListWidget).props("settings")).toEqual({
+      category: "Groceries",
+    });
+    expect(wrapper.findComponent(BalanceListWidget).props("editMode")).toBe(true);
+  });
+
+  it("renders compact and medium summaries and expands list details", async () => {
+    mockExpenses.value = [
+      { _id: "e1", date: currentMonthDate(1), amount: 20, status: "approved", category: "Food", notes: "Lunch" },
+      { _id: "e2", date: currentMonthDate(2), amount: 30, status: "approved", category: "Travel", notes: "Train" },
+      { _id: "e3", date: currentMonthDate(3), amount: 40, status: "approved", category: "Home", notes: "Lamp" },
+    ];
+    mockPendingExpenses.value = [{ _id: "pending-1" }];
+    mockRecurring.value = [
+      { _id: "r1", name: "Rent", amount: 1000, active: true, nextDue: "2026-12-01" },
+      { _id: "r2", name: "Internet", amount: 40, active: true, nextDue: "2026-12-05" },
+      { _id: "r3", name: "Gym", amount: 30, active: true, nextDue: "2026-12-10" },
+    ];
+
+    const balance = mount(BalanceListWidget, { global: { stubs } });
+    expect(balance.classes()).toContain("dashboard-list-item--compact");
+    expect(balance.text()).toContain("Household balance");
+    expect(balance.text()).toContain("Owe $25.00");
+    expect(balance.find("a").attributes("href")).toBe("/expenses");
+
+    const monthly = mount(MonthlySpendListWidget, { global: { stubs } });
+    expect(monthly.classes()).toContain("dashboard-list-item--medium");
+    expect(monthly.text()).toContain("Spent this month");
+    expect(monthly.text()).toContain("$90.00");
+    expect(monthly.text()).toContain("approved expenses");
+
+    const attention = mount(NeedsAttentionListWidget, { global: { stubs } });
+    expect(attention.text()).toContain("1 expense awaiting approval");
+    (attention.find(".dashboard-list-item__toggle").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(attention.find(".dashboard-list-item__details").text()).toContain(
+      "Review 1 pending expense",
+    );
+
+    const recent = mount(RecentActivityListWidget, { global: { stubs } });
+    expect(recent.findAll(".dashboard-list-item__row-item")).toHaveLength(2);
+    (recent.find(".dashboard-list-item__toggle").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(recent.find(".dashboard-list-item__details").text()).toContain("Lunch");
+
+    const upcoming = mount(UpcomingBillsListWidget, { global: { stubs } });
+    expect(upcoming.findAll(".dashboard-list-item__row-item")).toHaveLength(2);
+    (upcoming.find(".dashboard-list-item__toggle").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(upcoming.find(".dashboard-list-item__details").text()).toContain("Gym");
+
+    const recurring = mount(RecurringTotalListWidget, { global: { stubs } });
+    expect(recurring.text()).toContain("$1,070.00");
+    expect(recurring.text()).toContain("3 active recurring bills per month");
+
+    const quick = mount(QuickActionsListWidget, { global: { stubs } });
+    expect(quick.findAll(".dashboard-list-item__action-button")).toHaveLength(3);
+    (quick.findAll("button.dashboard-list-item__action-button")[0]!.element as HTMLButtonElement).click();
+    expect(mockOpenAddExpense).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders goal, category, pace, cleanup and member list summaries", async () => {
+    mockGoals.value = [
+      { _id: "g1", name: "Holiday fund", progressPercent: 50, status: "active", type: "savings_target", targetAmount: 1000 },
+      { _id: "g2", name: "Rainy day", progressPercent: 20, status: "at_risk", type: "savings_target", targetAmount: 500 },
+    ];
+    mockExpenses.value = [
+      { _id: "e1", date: currentMonthDate(1), amount: 60, status: "approved", category: "Groceries" },
+      { _id: "e2", date: currentMonthDate(2), amount: 40, status: "approved", category: "Rent" },
+      { _id: "e3", date: currentMonthDate(3), amount: 10, status: "approved", category: "" },
+    ];
+
+    const goal = mount(BudgetGoalListWidget, {
+      props: { settings: { goalId: "g2" } },
+      global: { stubs },
+    });
+    expect(goal.text()).toContain("Rainy day");
+    expect(goal.text()).not.toContain("Holiday fund");
+    (goal.find(".dashboard-list-item__toggle").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(goal.find(".dashboard-list-item__details").text()).toContain("Savings target");
+    expect(goal.find(".dashboard-list-item__details").text()).toContain("$500.00");
+
+    const fallback = mount(BudgetGoalListWidget, {
+      props: { settings: { goalId: "missing" } },
+      global: { stubs },
+    });
+    expect(fallback.text()).toContain("Holiday fund");
+
+    const categories = mount(TopCategoriesListWidget, {
+      props: { settings: { category: "Groceries" } },
+      global: { stubs },
+    });
+    expect(categories.text()).toContain("Groceries");
+    expect(categories.text()).not.toContain("Rent");
+
+    const emptyCategory = mount(TopCategoriesListWidget, {
+      props: { settings: { category: "Travel" } },
+      global: { stubs },
+    });
+    expect(emptyCategory.text()).toContain("No spending in Travel this month");
+
+    const pace = mount(SpendingPaceListWidget, { global: { stubs } });
+    expect(pace.text()).toContain("Spending pace");
+
+    const uncategorised = mount(UncategorisedExpensesListWidget, { global: { stubs } });
+    expect(uncategorised.text()).toContain("$10.00");
+    expect(uncategorised.text()).toContain("1 expense needs a category");
+
+    mockConvexData.value = {
+      balances: [
+        { userId: "u1", totalSpent: 100, shareTotal: 40, balance: 60, expenseCount: 2 },
+        { userId: "u2", totalSpent: 80, shareTotal: 90, balance: -10, expenseCount: 1 },
+      ],
+    };
+    const balances = mount(MemberBalancesListWidget, { global: { stubs } });
+    expect(balances.text()).toContain("Member 1");
+    expect(balances.text()).toContain("+$60.00");
+    (balances.find(".dashboard-list-item__toggle").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(balances.find(".dashboard-list-item__details").text()).toContain("Spent $100.00");
+
+    const contributions = mount(MemberContributionsListWidget, { global: { stubs } });
+    expect(contributions.text()).toContain("$100.00");
+    (contributions.find(".dashboard-list-item__toggle").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(contributions.find(".dashboard-list-item__details").text()).toContain("2 expenses paid");
+  });
+
+  it("renders receipt inbox and storage usage list rows", async () => {
+    mockConvexData.value = [
+      { expenseId: "e1", date: "2026-12-01", amount: 10, store: "Corner Shop", notes: null, category: "Food", ocrNeedsReview: false },
+      { expenseId: "e2", date: "2026-12-02", amount: 20, store: null, notes: "Taxi", category: "Travel", ocrNeedsReview: true },
+      { expenseId: "e3", date: "2026-12-03", amount: 30, store: "Bakery", notes: null, category: "Food", ocrNeedsReview: false },
+    ];
+    const receipts = mount(ReceiptInboxListWidget, { global: { stubs } });
+    expect(receipts.classes()).toContain("dashboard-list-item--large");
+    expect(receipts.findAll(".dashboard-list-item__row-item")).toHaveLength(2);
+    (receipts.find(".dashboard-list-item__toggle").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(receipts.find(".dashboard-list-item__details").text()).toContain("Corner Shop");
+
+    mockConvexData.value = {
+      usedBytes: 50 * 1024 * 1024,
+      quotaBytes: 100 * 1024 * 1024,
+      percent: 50,
+    };
+    const storage = mount(StorageUsageListWidget, { global: { stubs } });
+    expect(storage.text()).toContain("50% used");
+    expect(storage.text()).toContain("50 MB of 100 MB used");
+    expect(storage.find("a").attributes("href")).toBe("/settings");
+
+    mockConvexError.value = new Error("Unavailable");
+    await nextTick();
+    expect(storage.text()).toContain("Unable to load storage usage.");
+    expect(storage.text()).not.toContain("% used");
+  });
+
+  it("limits automatic goal list rows to the top three goals in progress order", async () => {
+    mockGoals.value = [
+      { _id: "g4", name: "Goal four", progressPercent: 20, status: "active", type: "savings_target", targetAmount: 100 },
+      { _id: "g1", name: "Goal one", progressPercent: 80, status: "active", type: "savings_target", targetAmount: 100 },
+      { _id: "g3", name: "Goal three", progressPercent: 40, status: "active", type: "savings_target", targetAmount: 100 },
+      { _id: "g2", name: "Goal two", progressPercent: 60, status: "active", type: "savings_target", targetAmount: 100 },
+    ];
+    const goals = mount(BudgetGoalListWidget, { global: { stubs } });
+    (goals.find(".dashboard-list-item__toggle").element as HTMLButtonElement).click();
+    await nextTick();
+    const detailNames = goals
+      .findAll(".dashboard-list-item__details .dashboard-list-item__row-name")
+      .map((item) => item.text());
+    expect(detailNames).toEqual(["Goal one", "Goal two", "Goal three"]);
+  });
+
+  it("suppresses zero-state meta while compact and recurring list rows load", () => {
+    mockRecurringLoading.value = true;
+    mockExpensesLoading.value = true;
+    const recurring = mount(RecurringTotalListWidget, { global: { stubs } });
+    expect(recurring.text()).toContain("Loading…");
+    expect(recurring.text()).not.toContain("active recurring bills per month");
+
+    const uncategorised = mount(UncategorisedExpensesListWidget, { global: { stubs } });
+    expect(uncategorised.text()).toContain("Loading…");
+    expect(uncategorised.text()).not.toContain("All expenses are categorised.");
+  });
+
+  it("handles list error states and stale-data expansion guards", async () => {
+    mockConvexError.value = new Error("This feature requires a paid subscription");
+    const paidBalances = mount(MemberBalancesListWidget, { global: { stubs } });
+    expect(paidBalances.text()).toContain("Paid plan feature");
+    expect(paidBalances.find("a").attributes("href")).toBe("/billing");
+    expect(paidBalances.find("a").attributes("aria-label")).toBe("View plans");
+    expect(paidBalances.find(".dashboard-list-item__toggle").exists()).toBe(false);
+
+    mockConvexError.value = new Error("Network unavailable");
+    const genericContributions = mount(MemberContributionsListWidget, { global: { stubs } });
+    expect(genericContributions.text()).toContain("Unable to load contributions.");
+    expect(genericContributions.find(".dashboard-list-item__toggle").exists()).toBe(false);
+
+    mockConvexData.value = [
+      { expenseId: "e1", date: "2026-12-01", amount: 10, store: "Corner Shop", notes: null, category: "Food", ocrNeedsReview: false },
+      { expenseId: "e2", date: "2026-12-02", amount: 20, store: "Bakery", notes: null, category: "Food", ocrNeedsReview: false },
+      { expenseId: "e3", date: "2026-12-03", amount: 30, store: "Market", notes: null, category: "Food", ocrNeedsReview: false },
+    ];
+    mockConvexError.value = new Error("Receipts unavailable");
+    const receiptError = mount(ReceiptInboxListWidget, { global: { stubs } });
+    expect(receiptError.text()).toContain("Unable to load receipts.");
+    expect(receiptError.find(".dashboard-list-item__toggle").exists()).toBe(false);
+    mockConvexError.value = null;
+    await nextTick();
+    expect(receiptError.find(".dashboard-list-item__toggle").exists()).toBe(true);
+  });
+
+  it("renders automatic category details, plural attention links and quick-action targets", async () => {
+    mockExpenses.value = [
+      { _id: "1", date: currentMonthDate(1), amount: 50, status: "approved", category: "Groceries" },
+      { _id: "2", date: currentMonthDate(2), amount: 40, status: "approved", category: "Rent" },
+      { _id: "3", date: currentMonthDate(3), amount: 30, status: "approved", category: "Travel" },
+      { _id: "4", date: currentMonthDate(4), amount: 20, status: "approved", category: "Utilities" },
+      { _id: "5", date: currentMonthDate(5), amount: 10, status: "approved", category: "Shopping", ocrNeedsReview: true },
+      { _id: "6", date: currentMonthDate(6), amount: 5, status: "approved", category: "Health", ocrNeedsReview: true },
+    ];
+    mockPendingExpenses.value = [{ _id: "p1" }, { _id: "p2" }];
+
+    const categories = mount(TopCategoriesListWidget, { global: { stubs } });
+    expect(categories.findAll(".dashboard-list-item__body .dashboard-list-item__row-item")).toHaveLength(3);
+    (categories.find(".dashboard-list-item__toggle").element as HTMLButtonElement).click();
+    await nextTick();
+    expect(categories.findAll(".dashboard-list-item__details .dashboard-list-item__row-item")).toHaveLength(3);
+
+    const attention = mount(NeedsAttentionListWidget, { global: { stubs } });
+    expect(attention.text()).toContain("2 expenses awaiting approval");
+    expect(attention.text()).toContain("2 receipts to verify");
+    (attention.find(".dashboard-list-item__toggle").element as HTMLButtonElement).click();
+    await nextTick();
+    const actionLinks = attention.findAll(".dashboard-list-item__details a");
+    expect(actionLinks.map((link) => link.text())).toEqual([
+      "Review 2 pending expenses",
+      "Verify 2 receipts",
+    ]);
+    expect(actionLinks[1]!.attributes("href")).toBe("/receipts");
+
+    const quick = mount(QuickActionsListWidget, { global: { stubs } });
+    const quickHrefs = quick.findAll("a").map((link) => link.attributes("href"));
+    expect(quickHrefs).toEqual(["/receipts", "/expenses?settle=1", "/expenses"]);
   });
 });

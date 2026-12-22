@@ -1,23 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { useRecurring } from "~/composables/useRecurring";
-import { useDashboardWidgetData } from "~/composables/useDashboardWidgetData";
 import Icon from "~/components/Icon.vue";
+import { useUpcomingBillsWidgetModel } from "~/composables/dashboardWidgetViewModels";
 import { formatCurrency, formatDate } from "~/utils/formatting";
 
-const shared = useDashboardWidgetData();
-const { items: recurringItems, isLoading: recurringLoading } =
-  shared?.recurring ?? useRecurring();
-
-const isLoading = computed(() => Boolean(recurringLoading?.value));
-
-const upcomingRecurring = computed(() =>
-  (recurringItems.value || [])
-    .filter((item) => item.active && !item.deletedAt)
-    .slice()
-    .sort((a, b) => a.nextDue.localeCompare(b.nextDue))
-    .slice(0, 3),
-);
+const { isLoading, items: upcomingRecurring } = useUpcomingBillsWidgetModel(3);
 </script>
 
 <template>

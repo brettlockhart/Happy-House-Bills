@@ -239,4 +239,21 @@ describe("D9: Dashboard touch target CSS contract", () => {
     expect(block).not.toBe("");
     expect(block).toMatch(/\.hhb-btn,\s*\.hhb-nav-link,\s*\.hhb-tabs__tab\s*\{[^}]*min-height:\s*44px[^}]*\}/s);
   });
+
+  it("REQUIRES list row height tokens and coarse-pointer list controls", () => {
+    expect(baseCss).toContain("--hhb-dashboard-list-row-height-compact: 4.5rem");
+    expect(baseCss).toContain("--hhb-dashboard-list-row-height-medium: 6.25rem");
+    expect(baseCss).toContain("--hhb-dashboard-list-row-height-large: 9rem");
+    const block = coarseBlockContaining(baseCss, ".dashboard-list-item__toggle");
+    expect(block).not.toBe("");
+    expect(block).toMatch(
+      /\.dashboard-list-item--compact\s*\{[^}]*padding-top:\s*0\.25rem[^}]*padding-bottom:\s*0\.25rem[^}]*\}/s,
+    );
+    expect(block).toMatch(
+      /\.dashboard-list-item__toggle,\s*\.dashboard-list-item__link\s*\{[^}]*width:\s*44px[^}]*height:\s*44px[^}]*\}/s,
+    );
+    expect(block).toMatch(
+      /\.dashboard-list-item__action-button,\s*\.dashboard-list-item__action-link\s*\{[^}]*min-height:\s*44px[^}]*\}/s,
+    );
+  });
 });

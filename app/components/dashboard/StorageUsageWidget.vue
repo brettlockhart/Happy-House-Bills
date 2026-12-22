@@ -1,36 +1,8 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { useConvexQuery } from "convex-vue";
-import { api } from "~~/convex/_generated/api";
-import { useAuth } from "~/composables/useAuth";
 import Icon from "~/components/Icon.vue";
+import { useStorageUsageWidgetModel } from "~/composables/dashboardWidgetViewModels";
 
-const { orgId } = useAuth();
-const storageQuery = useConvexQuery(api.functions.orgs.getStorageUsage, () => ({
-  orgId: orgId?.value ?? "",
-  bypass: import.meta.dev,
-}));
-
-const isLoading = computed(() => storageQuery.isPending.value);
-const errorMessage = computed(() => storageQuery.error.value?.message ?? null);
-
-const usage = computed(() => {
-  const data = storageQuery.data.value as
-    | { usedBytes?: number; quotaBytes?: number; percent?: number }
-    | null
-    | undefined;
-  const usedBytes = data?.usedBytes ?? 0;
-  const quotaBytes = data?.quotaBytes ?? 0;
-  const percent = data?.percent ?? 0;
-  const usedMb = Math.round(usedBytes / (1024 * 1024));
-  const quotaMb = Math.round(quotaBytes / (1024 * 1024));
-  return {
-    usedBytes,
-    quotaBytes,
-    percent: Math.max(0, Math.min(100, percent)),
-    label: quotaBytes > 0 ? `${usedMb} MB of ${quotaMb} MB used` : "Storage quota unavailable",
-  };
-});
+const { isLoading, errorMessage, usage } = useStorageUsageWidgetModel();
 </script>
 
 <template>

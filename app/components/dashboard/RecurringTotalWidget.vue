@@ -1,26 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { useRecurring } from "~/composables/useRecurring";
-import { useDashboardWidgetData } from "~/composables/useDashboardWidgetData";
 import Icon from "~/components/Icon.vue";
+import { useRecurringTotalWidgetModel } from "~/composables/dashboardWidgetViewModels";
 import { formatCurrency } from "~/utils/formatting";
-import { getMonthlyRecurringTotal } from "~/utils/dashboardMetrics";
 
-const shared = useDashboardWidgetData();
-const { items: recurringItems, isLoading: recurringLoading } =
-  shared?.recurring ?? useRecurring();
-
-const isLoading = computed(() => Boolean(recurringLoading?.value));
-const totals = computed(() =>
-  getMonthlyRecurringTotal(
-    (recurringItems.value || []) as Array<{
-      amount: number;
-      frequency?: string;
-      active?: boolean;
-      deletedAt?: number;
-    }>,
-  ),
-);
+const { isLoading, totals } = useRecurringTotalWidgetModel();
 </script>
 
 <template>

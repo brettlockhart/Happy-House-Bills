@@ -4,6 +4,7 @@ import {
   HEARTHGRID_AUTOSCROLL_MAX_SPEED,
   HEARTHGRID_COLUMNS,
   hearthGridAutoScrollDelta,
+  hearthGridListIndexAtPoint,
   hearthGridMoveBy,
   hearthGridMoveToIndex,
   hearthGridPointToIndex,
@@ -162,5 +163,37 @@ describe("HearthGrid drag auto-scroll", () => {
     expect(hearthGridAutoScrollDelta(Number.NaN, viewportHeight)).toBe(0);
     expect(hearthGridAutoScrollDelta(10, viewportHeight, 20, 10)).toBe(-5);
     expect(hearthGridAutoScrollDelta(100, 100, 200, 10)).toBe(10);
+  });
+});
+
+describe("HearthGrid list row indexing", () => {
+  const mixedRows = [
+    { top: 0, height: 56 },
+    { top: 68, height: 96 },
+    { top: 176, height: 144 },
+  ];
+
+  it("maps pointer positions against mixed-height row midpoints", () => {
+    expect(hearthGridListIndexAtPoint(-10, mixedRows)).toBe(0);
+    expect(hearthGridListIndexAtPoint(27, mixedRows)).toBe(0);
+    expect(hearthGridListIndexAtPoint(28, mixedRows)).toBe(0);
+    expect(hearthGridListIndexAtPoint(29, mixedRows)).toBe(1);
+    expect(hearthGridListIndexAtPoint(100, mixedRows)).toBe(1);
+    expect(hearthGridListIndexAtPoint(116, mixedRows)).toBe(1);
+    expect(hearthGridListIndexAtPoint(117, mixedRows)).toBe(2);
+    expect(hearthGridListIndexAtPoint(248, mixedRows)).toBe(2);
+    expect(hearthGridListIndexAtPoint(249, mixedRows)).toBe(3);
+    expect(hearthGridListIndexAtPoint(999, mixedRows)).toBe(3);
+  });
+
+  it("handles empty rows, invalid coordinates and zero-height rows", () => {
+    expect(hearthGridListIndexAtPoint(100, [])).toBe(0);
+    expect(hearthGridListIndexAtPoint(Number.NaN, mixedRows)).toBe(0);
+    expect(
+      hearthGridListIndexAtPoint(10, [
+        { top: 0, height: 0 },
+        { top: 0, height: 40 },
+      ]),
+    ).toBe(1);
   });
 });

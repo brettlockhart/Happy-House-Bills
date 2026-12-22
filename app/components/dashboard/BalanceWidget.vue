@@ -1,27 +1,8 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { useBalance } from "~/composables/useExpenses";
-import { useDashboardWidgetData } from "~/composables/useDashboardWidgetData";
 import Icon from "~/components/Icon.vue";
-import { formatCurrency } from "~/utils/formatting";
+import { useBalanceWidgetModel } from "~/composables/dashboardWidgetViewModels";
 
-const shared = useDashboardWidgetData();
-const { balance, isPending } = shared?.balance ?? useBalance();
-
-const isLoading = computed(() => Boolean(isPending?.value));
-
-const balanceText = computed(() => {
-  const value = balance.value ?? 0;
-  if (Math.abs(value) < 0.01) return "You're all settled up!";
-  if (value > 0) return `You owe ${formatCurrency(Math.abs(value))}`;
-  return `You are owed ${formatCurrency(Math.abs(value))}`;
-});
-
-const balanceClass = computed(() => {
-  const value = balance.value ?? 0;
-  if (Math.abs(value) < 0.01) return "dashboard-card--settled";
-  return value > 0 ? "dashboard-card--owe" : "dashboard-card--owed";
-});
+const { isLoading, balanceText, balanceClass } = useBalanceWidgetModel();
 </script>
 
 <template>

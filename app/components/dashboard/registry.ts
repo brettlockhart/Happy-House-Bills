@@ -15,6 +15,21 @@ import RecurringTotalWidget from "~/components/dashboard/RecurringTotalWidget.vu
 import MemberContributionsWidget from "~/components/dashboard/MemberContributionsWidget.vue";
 import UncategorisedExpensesWidget from "~/components/dashboard/UncategorisedExpensesWidget.vue";
 import StorageUsageWidget from "~/components/dashboard/StorageUsageWidget.vue";
+import BalanceListWidget from "~/components/dashboard/list/BalanceListWidget.vue";
+import MonthlySpendListWidget from "~/components/dashboard/list/MonthlySpendListWidget.vue";
+import NeedsAttentionListWidget from "~/components/dashboard/list/NeedsAttentionListWidget.vue";
+import RecentActivityListWidget from "~/components/dashboard/list/RecentActivityListWidget.vue";
+import UpcomingBillsListWidget from "~/components/dashboard/list/UpcomingBillsListWidget.vue";
+import BudgetGoalListWidget from "~/components/dashboard/list/BudgetGoalListWidget.vue";
+import TopCategoriesListWidget from "~/components/dashboard/list/TopCategoriesListWidget.vue";
+import MemberBalancesListWidget from "~/components/dashboard/list/MemberBalancesListWidget.vue";
+import SpendingPaceListWidget from "~/components/dashboard/list/SpendingPaceListWidget.vue";
+import QuickActionsListWidget from "~/components/dashboard/list/QuickActionsListWidget.vue";
+import ReceiptInboxListWidget from "~/components/dashboard/list/ReceiptInboxListWidget.vue";
+import RecurringTotalListWidget from "~/components/dashboard/list/RecurringTotalListWidget.vue";
+import MemberContributionsListWidget from "~/components/dashboard/list/MemberContributionsListWidget.vue";
+import UncategorisedExpensesListWidget from "~/components/dashboard/list/UncategorisedExpensesListWidget.vue";
+import StorageUsageListWidget from "~/components/dashboard/list/StorageUsageListWidget.vue";
 
 export type DashboardWidgetCategory =
   | "overview"
@@ -65,12 +80,16 @@ export const DASHBOARD_WIDGET_CATEGORIES: readonly DashboardWidgetCategoryDefini
 
 export type DashboardWidgetSettingsKind = "goal" | "category";
 
+export type DashboardListSize = "compact" | "medium" | "large";
+
 export interface DashboardWidgetDefinition {
   id: DashboardWidgetId;
   title: string;
   description: string;
   category: DashboardWidgetCategory;
   component: Component;
+  listComponent: Component;
+  listSize: DashboardListSize;
   settingsKind?: DashboardWidgetSettingsKind;
 }
 
@@ -80,9 +99,20 @@ function defineWidget(
   description: string,
   category: DashboardWidgetCategory,
   component: Component,
+  listComponent: Component,
+  listSize: DashboardListSize,
   settingsKind?: DashboardWidgetSettingsKind,
 ): DashboardWidgetDefinition {
-  return { id, title, description, category, component, settingsKind };
+  return {
+    id,
+    title,
+    description,
+    category,
+    component,
+    listComponent,
+    listSize,
+    settingsKind,
+  };
 }
 
 export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
@@ -92,6 +122,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "Who owes what across your household.",
     "overview",
     BalanceWidget,
+    BalanceListWidget,
+    "compact",
   ),
   defineWidget(
     "monthly-spend",
@@ -99,6 +131,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "Approved household spending for the current month.",
     "overview",
     MonthlySpendWidget,
+    MonthlySpendListWidget,
+    "medium",
   ),
   defineWidget(
     "needs-attention",
@@ -106,6 +140,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "Expenses awaiting approval and receipts to verify.",
     "overview",
     NeedsAttentionWidget,
+    NeedsAttentionListWidget,
+    "medium",
   ),
   defineWidget(
     "recent-activity",
@@ -113,6 +149,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "The latest expenses and settlements.",
     "overview",
     RecentActivityWidget,
+    RecentActivityListWidget,
+    "large",
   ),
   defineWidget(
     "upcoming-bills",
@@ -120,6 +158,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "The next recurring expenses due.",
     "overview",
     UpcomingBillsWidget,
+    UpcomingBillsListWidget,
+    "large",
   ),
   defineWidget(
     "budget-goal",
@@ -127,6 +167,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "Progress on active household saving or spending goals.",
     "planning",
     BudgetGoalWidget,
+    BudgetGoalListWidget,
+    "large",
     "goal",
   ),
   defineWidget(
@@ -135,6 +177,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "The largest spending categories this month.",
     "spending",
     TopCategoriesWidget,
+    TopCategoriesListWidget,
+    "large",
     "category",
   ),
   defineWidget(
@@ -143,6 +187,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "Individual member balances across shared expenses.",
     "household",
     MemberBalancesWidget,
+    MemberBalancesListWidget,
+    "medium",
   ),
   defineWidget(
     "spending-pace",
@@ -150,6 +196,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "This month's approved spending compared with last month.",
     "spending",
     SpendingPaceWidget,
+    SpendingPaceListWidget,
+    "medium",
   ),
   defineWidget(
     "quick-actions",
@@ -157,6 +205,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "Shortcuts to add expenses, scan receipts and settle up.",
     "actions",
     QuickActionsWidget,
+    QuickActionsListWidget,
+    "large",
   ),
   defineWidget(
     "receipt-inbox",
@@ -164,6 +214,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "Recent receipts and those needing review.",
     "receipts",
     ReceiptInboxWidget,
+    ReceiptInboxListWidget,
+    "large",
   ),
   defineWidget(
     "recurring-total",
@@ -171,6 +223,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "Estimated monthly total of active recurring expenses.",
     "planning",
     RecurringTotalWidget,
+    RecurringTotalListWidget,
+    "compact",
   ),
   defineWidget(
     "member-contributions",
@@ -178,6 +232,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "How much each household member has paid in shared expenses.",
     "household",
     MemberContributionsWidget,
+    MemberContributionsListWidget,
+    "medium",
   ),
   defineWidget(
     "uncategorised-expenses",
@@ -185,6 +241,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "Expenses that still need a category.",
     "spending",
     UncategorisedExpensesWidget,
+    UncategorisedExpensesListWidget,
+    "compact",
   ),
   defineWidget(
     "storage-usage",
@@ -192,6 +250,8 @@ export const DASHBOARD_WIDGET_REGISTRY: readonly DashboardWidgetDefinition[] = [
     "Receipt storage used against the household quota.",
     "receipts",
     StorageUsageWidget,
+    StorageUsageListWidget,
+    "medium",
   ),
 ];
 

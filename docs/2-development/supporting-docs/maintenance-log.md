@@ -2,13 +2,84 @@
 description: Maintenance log for cross-cutting fixes, dead code removal, and standardisation work
 status: Active
 created: 13-December-2026
-updated: 20-December-2026
+updated: 22-December-2026
 tags: [maintenance, test-fixes, dead-code-removal, standardisation]
 ---
 
 # Maintenance Log
 
 Records cross-cutting maintenance work that does not belong to a single implementation slice.
+
+---
+
+## 22-December-2026 — Proper List presentation and list items (working tree)
+
+### Summary
+
+Implemented the proper compact List presentation in the working tree: dedicated list row components for all 15 widgets, registry default list sizes, shared expandable `DashboardListItem` shell, list-aware drag indexing, shared card/list view models, coarse-pointer sizing, a 320px touch fit check and updated tests/docs. Changes remain uncommitted and are not deployed.
+
+### Key changes
+
+- **List rows:** `DashboardListItem.vue` and `app/components/dashboard/list/*` replace full-width card copies with compact/medium/large rows (`4.5rem`, `6.25rem`, `9rem`), transient accessible expandable details, edit-mode collapse and 44px coarse-pointer controls.
+- **Drag/list geometry:** `hearthGridListIndexAtPoint` maps mixed-height row layout offsets (`offsetTop`/`offsetHeight`) to insertion indexes, and list placeholders carry the source widget's size class.
+- **Shared view models:** `app/composables/dashboardWidgetViewModels.ts` now supplies derivation for both card and list variants, including the shared top-three automatic goal limit and storage error handling.
+- **Tests and deployment guard:** added list widget, expansion, error-state, drag-offset, placeholder-size, view-switch collapse, 15-row fixed-height fit and production preflight coverage. CI deploy-nuxt now passes public production build variables to `npm run build`, runs `npm run deploy:preflight`, and uses `wrangler pages deploy dist`; server secrets remain isolated to the deploy step.
+
+### Review notes
+
+The `/big-review` implementation and test coverage passes identified fixes that were applied (compact row fit, loading meta, narrow balance wording, list error guards and test strengthening). Security review requires production deployment configuration verification before the uncommitted List work is promoted; production deployment hardening is tracked in `docs/2-development/roadmap.md` under Other Future Improvements.
+
+---
+
+## 21-December-2026 — Dashboard follow-up implementation and deployment
+
+### Summary
+
+Implemented, reviewed, committed, pushed and deployed the HearthGrid dashboard follow-up: cross-section Hybrid dragging, Widget library status filters/bulk actions/totals and segmented section controls, live announcements, persisted per-widget settings, save/reset toast with Undo, drag auto-scroll, coarse-pointer touch targets and deterministic Playwright E2E coverage.
+
+### Commits
+
+| Commit | Message | Files | Lines |
+|--------|---------|-------|-------|
+| `d4225a2` | `feat(dashboard): add hybrid drag, library controls and widget settings` | 44 | +5823/-247 |
+| `63393d7` | `fix(convex): use record validator for dashboard widget settings` | 7 | +74/-62 |
+
+### Key changes
+
+- **Hybrid and library controls:** `DashboardHybridBoard.vue` coordinates cross-section drag across Grid/List sections with empty-section drop targets and cancellation via Escape, `pointercancel`, blur and hidden visibility. `DashboardWidgetLibrary.vue` adds All/Shown/Hidden scoped status filters, bulk Show all / Hide all with change counts and disabled states, section/pattern totals and accessible Grid/List segmented controls with `aria-pressed`.
+- **Widget settings:** `DASHBOARD_LAYOUT_VERSION` bumped to `5` with optional persisted `widgetSettings` for `budget-goal` and `top-categories`, strict runtime validation, tolerant legacy read normalisation, reset clearing and `DashboardWidgetSettingsModal.vue`. Convex schema and save arguments use a string-keyed record validator (object validators reject hyphenated keys) plus `serializeDashboardWidgetSettings`; strict allow-list validation remains in the handler.
+- **Feedback and accessibility:** polite live-region announcements (inside the Widget library modal while open) for visibility, section moves, bulk actions, settings updates, save/reset and undo. Save/reset toasts include Undo through persistence with auto-dismiss, duplicate-action guards and sanitised errors. `Modal.vue` supports mounted-open focus/Escape/scroll-lock initialisation and restores focus on unmount without clearing another modal's scroll lock.
+- **Polish and tests:** drag auto-scroll uses a pure delta helper plus rAF scroller with preview refresh on scroll; coarse-pointer targets meet 44px including the modal close button; deterministic Playwright Vite harness and `e2e/dashboard.spec.ts` cover Grid/Hybrid drag, empty-section drop, cancellation, library controls, settings modal and auto-scroll.
+
+### Review
+
+The `/big-review` implementation, security and test coverage reviews all passed after remediation. Re-reviews found and certified fixes for a Modal mounted-open regression, announcement token race, error allow-list coverage, inner-grid gap fallback, empty-frame gap fallback and final Modal scroll-lock scoping. Records are in `docs/2-development/supporting-docs/reviews/README.md`.
+
+### Deployment
+
+| Component | Deployment |
+|-----------|------------|
+| Convex | Schema and functions deployed to the project deployments |
+| Cloudflare Pages | Production frontend deployment updated for the dashboard follow-up |
+
+Production deployment configuration verification is required before treating this release as production-hardened: confirm the production frontend build uses the production Convex deployment and live Clerk keys, configure CI deployment credentials, and ensure development bypass flags are never set in production. This follow-up is tracked in `docs/2-development/roadmap.md` under Other Future Improvements. CI typecheck failures remain pre-existing and unrelated to this change.
+
+### Verification
+
+| Check | Result |
+|-------|--------|
+| `npm test` | 104 files / 1,570 tests passed |
+| `npm run test:e2e` | 10 Playwright tests passed |
+| `npm run lint` | 0 errors |
+| `npx tsc --noEmit` | clean |
+| `npx tsc --noEmit -p convex` | clean |
+| `npm run docs:lint` | clean |
+| `npm run build` | passed |
+| `npx vue-tsc --noEmit` | only pre-existing unrelated errors, unchanged |
+| Convex deploy | succeeded after record-validator fix |
+| Cloudflare Pages | production deployment live at `tallyduo.com` |
+
+Reference: `docs/hearthgrid.md`.
 
 ---
 

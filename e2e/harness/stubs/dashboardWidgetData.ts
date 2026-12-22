@@ -8,6 +8,9 @@ const expenses = ref([
   { _id: "exp-1", date: today, amount: 60, status: "approved", category: "Groceries" },
   { _id: "exp-2", date: today, amount: 40, status: "approved", category: "Rent" },
   { _id: "exp-3", date: today, amount: 15, status: "pending", category: "Travel" },
+  { _id: "exp-4", date: today, amount: 25, status: "approved", category: "Utilities" },
+  { _id: "exp-5", date: today, amount: 20, status: "approved", category: "Transport" },
+  { _id: "exp-6", date: today, amount: 30, status: "approved", category: "Shopping" },
 ]);
 
 export const stubDashboardData = {

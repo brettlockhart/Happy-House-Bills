@@ -103,7 +103,17 @@ jobs:
           cache: npm
       - run: npm install --no-audit --no-fund
       - run: npm run build
-      - run: npx wrangler deploy
+        env:
+          CONVEX_URL: ${{ secrets.CONVEX_URL }}
+          NUXT_PUBLIC_CONVEX_URL: ${{ secrets.NUXT_PUBLIC_CONVEX_URL }}
+          NUXT_PUBLIC_STRIPE_PRO_PRICE_ID: ${{ secrets.NUXT_PUBLIC_STRIPE_PRO_PRICE_ID }}
+          NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+      - run: npm run deploy:preflight
+        env:
+          NUXT_PUBLIC_CONVEX_URL: ${{ secrets.NUXT_PUBLIC_CONVEX_URL }}
+          NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          NUXT_PUBLIC_AUTH_BYPASS: ${{ secrets.NUXT_PUBLIC_AUTH_BYPASS }}
+      - run: npx wrangler pages deploy dist --project-name tallyduo --branch master
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CONVEX_URL: ${{ secrets.CONVEX_URL }}

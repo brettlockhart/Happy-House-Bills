@@ -15,6 +15,7 @@
     "typecheck": "nuxt typecheck",
     "docs:lint": "npx tsx docs/scripts/doc-lint.ts",
     "docs:audit": "npx tsx docs/scripts/docs-audit.ts",
+    "deploy:preflight": "npx tsx scripts/preflight-production.ts",
     "deploy:verify": "npx tsx scripts/verify-deploy.ts",
     "deploy:timing": "npx tsx scripts/deploy-timing.ts",
     "prepare": "husky install"

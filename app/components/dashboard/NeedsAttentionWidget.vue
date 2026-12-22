@@ -1,29 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { useExpenses, usePendingExpenses } from "~/composables/useExpenses";
-import { useDashboardWidgetData } from "~/composables/useDashboardWidgetData";
+import { useNeedsAttentionWidgetModel } from "~/composables/dashboardWidgetViewModels";
 import Icon from "~/components/Icon.vue";
 
-const shared = useDashboardWidgetData();
-const { data: expenses, isLoading: expensesLoading } = shared?.expenses ?? useExpenses();
-const { data: pendingExpenses, isLoading: pendingLoading } =
-  shared?.pendingExpenses ?? usePendingExpenses();
-
-const isLoading = computed(
-  () => Boolean(expensesLoading?.value) || Boolean(pendingLoading?.value),
-);
-
-const pendingApprovalCount = computed(() => (pendingExpenses.value || []).length);
-
-const needsReviewCount = computed(() =>
-  (expenses.value || []).filter((expense) =>
-    Boolean((expense as Record<string, unknown>).ocrNeedsReview),
-  ).length,
-);
-
-const hasNeedsAttention = computed(
-  () => pendingApprovalCount.value > 0 || needsReviewCount.value > 0,
-);
+const { isLoading, pendingApprovalCount, needsReviewCount, hasNeedsAttention } =
+  useNeedsAttentionWidgetModel();
 </script>
 
 <template>

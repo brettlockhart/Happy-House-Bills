@@ -1,40 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { useConvexQuery } from "convex-vue";
-import { api } from "~~/convex/_generated/api";
 import Icon from "~/components/Icon.vue";
+import { receiptTitle, useReceiptInboxWidgetModel } from "~/composables/dashboardWidgetViewModels";
 import { formatCurrency, formatRelativeDate } from "~/utils/formatting";
 
-interface ReceiptRecord {
-  expenseId: string;
-  date: string;
-  amount: number;
-  store: string | null;
-  notes: string | null;
-  category: string;
-  ocrNeedsReview: boolean;
-  receipts?: unknown[];
-}
-
-const receiptsQuery = useConvexQuery(api.functions.expenses.listReceipts, {});
-const isLoading = computed(() => receiptsQuery.isPending.value);
-const errorMessage = computed(() => receiptsQuery.error.value?.message ?? null);
-
-const recentReceipts = computed<ReceiptRecord[]>(() => {
-  const raw = receiptsQuery.data.value;
-  if (!Array.isArray(raw)) return [];
-  return (raw as ReceiptRecord[])
-    .slice()
-    .sort((first, second) => {
-      if (first.ocrNeedsReview !== second.ocrNeedsReview) return first.ocrNeedsReview ? -1 : 1;
-      return second.date.localeCompare(first.date);
-    })
-    .slice(0, 3);
-});
-
-function receiptTitle(receipt: ReceiptRecord): string {
-  return receipt.store || receipt.notes || receipt.category || "Receipt";
-}
+const { isLoading, errorMessage, receipts: recentReceipts } = useReceiptInboxWidgetModel(3);
 </script>
 
 <template>

@@ -105,8 +105,14 @@ describe("CI workflow — deploy-nuxt steps", () => {
     expect(section).toContain("npm run build");
   });
 
-  it("runs npx wrangler deploy", () => {
-    expect(section).toContain("npx wrangler deploy");
+  it("runs deploy preflight before build", () => {
+    expect(section).toContain("npm run deploy:preflight");
+  });
+
+  it("runs npx wrangler pages deploy dist", () => {
+    expect(section).toContain(
+      "npx wrangler pages deploy dist --project-name tallyduo --branch master",
+    );
   });
 
   it("passes CLOUDFLARE_API_TOKEN secret", () => {

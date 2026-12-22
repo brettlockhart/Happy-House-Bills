@@ -22,6 +22,11 @@ export interface HearthGridTargetMetrics {
   cardHeight: number;
 }
 
+export interface HearthGridRowBounds {
+  top: number;
+  height: number;
+}
+
 export const HEARTHGRID_AUTOSCROLL_EDGE = 72;
 export const HEARTHGRID_AUTOSCROLL_MAX_SPEED = 18;
 
@@ -76,6 +81,24 @@ export function hearthGridPointToIndex(
   );
   const row = Math.max(0, Math.floor(relativeY / (cardHeight + gap)));
   return Math.min(itemCount - 1, row * columns + column);
+}
+
+export function hearthGridListIndexAtPoint(
+  pointY: number,
+  rows: readonly HearthGridRowBounds[],
+): number {
+  if (!Number.isFinite(pointY)) return 0;
+  let index = 0;
+  for (const row of rows) {
+    const height = Math.max(0, row.height);
+    const midpoint = row.top + height / 2;
+    if (pointY > midpoint) {
+      index += 1;
+    } else {
+      break;
+    }
+  }
+  return index;
 }
 
 export function hearthGridAutoScrollDelta(

@@ -180,7 +180,16 @@ function setGridGeometry(wrapper: ReturnType<typeof mount>) {
       width,
       CARD_HEIGHT,
     );
-    (widget.element as HTMLElement).getBoundingClientRect = () => rect;
+    const element = widget.element as HTMLElement;
+    element.getBoundingClientRect = () => rect;
+    Object.defineProperty(element, "offsetTop", {
+      configurable: true,
+      value: row * (CARD_HEIGHT + GRID_GAP),
+    });
+    Object.defineProperty(element, "offsetHeight", {
+      configurable: true,
+      value: CARD_HEIGHT,
+    });
   });
 }
 
@@ -359,7 +368,16 @@ function setHybridGeometry(wrapper: ReturnType<typeof mount>) {
           width,
           CARD_HEIGHT,
         );
-        (widget.element as HTMLElement).getBoundingClientRect = () => rect;
+        const element = widget.element as HTMLElement;
+        element.getBoundingClientRect = () => rect;
+        Object.defineProperty(element, "offsetTop", {
+          configurable: true,
+          value: row * (CARD_HEIGHT + GRID_GAP),
+        });
+        Object.defineProperty(element, "offsetHeight", {
+          configurable: true,
+          value: CARD_HEIGHT,
+        });
       });
   }
 }
@@ -489,10 +507,11 @@ async function dragCardToSlot(
   wrapper: ReturnType<typeof mount>,
   widgetId: string,
   slotIndex: number,
-  options: { release?: boolean } = {},
+  options: { release?: boolean; pointerOffsetY?: number } = {},
 ) {
   const drag = startCardDrag(wrapper, widgetId);
   const point = slotPointer(slotIndex, drag.grab, layoutColumns(wrapper));
+  point.clientY += options.pointerOffsetY ?? 0;
   drag.element.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, ...point }));
   await nextTick();
   if (options.release !== false) {
@@ -898,7 +917,7 @@ describe("Dashboard page", () => {
     await clickButton(wrapper, "Edit dashboard");
     expect(wrapper.find(".dashboard-grid").classes()).toContain("dashboard-grid--list");
 
-    await dragCardToSlot(wrapper, "balance", 2);
+    await dragCardToSlot(wrapper, "balance", 2, { pointerOffsetY: 1 });
     expect(widgetOrder(wrapper).slice(0, 5)).toEqual([
       "monthly-spend",
       "needs-attention",
@@ -934,6 +953,60 @@ describe("Dashboard page", () => {
       "recent-activity",
       "upcoming-bills",
     ]);
+  });
+
+  it("uses layout offsets for list drag even when rows are visually transformed", async () => {
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "List");
+    await flushPromises();
+    await clickButton(wrapper, "Edit dashboard");
+    const drag = startCardDrag(wrapper, "balance");
+    const recent = wrapper.find('.dashboard-widget[data-widget-id="recent-activity"]')
+      .element as HTMLElement;
+    recent.getBoundingClientRect = () => makeRect(0, 2000, GRID_WIDTH, CARD_HEIGHT);
+    const point = { clientX: 50, clientY: 922 };
+    drag.element.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, ...point }));
+    await nextTick();
+    expect(wrapper.find(".dashboard-grid-placeholder").classes()).toContain(
+      "dashboard-grid-placeholder--list-compact",
+    );
+    drag.element.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, ...point }));
+    await nextTick();
+    expect(widgetOrder(wrapper).slice(0, 5)).toEqual([
+      "monthly-spend",
+      "needs-attention",
+      "recent-activity",
+      "balance",
+      "upcoming-bills",
+    ]);
+  });
+
+  it("collapses expanded list details when switching views", async () => {
+    mockExpenses.value = [
+      { _id: "e1", date: currentMonthDate(1), amount: 10, status: "approved", category: "Food" },
+      { _id: "e2", date: currentMonthDate(2), amount: 20, status: "approved", category: "Travel" },
+      { _id: "e3", date: currentMonthDate(3), amount: 30, status: "approved", category: "Home" },
+    ];
+    const wrapper = mount(Dashboard, { global: { stubs } });
+    await clickButton(wrapper, "List");
+    await flushPromises();
+    const toggle = wrapper.find(
+      '.dashboard-widget[data-widget-id="recent-activity"] .dashboard-list-item__toggle',
+    );
+    (toggle.element as HTMLButtonElement).click();
+    await nextTick();
+    expect(wrapper.find(".dashboard-list-item__details").exists()).toBe(true);
+
+    await clickButton(wrapper, "Grid");
+    await flushPromises();
+    await clickButton(wrapper, "List");
+    await flushPromises();
+    expect(wrapper.find(".dashboard-list-item__details").exists()).toBe(false);
+    expect(
+      wrapper
+        .find('.dashboard-widget[data-widget-id="recent-activity"] .dashboard-list-item__toggle')
+        .attributes("aria-expanded"),
+    ).toBe("false");
   });
 
   it("reorders hidden cards while editing and keeps the hidden state", async () => {
@@ -1826,7 +1899,7 @@ describe("Dashboard page", () => {
 
   it("falls back to the board grid gap when the target drop frame is empty", async () => {
     mockLayoutData.value = {
-      widgets: createDefaultLayout().map((widget) => ({ ...widget, section: "grid" })),
+      widgets: createDefaultLayout().map((widget) => ({ ...widget, section: "list" })),
       view: "hybrid",
       hybridSections: ["grid", "list"],
     };
@@ -1834,11 +1907,12 @@ describe("Dashboard page", () => {
     try {
       const wrapper = mount(Dashboard, { global: { stubs } });
       await clickButton(wrapper, "Edit dashboard");
-      const grid = wrapper.find("[data-hybrid-section='grid'] .dashboard-grid")
+      const grid = wrapper.find("[data-hybrid-section='list'] .dashboard-grid")
         .element as HTMLElement;
-      const listFrame = wrapper.find("[data-hybrid-section='list'] [data-hybrid-drop-frame='list']")
-        .element as HTMLElement;
-      expect(listFrame.querySelector(".dashboard-grid")).toBeNull();
+      const gridFrame = wrapper.find(
+        "[data-hybrid-section='grid'] [data-hybrid-drop-frame='grid']",
+      ).element as HTMLElement;
+      expect(gridFrame.querySelector(".dashboard-grid")).toBeNull();
       const view = grid.ownerDocument?.defaultView ?? window;
       const originalGetComputedStyle = view.getComputedStyle;
       const getComputedStyleSpy = vi.fn(
@@ -1847,7 +1921,7 @@ describe("Dashboard page", () => {
       view.getComputedStyle =
         getComputedStyleSpy as unknown as typeof view.getComputedStyle;
       try {
-        await dragHybridTo(wrapper, windowEvents, "balance", "grid", "list", 0, {
+        await dragHybridTo(wrapper, windowEvents, "balance", "list", "grid", 0, {
           release: false,
         });
         expect(getComputedStyleSpy).toHaveBeenCalledWith(grid);

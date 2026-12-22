@@ -6,11 +6,11 @@ or keyboard arrows, and visibility is managed on cards and in a categorised Widg
 editing. The Dashboard supports three views — Grid, List and Hybrid — using the same card model.
 Hybrid edit mode supports dragging cards within and between sections, including empty sections.
 
-The dashboard follow-up also adds library status filters, bulk visibility actions and section
-totals; explicit Hybrid Grid/List segmented controls; polite live announcements; small persisted
-settings for the Goal progress and Top categories widgets; a transient save/reset toast with Undo;
-mobile drag auto-scroll; and a deterministic real-browser Playwright harness. These changes are
-implemented in the repository but are not live until deployed.
+The dashboard follow-up adds library status filters, bulk visibility actions and section totals;
+explicit Hybrid Grid/List segmented controls; polite live announcements; small persisted settings
+for the Goal progress and Top categories widgets; a transient save/reset toast with Undo; mobile
+drag auto-scroll; and a deterministic real-browser Playwright harness. It was deployed live on
+21-December-2026 (commits `d4225a2` and `63393d7`).
 
 The earlier adaptive sizing/collision engine has been archived at
 `docs/4-archive/historical/hearthgrid-adaptive-engine.md` and in git commit `b52e88f`. It can be
@@ -50,9 +50,13 @@ interface DashboardWidgetSettings {
 Order is represented by the stored widget array. `DASHBOARD_LAYOUT_VERSION` is `5`. Stored layouts
 also hold `view` (`grid` by default), `hybridSections` (defaulting to `["grid", "list"]`) and an
 optional root `widgetSettings` map keyed by settings-capable widget IDs. Null or absent settings
-values mean Automatic. Legacy fields (`span`, `x`, `y`, `h`) from the previous adaptive engine
-remain optional in the Convex schema so existing documents stay valid; they are ignored and
-stripped on read. Legacy documents without `widgetSettings` read as an empty map.
+values mean Automatic. In the Convex schema and save arguments, `widgetSettings` is validated as
+a string-keyed `record` whose values are a union of `{ goalId: string | null }` and
+`{ category: string | null }`; Convex object validators reject hyphenated field names such as
+`budget-goal`, so the handler still performs strict allow-list and value-shape validation on
+every save. Legacy fields (`span`, `x`, `y`, `h`) from the previous adaptive engine remain optional
+in the Convex schema so existing documents stay valid; they are ignored and stripped on read.
+Legacy documents without `widgetSettings` read as an empty map.
 
 The catalog has 15 widget IDs. The original five are visible by default; the ten newer widgets are
 hidden by default and can be enabled from the Widget library:
@@ -88,6 +92,8 @@ HearthGrid is pure TypeScript with no Vue, DOM or Convex dependencies:
 - `hearthGridMoveBy(items, activeId, direction)` — moves an item by one position.
 - `hearthGridPointToIndex(point, gridRect, metrics, itemCount)` — maps a card centre to a grid slot
   index using columns, gap, card width and card height.
+- `hearthGridListIndexAtPoint(pointY, rows)` — maps a pointer Y position against mixed-height list
+  row bounds to an insertion index, used by List and Hybrid List drag.
 - `HEARTHGRID_AUTOSCROLL_EDGE = 72` and `HEARTHGRID_AUTOSCROLL_MAX_SPEED = 18`.
 - `hearthGridAutoScrollDelta(pointerY, viewportHeight, edgeSize?, maxSpeed?)` — returns a signed
   per-frame scroll delta that is zero in the centre and grows proportionally near the top or bottom
@@ -130,6 +136,12 @@ Unit tests live in `__tests__/utils/hearthgrid.test.ts`.
   - While dragging, the viewport auto-scrolls when the pointer is near the top or bottom edge,
     using `requestAnimationFrame` with speed proportional to edge distance; scrolling stops and
     listeners/timers are cleaned up on drag end, cancellation and unmount.
+  - Grid views use the rich card components; List view and the Hybrid List section use dedicated
+    proper list row components (`app/components/dashboard/list/*`) selected through registry
+    `listComponent`/`listSize` metadata. Rows use fixed default heights (`compact`, `medium` or
+    `large`) and expandable details that are transient and collapse in edit mode. List drag and
+    Hybrid List drops map the pointer against row midpoints with `hearthGridListIndexAtPoint`, and
+    list placeholders match the source widget's list size.
 - Edit toolbar (`DashboardEditToolbar.vue`) provides Widget library (with a hidden-count badge),
   Save, Cancel and Reset to default, plus brief instructions. Save and Reset show a transient
   toast (`Dashboard saved` / `Dashboard reset to default`) with an Undo action that auto-dismisses
@@ -203,6 +215,94 @@ deleted and rejected rows), monthly recurring totals and signed amount formattin
 balance or member contributions card is displayed, so the two widgets reuse one query without
 subscribing on dashboards where both stay hidden.
 
+### 5.1 Widget purpose, page relationship and overlap
+
+The Dashboard is a glanceable household summary and action surface, not a replacement for the
+detailed pages. Each widget should answer one question or prompt one action; pages own full
+histories, filters, editing and exports. Controlled overlap is useful when the Dashboard shows a
+recent slice, a total or a next action that links to the owning page.
+
+| Widget | Dashboard job / user need | Related page or tool | Overlap assessment | Proposed list default |
+|---|---|---|---|---|
+| `balance` | Snapshot of the household's net position: who owes what or settled | `/expenses`, `/analytics` member balances | Snapshot only; the ledger and breakdowns belong on their pages. Keep. | Compact |
+| `monthly-spend` | Current-month approved spending at a glance | `/analytics` | Single headline summary, not a category breakdown (that is `top-categories`). Keep. | Medium |
+| `needs-attention` | Action queue across pending expenses and receipts to verify | `/expenses`, `/receipts` | Cross-page action summary with counts; not a duplicate list. Keep and link to the queues. | Medium |
+| `recent-activity` | Latest household money movements | `/activity` audit log, `/expenses` | Preview only; full audit history belongs on `/activity`. Two-column layout would split chronology, so use width for metadata instead. | Large |
+| `upcoming-bills` | Next recurring outgoings preview | `/recurring` | Preview of the next few bills; management stays on `/recurring`. Keep. | Large |
+| `budget-goal` | Progress on active goals, or one featured goal | `/analytics` goals, `/planning` targets | Preview with a featured-item setting; goal creation and editing stay on their pages. Keep. | Large |
+| `top-categories` | Largest spending categories this month | `/analytics` | Snapshot of category concentration; detailed analysis stays on `/analytics`. Keep. | Large |
+| `member-balances` | Who owes or is owed across shared expenses | `/analytics` member balances | Overlaps `member-contributions` in the household domain but answers a different question (settlement position vs paid totals). Keep; consider a future combined household widget option rather than adding more member summaries. | Medium |
+| `spending-pace` | Current-month spending compared with last month | `/analytics` trends | One-number indicator; charts and comparisons belong on `/analytics`. Keep. | Medium |
+| `quick-actions` | Shortcuts to add an expense, scan a receipt and settle up | Expense dialog, `/receipts`, `/expenses?settle=1` | Does not duplicate a page; it is a launcher for common tasks. Keep. | Large |
+| `receipt-inbox` | Recent receipts and items needing review | `/receipts` | Preview and review prompt; overlaps `needs-attention`'s receipt-review count. Keep but coordinate messaging/linking so review alerts are not duplicated noisily. | Large |
+| `recurring-total` | Monthly-normalised total of active recurring bills | `/recurring` | Different question from `upcoming-bills` (monthly commitment total vs next due dates) though same domain. Keep concise. | Compact |
+| `member-contributions` | How much each member has paid and how many expenses | `/analytics` | Overlaps `/analytics` and `member-balances`; useful alongside balances but a consolidation candidate if both cards feel repetitive to users. | Medium |
+| `uncategorised-expenses` | Cleanup nudge for expenses needing a category | `/expenses` | Unique actionable metric; not duplicated elsewhere. Keep. | Compact |
+| `storage-usage` | Receipt storage used against quota | `/settings` | Operational/admin metric, low daily value for most households; hidden by default is appropriate. Consider surfacing only when approaching quota or for plan/storage management. | Medium |
+
+### 5.2 List items, sizes and progressive disclosure
+
+List mode is now a proper compact list rather than full-width copies of Grid cards. Each registry
+entry defines a `listComponent` under `app/components/dashboard/list/` and a default `listSize`;
+rows share the `DashboardListItem.vue` shell and fixed default heights so mixed row heights remain
+predictable in normal and edit modes:
+
+| Size | Height | Content |
+|---|---|---|
+| `compact` | `4.5rem` (72px) | Title/value line plus optional short single-line meta (truncated) or trailing action |
+| `medium` | `6.25rem` (100px) | Compact plus secondary line, progress bar, small metadata or paired rows |
+| `large` | `9rem` (144px) | Small multi-row preview (up to three rows or paired action/member metrics) |
+
+Current default sizes:
+
+- **Compact:** `balance`, `recurring-total`, `uncategorised-expenses`.
+- **Medium:** `monthly-spend`, `needs-attention`, `member-balances`, `spending-pace`,
+  `member-contributions`, `storage-usage`.
+- **Large:** `recent-activity`, `upcoming-bills`, `budget-goal`, `top-categories`, `quick-actions`,
+  `receipt-inbox`.
+
+- **Expanded details** are a transient user-triggered state, not a default size: the row's explicit
+  expand button (click, Enter or Space) reveals additional detail inside the row and toggles
+  `aria-expanded`. Expansion collapses when entering edit mode, switching views or unmounting; it
+  is not persisted. Rows without additional detail have no expand button.
+- **Edit mode** keeps every row at its fixed size and hides expand controls so HearthGrid drag
+  placeholders and keyboard reordering remain deterministic. `:has(.is-expanded)` allows expanded
+  rows in normal mode to grow to their content height (requires modern `:has()` CSS support); the
+  expanded state also resets if a row stops being expandable.
+- **List-aware drag geometry:** List and Hybrid List drag measure row layout bounds
+  (`offsetTop`/`offsetHeight`, unaffected by preview transform animations) and use
+  `hearthGridListIndexAtPoint` rather than a uniform `cardHeight + gap` formula. List placeholders
+  use the source widget's list size class.
+- **Shared widget view models:** `app/composables/dashboardWidgetViewModels.ts` centralises the
+  data derivation used by both card and list variants (balance, monthly spend, attention counts,
+  recent activity, upcoming bills, goal selection with a shared top-three automatic limit, top
+  categories, member balances/contributions, spending pace, receipt inbox, recurring totals,
+  uncategorised expenses and storage usage) so the two presentations do not drift.
+- **Content use of width:** large rows render richer compact rows (recent activity, bills, goals,
+  categories, receipts), while `quick-actions`, `needs-attention`, member metrics and storage use
+  wide rows for horizontal actions, metadata, progress or paired values. Chronological lists such
+  as `recent-activity` stay single-column and use width for metadata.
+- **Accessibility:** the shell renders an explicit expand/collapse button with `aria-expanded` and
+  `aria-controls`; links and edit actions sit outside the toggle. Row toggle/link/action targets
+  meet 44px on coarse pointers, and edit-mode content remains `inert`.
+
+### 5.3 Customisation model
+
+Customisation should be progressive and constrained; avoid reintroducing resize/collision logic
+or per-item style builders.
+
+| Level | Configurable | Persistence | Not configurable |
+|---|---|---|---|
+| Dashboard | View (Grid/List/Hybrid), widget order, Hybrid section order, default list density (planned), save/reset/undo | Existing layout document; density would be a validated layout field | Free-form canvas, card coordinates, custom themes |
+| List section | Section order, density override (planned), section membership | Layout document | Arbitrary per-section layout builders |
+| Card / widget | Visibility, section, order, per-widget list size override (planned), featured goal/category settings; future widget-specific filters | `visible`, `section`, optional `widgetSettings`, future validated preferences | Resize handles, arbitrary colours or per-card HTML |
+| List item | Expand/collapse transient detail | Not persisted (session UI state) | Per-item styling, saved expansion, per-item ordering |
+| Global | Currency, date format, notification preferences, theme in Settings | Existing user/organisation settings | Dashboard-specific overrides of global account settings |
+
+Defaults should be sensible for the majority of households: the original five widgets remain
+shown in the mixed default layout; richer widgets use larger list defaults; and every extra option
+must earn its place without turning the Widget library into a layout designer.
+
 ## 6. State and persistence
 
 `app/utils/dashboardLayout.ts` provides:
@@ -217,7 +317,8 @@ subscribing on dashboards where both stay hidden.
 - `toggleDashboardWidgetVisibility(layout, widgetId)`
 - `moveHybridSectionOrder(order, section, direction)`
 - Widget settings helpers: `createDefaultDashboardWidgetSettings`,
-  `cloneDashboardWidgetSettings`, `normalizeDashboardWidgetSettings` (tolerant read/legacy merge),
+  `cloneDashboardWidgetSettings`, `serializeDashboardWidgetSettings` (converts the typed map to
+  the stored record shape), `normalizeDashboardWidgetSettings` (tolerant read/legacy merge),
   `validateDashboardWidgetSettings` (strict save validation) and `setDashboardWidgetSetting`.
 
 `useDashboardLayout.ts` exposes draft edit state and actions:
@@ -228,8 +329,9 @@ subscribing on dashboards where both stay hidden.
 
 Convex:
 - `dashboardLayouts.widgets` stores `{ widgetId, visible, section }` entries plus `view`,
-  `hybridSections` and an optional root `widgetSettings` map; legacy optional geometry fields
-  remain in `convex/schema.ts`.
+  `hybridSections` and an optional root `widgetSettings` record; legacy optional geometry fields
+  remain in `convex/schema.ts`. The save mutation accepts the same record-shaped
+  `widgetSettings` validator, and persistence uses `serializeDashboardWidgetSettings`.
 - Validation rejects empty/excessive lists, malformed entries, unknown IDs, duplicate IDs, invalid
   visibility, invalid sections, invalid views, invalid hybrid section orders and malformed or
   unknown `widgetSettings` maps; settings values must be null or non-empty strings within the
@@ -248,10 +350,15 @@ Convex:
 
 Key classes in `app/assets/css/base.css`:
 
-- `.dashboard-grid` / `.dashboard-grid--list` — three-column or single-column uniform grid with
-  fixed standard row height.
-- `.dashboard-widget` — uniform card wrapper.
-- `.dashboard-grid-placeholder` — uniform drop placeholder.
+- `.dashboard-grid` / `.dashboard-grid--list` — three-column grid of uniform cards or single-column
+  list of fixed-height rows; root tokens define compact/medium/large list row heights.
+- `.dashboard-widget` — uniform card/list row wrapper.
+- `.dashboard-widget--list-size-compact|medium|large` — sets each list row height variable.
+- `.dashboard-grid-placeholder` / `.dashboard-grid-placeholder--list-*` — card or sized list drop
+  placeholder.
+- `.dashboard-list-item*` — proper list row shell, summary rows, progress, expand toggle, details,
+  actions and links; titles and meta clamp to one line and coarse pointers keep compact padding
+  comfortable for 44px controls.
 - `.dashboard-widget--dragging` — fixed floating card following the pointer.
 - `.dashboard-widget--hidden` — dashed hidden card state while editing.
 - `.dashboard-widget__action-button` — edit-mode action button styling for visibility, section and
@@ -277,6 +384,11 @@ Key classes in `app/assets/css/base.css`:
 - Visibility toggles are buttons with accessible labels (`Hide <Title>` / `Show <Title>`), section
   controls describe their target, settings buttons are labelled (`Widget settings for <Title>`),
   and hidden cards have a visible text badge so state is not conveyed by colour alone.
+- List rows expose one expand/collapse button per expandable row with `aria-expanded`, a matching
+  `aria-controls` while expanded, and a labelled name (`Expand <Title> details` /
+  `Collapse <Title> details`), plus a labelled footer arrow link. List details are hidden in edit
+  mode. Row titles truncate safely on narrow widths, and expanded content remains keyboard
+  reachable in normal mode while row details do not move focus on collapse.
 - Edit toolbar uses a labelled section; focus moves into it on entering edit mode and back to Edit
   dashboard on exit.
 - A visually hidden `role="status" aria-live="polite" aria-atomic="true"` region announces
@@ -307,7 +419,8 @@ Key classes in `app/assets/css/base.css`:
 
 ## 9. Testing
 
-- `__tests__/utils/hearthgrid.test.ts` — pure reorder, slot-index and auto-scroll delta helpers.
+- `__tests__/utils/hearthgrid.test.ts` — pure reorder, slot-index, mixed-height list row indexing
+  and auto-scroll delta helpers.
 - `__tests__/utils/dragAutoScroll.test.ts` — rAF scheduling, edge scrolling, centre stop,
   `onScroll` preview callback, `stop()` cancellation, fallback viewport height and missing browser
   API guards.
@@ -331,11 +444,14 @@ Key classes in `app/assets/css/base.css`:
   switching, hybrid section movement and ordering, Widget library controls, live announcements
   (including repeated messages), widget settings modal interaction, save/reset failures, toast
   auto-dismiss/timer cleanup, duplicate-save guard and undo.
-- `__tests__/components/dashboardWidgets.test.ts` — registry categories, all 15 widget states and
-  links, Goal progress and Top categories settings and fallbacks, Widget library search,
-  category/status filters and scoped counts, bulk actions and disabled states, section/pattern
-  totals, segmented Hybrid controls with `aria-pressed`, pattern indicators, toggle/close and
-  filter reset behaviour, settings modal and settings prop passing on cards.
+- `__tests__/components/dashboardWidgets.test.ts` — registry categories/list metadata, all 15
+  card widget states and links, Goal progress and Top categories settings and fallbacks, Widget
+  library search, category/status filters and scoped counts, bulk actions and disabled states,
+  section/pattern totals, segmented Hybrid controls with `aria-pressed`, pattern indicators,
+  toggle/close and filter reset behaviour, settings modal and settings prop passing on cards.
+  List widget coverage exercises the shared row shell (expansion, `aria-expanded`, edit-mode
+  collapse), size classes in `DashboardWidgetGrid`, all 15 list row components, representative
+  expandable details, error/empty states, loading meta, pluralised links and actions.
 - Real-browser coverage uses Playwright with a deterministic Vite harness in `e2e/harness/` that
   stubs composables and Convex/Clerk dependencies and renders the real dashboard components. It
   does not depend on production credentials and binds only to loopback. The harness uses local
@@ -351,17 +467,24 @@ Key classes in `app/assets/css/base.css`:
   Hybrid dragging including an empty target section, cancelling a cross-section drag via Escape
   and pointercancel, moving a card with the library segmented control, library status/bulk
   actions, the settings modal (mounted with the same `v-if` + `:is-open="true"` pattern as the
-  page) and real-browser drag auto-scroll in both Grid and Hybrid views. Normal `npm test` stays
-  Vitest-only so it does not require a browser binary.
+  page), proper list row rendering and expansion in List and Hybrid List sections, mixed-height
+  list drag reordering, 15-row fixed-height fit on desktop and narrow touch layouts, and
+  real-browser drag auto-scroll in Grid and Hybrid views. Normal `npm test` stays Vitest-only so
+  it does not require a browser binary.
 
 ## 10. Future work
 
 Priorities for TallyDuo are tracked in `docs/2-development/roadmap.md`:
 
-- Implemented in the dashboard follow-up (pending deployment, not yet live): cross-section Hybrid
-  drag, library status filters/bulk actions/totals and segmented controls, live announcements,
+- Deployed live in the dashboard follow-up on 21-December-2026 (commits `d4225a2` and `63393d7`;
+  implementation, security and test coverage reviews all passed): cross-section Hybrid drag,
+  library status filters/bulk actions/totals and segmented controls, live announcements,
   per-widget settings for Goal progress and Top categories, save/reset toast with Undo, drag
   auto-scroll, coarse-pointer touch targets and the deterministic Playwright harness.
+- Implemented in the working tree (pending review and deployment): proper compact List rows with
+  registry default sizes, shared `DashboardListItem` shell, expandable details, list-aware drag
+  geometry and list widget/E2E coverage. Persisted per-widget list size overrides and list density
+  controls remain a future customisation step.
 - Remaining Priority 1: cross-browser/device verification (Chrome, Safari, Firefox, iOS Safari and
   Android Chrome), content-fit review for all 15 cards, broader touch-device editing checks and
   visual polish for drop states.

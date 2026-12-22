@@ -1,28 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { useExpenses } from "~/composables/useExpenses";
-import { useDashboardWidgetData } from "~/composables/useDashboardWidgetData";
 import Icon from "~/components/Icon.vue";
+import { useUncategorisedExpensesWidgetModel } from "~/composables/dashboardWidgetViewModels";
 import { formatCurrency } from "~/utils/formatting";
-import { getUncategorisedExpenses } from "~/utils/dashboardMetrics";
 
-const shared = useDashboardWidgetData();
-const { data: expenses, isLoading: expensesLoading } = shared?.expenses ?? useExpenses();
-
-const isLoading = computed(() => Boolean(expensesLoading?.value));
-const uncategorised = computed(() =>
-  getUncategorisedExpenses(
-    (expenses.value || []) as Array<{
-      date: string;
-      amount: number;
-      category?: string;
-      deletedAt?: number;
-    }>,
-  ),
-);
-const total = computed(() =>
-  uncategorised.value.reduce((sum, expense) => sum + expense.amount, 0),
-);
+const { isLoading, uncategorised, total } = useUncategorisedExpensesWidgetModel();
 </script>
 
 <template>

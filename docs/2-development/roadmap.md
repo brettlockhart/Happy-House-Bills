@@ -1,8 +1,8 @@
 # Implementation Roadmap
 
 **Project:** TallyDuo
-**Status:** Active — Phase 1 complete; Phases 3–5 expansion complete; D28/D29 implemented; HearthGrid expanded widget catalog and hybrid layout live; dashboard follow-up implemented in working tree pending deployment
-**Last updated:** 21-December-2026
+**Status:** Active — Phase 1 complete; Phases 3–5 expansion complete; D28/D29 implemented; HearthGrid expanded widget catalog, hybrid layout and dashboard follow-up deployed live; proper List presentation implemented in working tree
+**Last updated:** 22-December-2026
 
 Phases are sequential and build on one another. Each phase ends with a concrete milestone
 before the next begins. All work follows the doc lifecycle (`01-draft` → `02-in-progress` →
@@ -229,7 +229,11 @@ groups cards into reorderable Grid cards and List cards sections. The earlier ad
 resize/collision engine is archived at `docs/4-archive/historical/hearthgrid-adaptive-engine.md`
 (git commit `b52e88f`) and will only be developed separately if an advanced grid is needed later.
 
-#### Implemented in dashboard follow-up (pending deployment, not yet live)
+#### Deployed in dashboard follow-up (live 21-December-2026)
+
+Deployed live on 21-December-2026 in commits `d4225a2` and `63393d7` to Convex production and dev
+deployments and to Cloudflare Pages. Implementation, security and test coverage reviews all
+passed after remediation.
 
 - **Cross-section Hybrid drag:** drag cards within and between Grid/List sections, including empty
   sections used as drop targets; Escape/pointer cancel/window blur restores order and section.
@@ -237,16 +241,17 @@ resize/collision engine is archived at `docs/4-archive/historical/hearthgrid-ada
   all with disabled states and counts, section/pattern totals and explicit Hybrid Grid/List
   segmented controls with `aria-pressed`.
 - **Accessibility announcements:** polite visually hidden live region for card/library visibility,
-  section moves, bulk actions, save/reset and undo.
-- **Per-widget settings:** persisted optional `widgetSettings` map for Goal progress (featured
+  section moves, bulk actions, save/reset and undo, including inside the Widget library modal.
+- **Per-widget settings:** persisted optional `widgetSettings` record for Goal progress (featured
   active goal) and Top categories (featured category), with validation, legacy migration, reset
   clearing and draft Apply/Cancel.
 - **Save feedback and undo:** transient saved/reset toast with Undo through the persistence path;
   new action replaces the toast and timers/listeners clean up on unmount.
 - **Mobile polish and real-browser tests:** drag auto-scroll with pure delta helper, coarse-pointer
   44px targets, deterministic Playwright harness and `npm run test:e2e` covering Grid drag, Hybrid
-  cross-section drag, empty-section drop, library segment move and cancellation.
-- **Layout version 5:** `widgetSettings` schema support and tests.
+  cross-section drag, empty-section drop, library segment move, cancellation and auto-scroll in
+  both views.
+- **Layout version 5:** `widgetSettings` record schema, runtime strict validation and tests.
 
 #### Priority 1 — Remaining highest value for TallyDuo
 
@@ -263,6 +268,15 @@ resize/collision engine is archived at `docs/4-archive/historical/hearthgrid-ada
 - **Interaction edge-case tests:** cover nested scroll containers, rapid reordering, lost pointer
   capture/window blur, keyboard card reordering, on-card visibility toggles, Widget library filters
   and visibility changes through save/load.
+
+#### Implemented in working tree (pending review and deployment)
+
+- **Proper List presentation and list item sizes:** List and Hybrid List rows now use dedicated
+  compact row components with registry default sizes (`compact`: 3.5rem, `medium`: 6rem,
+  `large`: 9rem), shared expandable row shell and transient details that collapse in edit mode.
+  Mixed-height list drag uses `hearthGridListIndexAtPoint`; widget purpose, page overlap and
+  customisation boundaries are documented in `docs/hearthgrid.md` §5.1–5.3. Persisted list size or
+  density overrides remain future customisation work.
 
 #### Priority 2 — Useful TallyDuo capabilities
 
@@ -282,11 +296,44 @@ resize/collision engine is archived at `docs/4-archive/historical/hearthgrid-ada
 
 ### Other Future Improvements
 
-- **CSS token prefix rename (TallyDuo):** The `--hhb-*` custom-property prefix (and the
-  matching `hhb-` class prefix) predates the TallyDuo name and comes from an earlier project
-  name. Consider renaming it to something relevant such as `--td-*` / `td-*` in a dedicated
-  mechanical refactor across `tokens.css`, `base.css`, component styles and tests, updating
-  the design guide at the same time.
+- **User/subscriber help tool (plan and build):** We need to plan and build an in-app help tool
+  for subscribers. Discovery should cover a searchable help centre/FAQ, contextual help links on
+  pages, widgets, empty states and error states, onboarding guidance, command palette integration
+  and accessibility. Content ownership, article structure, versioning and how help keeps pace with
+  releases must be agreed before implementation.
+- **Support tool, path and integration (discuss):** Discuss the support path for subscribers:
+  where users ask for help, how they report bugs or feedback from inside the app, and how support
+  receives household/account context safely. Consider a contact form or ticketing integration,
+  optional email/chat integration, error-triggered reporting, privacy/consent, plan-based support
+  expectations and how support links from the help tool and error states.
+- **Production deployment configuration hardening:** A production preflight (`npm run deploy:preflight`, `scripts/preflight-production.ts`) now rejects missing/non-HTTPS/development Convex URLs, test Clerk keys, dev deployment flags and enabled auth/dev bypasses; CI deploy-nuxt now passes production public build variables to the Nuxt build and uses `wrangler pages deploy dist`. Remaining before promoting: provision the production Convex/Convex deploy key and live Clerk secrets in CI, verify the Cloudflare production build uses those values, and re-deploy/validate production auth and data isolation. Also consider bounding or summarising `listReceipts` server-side for dashboard use so large households do not collect and resolve all receipt data just to show 3–6 rows.
+- **Expense exemptions and responsibility scoping (out of scope for the dashboard task):**
+  Explore a feature that allows the creator of a spending/planning feature and general expenses to
+  exempt one or more individuals from specific expenses so they do not owe money for those
+  exemptions. Also explore allowing specific individuals or groups of individuals (if a grouping
+  model exists or is introduced) to be responsible only for specific expenses. Both features are
+  valuable if they do not conflict. Before building, define how exemptions and responsibility
+  rules interact, how they affect splits, balances, settlements, analytics, goals/planning
+  targets, duplicated expenses, audit/history and permissions, and whether rules apply per
+  expense, category, recurring item or plan. This is a separate product spec, not part of the
+  Dashboard list work.
+- **Notification flows, pages and tools:** Address the notification experience end to end. The
+  `NotificationBell.vue` footer links to `/notifications`, but no `/notifications` page exists,
+  and its `openPreferences` event is not handled by `app/layouts/default.vue` even though
+  `NotificationPreferencesModal.vue` exists and is currently unused. The Settings page also has a
+  separate notification preferences form. Plan and agree:
+  - a full **View all notifications** page (all/unread filters, read/unread state, mark all read,
+    history/pagination, empty/loading/error states, deep links to expenses/settlements/invites);
+  - one authoritative **Notification preferences** path/UI, wiring the bell action and unifying the
+    modal, Settings section and D22 preference controls rather than maintaining duplicates;
+  - synchronised push/email/in-app preference behaviour, quiet hours and immediate preference
+    updates, plus badge/panel live behaviour, accessibility, keyboard/touch targets and mobile
+    layout.
+- **CSS token prefix rename (TallyDuo):** The `--hhb-*` custom-property prefix (and the matching
+  `hhb-` class prefix) predates the TallyDuo name and comes from an earlier project name.
+  Consider renaming it to something relevant such as `--td-*` / `td-*` in a dedicated mechanical
+  refactor across `tokens.css`, `base.css`, component styles and tests, updating the design guide
+  at the same time.
 
 ---
 

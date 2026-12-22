@@ -1,26 +1,10 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import {
-  useDashboardMemberBalances,
-  useMemberBalances,
-  type MemberBalanceEntry,
-} from "~/composables/useMemberBalances";
 import Icon from "~/components/Icon.vue";
+import { useMemberBalancesWidgetModel } from "~/composables/dashboardWidgetViewModels";
 import { formatCurrency } from "~/utils/formatting";
 
-const balancesQuery = useDashboardMemberBalances() ?? useMemberBalances();
-const isLoading = computed(() => balancesQuery.isLoading.value);
-const errorMessage = computed(() => balancesQuery.error.value?.message ?? null);
-const isPaidPlanError = computed(() => /paid subscription/i.test(errorMessage.value ?? ""));
-
-const contributions = computed<MemberBalanceEntry[]>(() => {
-  const data = balancesQuery.data.value as { balances?: unknown } | null | undefined;
-  if (!data || !Array.isArray(data.balances)) return [];
-  return (data.balances as MemberBalanceEntry[])
-    .slice()
-    .sort((first, second) => second.totalSpent - first.totalSpent)
-    .slice(0, 3);
-});
+const { isLoading, errorMessage, isPaidPlanError, contributions } =
+  useMemberBalancesWidgetModel();
 </script>
 
 <template>

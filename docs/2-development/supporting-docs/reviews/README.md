@@ -30,7 +30,7 @@ All reviews are complete for D1–D16. The following slices have been promoted t
 |-------|------|----------|---------|-----------|---------------|
 | D30 — Per-Membership User Preferences | Uncommitted work | — | Awaiting review | 12-December-2026 | 13-December-2026 |
 | D31 — Receipt Storage Quota & Data Portability | Uncommitted work | — | Awaiting review | 13-December-2026 | 13-December-2026 |
-| Dashboard follow-up — cross-section drag, library controls, widget settings, undo and polish | Uncommitted work | big-review | Fixes applied — awaiting re-review | 21-December-2026 | 21-December-2026 |
+| Dashboard proper List presentation and list sizes | Uncommitted work | big-review | Fixes applied — awaiting re-review (production config note open) | 22-December-2026 | 22-December-2026 |
 
 
 ## Completed Reviews
@@ -98,6 +98,10 @@ All reviews are complete for D1–D16. The following slices have been promoted t
 | D31 — Receipt Storage Quota & Data Portability | Test Coverage | test-engineer | Pass (re-review: false positives fixed, SC-13 added; 22 tests) | 13-December-2026 |
 | D31 — Receipt Storage Quota & Data Portability | Spec | spec-reviewer | Pass (CHANGES-REQUIRED → fixed) | 13-December-2026 |
 | D31 — Receipt Storage Quota & Data Portability | Security (spec-level) | security-engineer | Pass (SC-1–SC-15 added) | 13-December-2026 |
+| Dashboard follow-up — cross-section drag, library controls, widget settings, undo and polish | Implementation | implementation-reviewer | Pass (re-review: Modal mounted-open regression fixed and certified) | 21-December-2026 |
+| Dashboard follow-up — cross-section drag, library controls, widget settings, undo and polish | Security | security-engineer | Pass (no blocking/minor issues; informational notes accepted) | 21-December-2026 |
+| Dashboard follow-up — cross-section drag, library controls, widget settings, undo and polish | Test Coverage | test-engineer | Pass (re-review: 160 focused tests; 104 files / 1570 tests total, 10 E2E) | 21-December-2026 |
+| Dashboard follow-up — cross-section drag, library controls, widget settings, undo and polish | Deployment | maintainer | Deployed live to Convex prod/dev and Cloudflare Pages (`d4225a2`, `63393d7`) | 21-December-2026 |
 
 ## Review Process
 

@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from "vue";
 import DashboardWidgetGrid from "~/components/dashboard/DashboardWidgetGrid.vue";
-import { hearthGridPointToIndex } from "~/utils/hearthgrid";
+import {
+  getDashboardWidgetDefinition,
+  type DashboardListSize,
+} from "~/components/dashboard/registry";
+import {
+  hearthGridListIndexAtPoint,
+  hearthGridPointToIndex,
+} from "~/utils/hearthgrid";
 import { createDragAutoScroller } from "~/utils/dragAutoScroll";
 import {
   DASHBOARD_HYBRID_SECTIONS,
@@ -132,6 +139,13 @@ function floatingFor(sectionId: DashboardHybridSection): DashboardWidgetLayout |
   return widget;
 }
 
+function placeholderListSizeFor(sectionId: DashboardHybridSection): DashboardListSize | null {
+  const state = dragState.value;
+  const widget = floatingWidget.value;
+  if (!state || !widget || state.targetSection !== sectionId) return null;
+  return getDashboardWidgetDefinition(widget.widgetId).listSize;
+}
+
 function showGridFor(sectionId: DashboardHybridSection): boolean {
   if (previewWidgetsFor(sectionId).length > 0) return true;
   if (placeholderIndexFor(sectionId) !== null) return true;
@@ -183,6 +197,20 @@ function readGap(element: HTMLElement): number {
   }
 }
 
+function listRowBounds(frame: HTMLElement): Array<{ top: number; height: number }> {
+  const frameRect = frame.getBoundingClientRect();
+  return Array.from(
+    frame.querySelectorAll<HTMLElement>(
+      ".dashboard-widget[data-widget-id]:not([data-floating])",
+    ),
+  )
+    .map((element) => ({
+      top: frameRect.top + element.offsetTop,
+      height: element.offsetHeight,
+    }))
+    .filter((row) => row.height > 0);
+}
+
 function findDropFrame(x: number, y: number): HTMLElement | null {
   const root = rootRef.value;
   if (!root) return null;
@@ -213,18 +241,23 @@ function updateDragPreview(clientX: number, clientY: number) {
   const remaining = sectionWidgets(section).filter(
     (widget) => widget.widgetId !== state.widgetId,
   );
-  const rect = frame.getBoundingClientRect();
-  const targetIndex = hearthGridPointToIndex(
-    { x: centerX, y: centerY },
-    { left: rect.left, top: rect.top, width: rect.width },
-    {
-      columns: columnsForSection(section),
-      gap: readGap(frame),
-      cardWidth: state.cardWidth,
-      cardHeight: state.cardHeight,
-    },
-    remaining.length + 1,
-  );
+  let targetIndex: number;
+  if (section === "list") {
+    targetIndex = hearthGridListIndexAtPoint(centerY, listRowBounds(frame));
+  } else {
+    const rect = frame.getBoundingClientRect();
+    targetIndex = hearthGridPointToIndex(
+      { x: centerX, y: centerY },
+      { left: rect.left, top: rect.top, width: rect.width },
+      {
+        columns: columnsForSection(section),
+        gap: readGap(frame),
+        cardWidth: state.cardWidth,
+        cardHeight: state.cardHeight,
+      },
+      remaining.length + 1,
+    );
+  }
   state.targetSection = section;
   state.targetIndex = Math.max(0, Math.min(remaining.length, targetIndex));
 }
@@ -428,6 +461,7 @@ onBeforeUnmount(() => {
             :show-section-toggle="true"
             :coordinate-drag="true"
             :placeholder-index="placeholderIndexFor(sectionId)"
+            :placeholder-list-size="placeholderListSizeFor(sectionId)"
             :floating-widget="floatingFor(sectionId)"
             :floating-style="floatingStyle"
             :widget-settings="props.widgetSettings"
@@ -511,6 +545,10 @@ onBeforeUnmount(() => {
   border-radius: var(--hhb-radius);
   transition: outline-color var(--hhb-transition, 150ms ease),
     background var(--hhb-transition, 150ms ease);
+}
+
+.dashboard-hybrid__section[data-hybrid-section="list"] .dashboard-hybrid__drop-frame {
+  min-height: var(--hhb-dashboard-list-row-height-medium, 6rem);
 }
 
 .dashboard-hybrid__drop-frame.is-drag-over {

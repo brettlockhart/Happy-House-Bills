@@ -1,43 +1,16 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { useExpenses } from "~/composables/useExpenses";
-import { useDashboardWidgetData } from "~/composables/useDashboardWidgetData";
 import Icon from "~/components/Icon.vue";
+import { useTopCategoriesWidgetModel } from "~/composables/dashboardWidgetViewModels";
 import { formatCurrency } from "~/utils/formatting";
-import {
-  getMonthlyCategorySpending,
-  getTopSpendingCategories,
-} from "~/utils/dashboardMetrics";
 import type { DashboardTopCategoriesSettings } from "~~/convex/functions/dashboardWidgets";
 
 const props = defineProps<{
   settings?: DashboardTopCategoriesSettings | null;
 }>();
 
-const shared = useDashboardWidgetData();
-const { data: expenses, isLoading: expensesLoading } = shared?.expenses ?? useExpenses();
-
-const isLoading = computed(() => Boolean(expensesLoading?.value));
-const expenseList = computed(
-  () =>
-    (expenses.value || []) as Array<{
-      date: string;
-      amount: number;
-      status?: string;
-      category?: string;
-    }>,
+const { isLoading, selectedCategory, categories } = useTopCategoriesWidgetModel(
+  () => props.settings,
 );
-const selectedCategory = computed(() => props.settings?.category?.trim() ?? "");
-const categories = computed(() => {
-  if (!selectedCategory.value) {
-    return getTopSpendingCategories(expenseList.value);
-  }
-  const selected = selectedCategory.value.toLowerCase();
-  const match = getMonthlyCategorySpending(expenseList.value).find(
-    (category) => category.category.toLowerCase() === selected,
-  );
-  return match ? [match] : [];
-});
 </script>
 
 <template>

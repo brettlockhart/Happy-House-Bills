@@ -1,38 +1,17 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { useGoals } from "~/composables/useGoals";
 import Icon from "~/components/Icon.vue";
+import {
+  progressLabel,
+  progressWidth,
+  useBudgetGoalWidgetModel,
+} from "~/composables/dashboardWidgetViewModels";
 import type { DashboardBudgetGoalSettings } from "~~/convex/functions/dashboardWidgets";
 
 const props = defineProps<{
   settings?: DashboardBudgetGoalSettings | null;
 }>();
 
-const { activeGoals, isLoading } = useGoals();
-
-const automaticGoals = computed(() =>
-  [...activeGoals.value]
-    .sort((first, second) => second.progressPercent - first.progressPercent)
-    .slice(0, 3),
-);
-
-const selectedGoal = computed(() => {
-  const goalId = props.settings?.goalId;
-  if (!goalId) return null;
-  return activeGoals.value.find((goal) => goal._id === goalId) ?? null;
-});
-
-const goals = computed(() => (selectedGoal.value ? [selectedGoal.value] : automaticGoals.value));
-
-function progressLabel(progress: number): string {
-  if (progress >= 100) return "100%";
-  if (progress >= 1) return `${Math.round(progress)}%`;
-  return "<1%";
-}
-
-function progressWidth(progress: number): string {
-  return `${Math.max(0, Math.min(100, progress))}%`;
-}
+const { isLoading, goals } = useBudgetGoalWidgetModel(() => props.settings);
 </script>
 
 <template>

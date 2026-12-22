@@ -67,7 +67,7 @@ test("dragging a card moves it to another hybrid section", async ({ page }) => {
   await page.mouse.down();
   await page.mouse.move(
     targetBox.x + targetBox.width / 2,
-    targetBox.y + 120,
+    targetBox.y + 24,
     { steps: 12 },
   );
   await expect(
@@ -77,7 +77,7 @@ test("dragging a card moves it to another hybrid section", async ({ page }) => {
   if (!currentListBox) throw new Error("Unable to re-measure hybrid target bounds");
   await page.mouse.move(
     currentListBox.x + currentListBox.width / 2,
-    currentListBox.y + 120,
+    currentListBox.y + 24,
     { steps: 4 },
   );
   await page.mouse.up();
@@ -233,6 +233,24 @@ test("opens settings and features a selected goal", async ({ page }) => {
   await expect(page.locator('[data-widget-id="budget-goal"]')).not.toContainText("Holiday fund");
 });
 
+test("renders proper list rows in the hybrid List section and expands details", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 2200 });
+  await page.goto("/?view=hybrid");
+
+  const recentRow = page.locator(
+    '[data-hybrid-section="list"] [data-widget-id="recent-activity"]',
+  );
+  const toggle = recentRow.locator(".dashboard-list-item__toggle");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(recentRow.locator(".dashboard-list-item__details")).toHaveCount(0);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(recentRow.locator(".dashboard-list-item__details")).toContainText("Travel");
+  const expandedBox = await recentRow.locator(".dashboard-list-item").boundingBox();
+  expect(expandedBox?.height ?? 0).toBeGreaterThan(144);
+});
+
 test("auto-scrolls while dragging near the viewport edge and stops on cancel", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   await page.goto("/");
@@ -258,6 +276,92 @@ test("auto-scrolls while dragging near the viewport edge and stops on cancel", a
   await page.waitForTimeout(150);
   expect(await page.evaluate(() => window.scrollY)).toBe(scrollAfterCancel);
   await page.mouse.up();
+});
+
+test("renders proper list rows in List view and expands details", async ({ page }) => {
+  await page.goto("/?view=list");
+
+  await expect(page.locator(".dashboard-list-item")).toHaveCount(5);
+  await expect(page.locator('[data-widget-id="balance"] .dashboard-list-item')).toHaveClass(
+    /dashboard-list-item--compact/,
+  );
+  await expect(
+    page.locator('[data-widget-id="recent-activity"] .dashboard-list-item'),
+  ).toHaveClass(/dashboard-list-item--large/);
+  await expect(page.locator(".dashboard-list-item__details")).toHaveCount(0);
+
+  const toggle = page.locator(
+    '[data-widget-id="recent-activity"] .dashboard-list-item__toggle',
+  );
+  await expect(toggle).toHaveAttribute("aria-label", "Expand Recent activity details");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    page.locator('[data-widget-id="recent-activity"] .dashboard-list-item__details'),
+  ).toContainText("Travel");
+
+  await enterEditMode(page);
+  await expect(page.locator(".dashboard-list-item")).toHaveCount(15);
+  await expect(page.locator(".dashboard-list-item__details")).toHaveCount(0);
+  await expect(page.locator(".dashboard-list-item__toggle")).toHaveCount(0);
+});
+
+test("pointer dragging reorders list rows with mixed heights", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1200 });
+  await page.goto("/?view=list");
+  await enterEditMode(page);
+
+  const source = page.locator('.dashboard-widget[data-widget-id="balance"]');
+  const target = page.locator('.dashboard-widget[data-widget-id="needs-attention"]');
+  const sourceBox = await source.boundingBox();
+  const targetBox = await target.boundingBox();
+  if (!sourceBox || !targetBox) throw new Error("Unable to measure list reorder bounds");
+  await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    targetBox.x + targetBox.width / 2,
+    targetBox.y + targetBox.height * 0.75,
+    { steps: 10 },
+  );
+  await expect(page.locator(".dashboard-grid-placeholder")).toBeVisible();
+  await page.mouse.up();
+
+  const order = await widgetIds(page, ".dashboard-grid");
+  expect(order.slice(0, 4)).toEqual([
+    "monthly-spend",
+    "needs-attention",
+    "balance",
+    "recent-activity",
+  ]);
+});
+
+test("keeps all list row content within fixed heights on desktop and narrow touch layouts", async ({
+  browser,
+}) => {
+  const layouts = [
+    { viewport: { width: 1280, height: 1200 }, hasTouch: false },
+    { viewport: { width: 320, height: 800 }, hasTouch: true },
+  ];
+  for (const layout of layouts) {
+    const context = await browser.newContext({
+      ...layout,
+      baseURL: "http://127.0.0.1:4174",
+    });
+    const page = await context.newPage();
+    await page.goto("/?view=list");
+    await enterEditMode(page);
+    const overflows = await page.locator(".dashboard-list-item").evaluateAll((elements) =>
+      elements
+        .map((element) => ({
+          title:
+            element.querySelector(".dashboard-list-item__title")?.textContent?.trim() ?? "",
+          overflow: element.scrollHeight - element.clientHeight,
+        }))
+        .filter((item) => item.overflow > 1),
+    );
+    expect(overflows).toEqual([]);
+    await context.close();
+  }
 });
 
 test("auto-scrolls and updates the hybrid placeholder during a Hybrid drag", async ({ page }) => {

@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import Icon from "~/components/Icon.vue";
-import { getDashboardWidgetDefinition } from "~/components/dashboard/registry";
 import {
+  getDashboardWidgetDefinition,
+  type DashboardListSize,
+} from "~/components/dashboard/registry";
+import {
+  hearthGridListIndexAtPoint,
   hearthGridMoveToIndex,
   hearthGridPointToIndex,
 } from "~/utils/hearthgrid";
@@ -55,6 +59,7 @@ const props = withDefaults(defineProps<{
   placeholderIndex?: number | null;
   floatingWidget?: DashboardWidgetLayout | null;
   floatingStyle?: Record<string, string | number> | null;
+  placeholderListSize?: DashboardListSize | null;
   widgetSettings?: DashboardWidgetSettings;
 }>(), {
   layout: "grid",
@@ -64,6 +69,7 @@ const props = withDefaults(defineProps<{
   placeholderIndex: null,
   floatingWidget: null,
   floatingStyle: null,
+  placeholderListSize: null,
   widgetSettings: () => ({}),
 });
 
@@ -167,15 +173,48 @@ function widgetTitle(widgetId: DashboardWidgetId): string {
   return getDashboardWidgetDefinition(widgetId).title;
 }
 
+function widgetComponent(widgetId: DashboardWidgetId) {
+  const definition = getDashboardWidgetDefinition(widgetId);
+  return props.layout === "list" ? definition.listComponent : definition.component;
+}
+
 function widgetComponentProps(widgetId: DashboardWidgetId): Record<string, unknown> {
+  const componentProps: Record<string, unknown> = {};
+  if (props.layout === "list") {
+    componentProps.editMode = props.editMode;
+  }
   if (widgetId === "budget-goal") {
-    return { settings: props.widgetSettings?.["budget-goal"] ?? null };
+    componentProps.settings = props.widgetSettings?.["budget-goal"] ?? null;
   }
   if (widgetId === "top-categories") {
-    return { settings: props.widgetSettings?.["top-categories"] ?? null };
+    componentProps.settings = props.widgetSettings?.["top-categories"] ?? null;
   }
-  return {};
+  return componentProps;
 }
+
+function widgetClasses(widget: DashboardWidgetLayout, floating: boolean) {
+  const definition = getDashboardWidgetDefinition(widget.widgetId);
+  return {
+    "dashboard-widget--editing": props.editMode,
+    "dashboard-widget--dragging": floating || isFloatingSource(widget.widgetId),
+    "dashboard-widget--hidden": props.editMode && !widget.visible,
+    "dashboard-widget--list": props.layout === "list",
+    [`dashboard-widget--list-size-${definition.listSize}`]: props.layout === "list",
+  };
+}
+
+const placeholderListSize = computed<DashboardListSize | null>(() => {
+  if (props.layout !== "list") return null;
+  if (props.coordinateDrag) return props.placeholderListSize ?? null;
+  const state = dragState.value;
+  return state ? getDashboardWidgetDefinition(state.widgetId).listSize : null;
+});
+
+const placeholderClass = computed(() =>
+  placeholderListSize.value
+    ? `dashboard-grid-placeholder--list-${placeholderListSize.value}`
+    : undefined,
+);
 
 function setBodyClass(className: string, active: boolean) {
   if (typeof document === "undefined") return;
@@ -475,21 +514,35 @@ function updateDragPreview(clientX: number, clientY: number) {
   state.pointerY = clientY;
   const rect = grid.getBoundingClientRect();
   if (rect.width <= 0 || props.widgets.length === 0) return;
-  const columns = gridColumns();
-  const gap = readGap();
   const centerX = clientX - state.grabOffsetX + state.cardWidth / 2;
   const centerY = clientY - state.grabOffsetY + state.cardHeight / 2;
-  const targetIndex = hearthGridPointToIndex(
-    { x: centerX, y: centerY },
-    { left: rect.left, top: rect.top, width: rect.width },
-    {
-      columns,
-      gap,
-      cardWidth: state.cardWidth,
-      cardHeight: state.cardHeight,
-    },
-    props.widgets.length,
-  );
+  let targetIndex: number;
+  if (props.layout === "list") {
+    const localCenterY = centerY - rect.top;
+    const rows = Array.from(
+      grid.querySelectorAll<HTMLElement>(
+        ".dashboard-widget[data-widget-id]:not([data-floating])",
+      ),
+    )
+      .map((element) => ({
+        top: element.offsetTop,
+        height: element.offsetHeight,
+      }))
+      .filter((row) => row.height > 0);
+    targetIndex = hearthGridListIndexAtPoint(localCenterY, rows);
+  } else {
+    targetIndex = hearthGridPointToIndex(
+      { x: centerX, y: centerY },
+      { left: rect.left, top: rect.top, width: rect.width },
+      {
+        columns: gridColumns(),
+        gap: readGap(),
+        cardWidth: state.cardWidth,
+        cardHeight: state.cardHeight,
+      },
+      props.widgets.length,
+    );
+  }
   const currentOrder =
     previewOrder.value ?? props.widgets.map((widget) => widget.widgetId);
   const nextOrder = hearthGridMoveToIndex(
@@ -593,6 +646,7 @@ onBeforeUnmount(() => {
       <div
         v-if="entry.kind === 'placeholder'"
         class="dashboard-grid-placeholder"
+        :class="placeholderClass"
         aria-hidden="true"
       >
         <span>Drop here</span>
@@ -600,12 +654,7 @@ onBeforeUnmount(() => {
       <div
         v-else
         class="dashboard-widget"
-        :class="{
-          'dashboard-widget--editing': props.editMode,
-          'dashboard-widget--dragging':
-            entry.floating || isFloatingSource(entry.widget.widgetId),
-          'dashboard-widget--hidden': props.editMode && !entry.widget.visible,
-        }"
+        :class="widgetClasses(entry.widget, entry.floating)"
         :style="entryStyle(entry)"
         :data-widget-id="entry.widget.widgetId"
         :data-floating="entry.floating ? 'true' : undefined"
@@ -625,7 +674,7 @@ onBeforeUnmount(() => {
           :inert="props.editMode ? true : undefined"
         >
           <component
-            :is="getDashboardWidgetDefinition(entry.widget.widgetId).component"
+            :is="widgetComponent(entry.widget.widgetId)"
             v-bind="widgetComponentProps(entry.widget.widgetId)"
           />
         </div>

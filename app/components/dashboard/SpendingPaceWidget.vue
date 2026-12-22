@@ -1,33 +1,8 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { useExpenses } from "~/composables/useExpenses";
-import { useDashboardWidgetData } from "~/composables/useDashboardWidgetData";
 import Icon from "~/components/Icon.vue";
-import { formatCurrency } from "~/utils/formatting";
-import { getMonthlySpendingPace } from "~/utils/dashboardMetrics";
+import { useSpendingPaceWidgetModel } from "~/composables/dashboardWidgetViewModels";
 
-const shared = useDashboardWidgetData();
-const { data: expenses, isLoading: expensesLoading } = shared?.expenses ?? useExpenses();
-
-const isLoading = computed(() => Boolean(expensesLoading?.value));
-const pace = computed(() =>
-  getMonthlySpendingPace((expenses.value || []) as Array<{ date: string; amount: number; status?: string }>),
-);
-
-const headline = computed(() => {
-  if (pace.value.previousTotal <= 0) return formatCurrency(pace.value.currentTotal);
-  if (pace.value.changePercent === null) return formatCurrency(pace.value.currentTotal);
-  const sign = pace.value.changePercent > 0 ? "+" : "";
-  return `${sign}${pace.value.changePercent}%`;
-});
-
-const hint = computed(() => {
-  if (pace.value.currentTotal === 0 && pace.value.previousTotal === 0) {
-    return "No approved spending yet.";
-  }
-  if (pace.value.previousTotal <= 0) return "No approved spending last month.";
-  return `This month ${formatCurrency(pace.value.currentTotal)} · Last month ${formatCurrency(pace.value.previousTotal)}`;
-});
+const { isLoading, headline, hint } = useSpendingPaceWidgetModel();
 </script>
 
 <template>
