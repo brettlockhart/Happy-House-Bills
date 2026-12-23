@@ -9,6 +9,7 @@ import Icon from "~/components/Icon.vue";
 const convexClient = useConvexClient();
 const route = useRoute();
 const showAuth = ref(false);
+const ONBOARDING_ENABLED = false;
 
 interface Session {
   userId: string;
@@ -41,12 +42,6 @@ watch(session, async (sess) => {
     orgExists.value = null;
     return;
   }
-  // Don't redirect on these pages — they handle their own auth
-  const noRedirectPaths = ["/onboard", "/reset-password"];
-  if (noRedirectPaths.includes(route.path)) {
-    orgExists.value = false;
-    return;
-  }
 
   // Set auth on Convex client using our session token
   if (sess.sessionToken) {
@@ -57,6 +52,18 @@ watch(session, async (sess) => {
       // setAuth may fail if Convex can't verify our token format
       // The dev bypass will handle auth in that case
     }
+  }
+
+  if (!ONBOARDING_ENABLED) {
+    orgExists.value = true;
+    return;
+  }
+
+  // Don't redirect on these pages — they handle their own auth
+  const noRedirectPaths = ["/onboard", "/reset-password"];
+  if (noRedirectPaths.includes(route.path)) {
+    orgExists.value = false;
+    return;
   }
 
   try {
@@ -80,6 +87,16 @@ watch(session, async (sess) => {
     }
   }
 }, { immediate: true });
+
+watch(
+  () => route.path,
+  (path) => {
+    if (!ONBOARDING_ENABLED && path === "/onboard") {
+      navigateTo("/", { replace: true });
+    }
+  },
+  { immediate: true },
+);
 
 function handleAuthenticated(user: Session) {
   session.value = user;
@@ -119,7 +136,11 @@ function handleFooterClick() {
 // Public pages that don't require auth
 const PUBLIC_PAGES = ["/reset-password", "/invite", "/onboard", "/verify-email"];
 
-const isPublicPage = computed(() => PUBLIC_PAGES.includes(route.path));
+const isPublicPage = computed(() =>
+  ONBOARDING_ENABLED
+    ? PUBLIC_PAGES.includes(route.path)
+    : PUBLIC_PAGES.filter((path) => path !== "/onboard").includes(route.path),
+);
 
 const isAuthenticated = computed(() => !!session.value);
 </script>
