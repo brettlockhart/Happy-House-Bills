@@ -29,7 +29,7 @@ const storageQuery = useConvexQuery(
 );
 
 const runtimeConfig = useRuntimeConfig();
-const PRO_PRICE_ID = runtimeConfig.public.stripeProPriceId as string;
+const upgradeAvailable = computed(() => Boolean(runtimeConfig.public.stripeProPriceId));
 const checkoutLoading = ref(false);
 const checkoutError = ref<string | null>(null);
 const cancelLoading = ref(false);
@@ -72,10 +72,15 @@ const proFeatures = [
 ];
 
 async function handleUpgrade() {
+  const priceId = runtimeConfig.public.stripeProPriceId as string;
+  if (!priceId) {
+    checkoutError.value = "Billing upgrades are not configured yet.";
+    return;
+  }
   checkoutLoading.value = true;
   checkoutError.value = null;
   try {
-    const sessionUrl = await createCheckout(PRO_PRICE_ID);
+    const sessionUrl = await createCheckout(priceId);
     if (sessionUrl && typeof window !== "undefined") {
       window.location.href = sessionUrl;
     }
@@ -180,10 +185,16 @@ async function handleCancel() {
         <p class="billing-price">$4.99<span class="billing-price__per">/month</span></p>
         <button
           class="hhb-btn hhb-btn--primary"
-          :disabled="checkoutLoading"
+          :disabled="checkoutLoading || !upgradeAvailable"
           @click="handleUpgrade"
         >
-          {{ checkoutLoading ? "Redirecting..." : "Upgrade to Pro" }}
+          {{
+            checkoutLoading
+              ? "Redirecting..."
+              : upgradeAvailable
+                ? "Upgrade to Pro"
+                : "Upgrades unavailable"
+          }}
         </button>
       </div>
       <p v-if="checkoutError" class="billing-error" role="alert">{{ checkoutError }}</p>

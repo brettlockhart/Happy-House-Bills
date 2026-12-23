@@ -16,6 +16,7 @@ import type * as authQueries from "../authQueries.js";
 import type * as categories from "../categories.js";
 import type * as crons from "../crons.js";
 import type * as dateLearning from "../dateLearning.js";
+import type * as devBypass from "../devBypass.js";
 import type * as functions_activity from "../functions/activity.js";
 import type * as functions_analytics from "../functions/analytics.js";
 import type * as functions_cleanup from "../functions/cleanup.js";
@@ -68,6 +69,7 @@ declare const fullApi: ApiFromModules<{
   categories: typeof categories;
   crons: typeof crons;
   dateLearning: typeof dateLearning;
+  devBypass: typeof devBypass;
   "functions/activity": typeof functions_activity;
   "functions/analytics": typeof functions_analytics;
   "functions/cleanup": typeof functions_cleanup;

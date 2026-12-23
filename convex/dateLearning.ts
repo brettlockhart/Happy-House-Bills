@@ -1,6 +1,7 @@
 import { mutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 import { requireAuthenticatedOrg } from "./auth";
+import { isDevBypassEnabled } from "./devBypass";
 
 const RECENCY_HALF_LIFE_MS = 180 * 24 * 60 * 60 * 1000; // 6 months
 const RECENCY_MIN_WEIGHT = 0.25; // old corrections never fully expire
@@ -159,7 +160,7 @@ export const getProfile = internalQuery({
     totalWeighted: number;
     summary: string | null;
   }> => {
-    if (!args.bypass && process.env.HHB_DEV_BYPASS !== "1") {
+    if (!args.bypass && !isDevBypassEnabled()) {
       const identity = await ctx.auth.getUserIdentity();
       if (!identity || identity.subject !== args.userId) {
         return { globalConvention: null, storeConvention: null, timezoneConvention: null, confidence: "none", totalWeighted: 0, summary: null };

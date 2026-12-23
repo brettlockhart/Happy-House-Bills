@@ -248,6 +248,22 @@ describe("billing.vue", () => {
     expect(mockUseSubscription.createCheckout).toHaveBeenCalledWith("price_test_123");
   });
 
+  it("disables upgrades gracefully when no Stripe price is configured", async () => {
+    vi.stubGlobal("useRuntimeConfig", () => ({ public: { stripeProPriceId: "" } }));
+    try {
+      mockSubscription.value = { plan: "free", status: "inactive" };
+      const Billing = (await import("../../app/pages/billing.vue")).default;
+      const wrapper = mount(Billing);
+      await flushPromises();
+      const btn = wrapper.find(".billing-upgrade-actions .hhb-btn--primary");
+      expect(btn.text()).toContain("Upgrades unavailable");
+      expect(btn.attributes("disabled")).toBeDefined();
+      expect(mockUseSubscription.createCheckout).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("calls getPortalUrl when manage portal button is clicked", async () => {
     mockSubscription.value = { plan: "pro", status: "active" };
     const Billing = (await import("../../app/pages/billing.vue")).default;
@@ -308,3 +324,4 @@ describe("billing.vue", () => {
     expect(wrapper.text()).toContain("Customer portal not available");
   });
 });
+

@@ -1,9 +1,9 @@
 import { query, mutation, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
+import { isDevBypassEnabled } from "./devBypass";
 
 async function requireAdmin(ctx: { db: import("./_generated/server").DatabaseReader }, sessionToken?: string) {
-  // Dev bypass — only works when HHB_DEV_BYPASS=1 is set server-side
-  if (process.env.HHB_DEV_BYPASS === "1") return;
+  if (isDevBypassEnabled()) return;
 
   // Resolve the caller via Better Auth session token
   if (!sessionToken) {

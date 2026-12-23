@@ -1,6 +1,7 @@
 import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { requireAuthenticatedOrg } from "../auth";
+import { isDevBypassEnabled } from "../devBypass";
 import { checkPermission } from "./shared_constants";
 
 export const list = query({
@@ -13,7 +14,7 @@ export const list = query({
       .query("memberships")
       .withIndex("by_org_user", (q) => q.eq("orgId", orgId).eq("userId", userId))
       .first();
-    const canReadAudit = process.env.HHB_DEV_BYPASS === "1"
+    const canReadAudit = isDevBypassEnabled()
       || (!!membership && checkPermission(membership.role, "audit:read"));
 
     const [auditLogs, expenses, settlements] = await Promise.all([

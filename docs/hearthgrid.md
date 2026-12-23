@@ -10,7 +10,8 @@ The dashboard follow-up adds library status filters, bulk visibility actions and
 explicit Hybrid Grid/List segmented controls; polite live announcements; small persisted settings
 for the Goal progress and Top categories widgets; a transient save/reset toast with Undo; mobile
 drag auto-scroll; and a deterministic real-browser Playwright harness. It was deployed live on
-21-December-2026 (commits `d4225a2` and `63393d7`).
+21-December-2026 (commits `d4225a2` and `63393d7`). The proper compact List presentation followed
+live on 22-December-2026 (commit `f188ac5`).
 
 The earlier adaptive sizing/collision engine has been archived at
 `docs/4-archive/historical/hearthgrid-adaptive-engine.md` and in git commit `b52e88f`. It can be
@@ -481,10 +482,14 @@ Priorities for TallyDuo are tracked in `docs/2-development/roadmap.md`:
   library status filters/bulk actions/totals and segmented controls, live announcements,
   per-widget settings for Goal progress and Top categories, save/reset toast with Undo, drag
   auto-scroll, coarse-pointer touch targets and the deterministic Playwright harness.
-- Implemented in the working tree (pending review and deployment): proper compact List rows with
-  registry default sizes, shared `DashboardListItem` shell, expandable details, list-aware drag
-  geometry and list widget/E2E coverage. Persisted per-widget list size overrides and list density
-  controls remain a future customisation step.
+- Deployed live in the proper List update on 22-December-2026 (commit `f188ac5`): proper compact
+  List rows with registry default sizes, shared `DashboardListItem` shell, shared card/list view
+  models, expandable details, list-aware drag geometry, list widget/E2E coverage, production
+  deployment preflight (`npm run deploy:preflight`) and CI production build environment wiring.
+  Persisted per-widget list size overrides and list density controls remain a future
+  customisation step. Direct production deployment uses Better Auth and the current Convex data
+  backend; production preflight and bundle checks are in place, while a real Stripe price ID,
+  legacy Clerk cleanup and optional CI/CD hardening remain tracked in `docs/2-development/roadmap.md`.
 - Remaining Priority 1: cross-browser/device verification (Chrome, Safari, Firefox, iOS Safari and
   Android Chrome), content-fit review for all 15 cards, broader touch-device editing checks and
   visual polish for drop states.

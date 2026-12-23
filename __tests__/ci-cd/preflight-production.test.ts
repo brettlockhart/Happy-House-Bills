@@ -1,11 +1,34 @@
-import { describe, expect, it } from "vitest";
-import { validateProductionEnvironment } from "../../scripts/preflight-production";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  CURRENT_CONVEX_URL,
+  PLACEHOLDER_STRIPE_PRICE_ID,
+  validateBundleContents,
+  validateBundleText,
+  validateProductionBundle,
+  validateProductionEnvironment,
+  validateRemoteConvexDevBypass,
+} from "../../scripts/preflight-production";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const directory = mkdtempSync(join(tmpdir(), "tallyduo-preflight-"));
+  tempDirs.push(directory);
+  return directory;
+}
+
+function cleanRuntimeBundle(overrides: { convexUrl?: string; authBypass?: string; userId?: string; orgId?: string } = {}) {
+  return `public:{convexUrl:"${overrides.convexUrl ?? CURRENT_CONVEX_URL}",authBypass:"${overrides.authBypass ?? "false"}",authBypassUserId:"${overrides.userId ?? ""}",authBypassOrgId:"${overrides.orgId ?? ""}",stripeProPriceId:""}`;
+}
 
 function validEnv(overrides: Record<string, string | undefined> = {}) {
   return {
-    NUXT_PUBLIC_CONVEX_URL: "https://production-project.convex.cloud",
-    NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_abc123",
-    CLOUDFLARE_API_TOKEN: "token",
+    NUXT_PUBLIC_CONVEX_URL: CURRENT_CONVEX_URL,
+    CONVEX_URL: CURRENT_CONVEX_URL,
+    NUXT_PUBLIC_AUTH_BYPASS: "false",
     ...overrides,
   };
 }
@@ -16,42 +39,225 @@ function failedNames(env: Record<string, string | undefined>) {
     .map((check) => check.name);
 }
 
-describe("production deployment preflight", () => {
-  it("passes with a production Convex URL and live Clerk key", () => {
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const directory = tempDirs.pop();
+    if (directory) rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+describe("direct production preflight environment", () => {
+  it("passes with the current production Convex backend and Better Auth config", () => {
     expect(failedNames(validEnv())).toEqual([]);
+    expect(
+      failedNames(validEnv({ NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_legacy" })),
+    ).toEqual([]);
   });
 
-  it("rejects missing Convex URL, non-HTTPS/local URLs and known dev deployments", () => {
-    expect(failedNames(validEnv({ NUXT_PUBLIC_CONVEX_URL: undefined }))).toContain(
-      "Convex URL configured",
-    );
-    expect(
-      failedNames(validEnv({ NUXT_PUBLIC_CONVEX_URL: "http://production-project.convex.cloud" })),
-    ).toContain("Production Convex URL");
-    expect(
-      failedNames(validEnv({ NUXT_PUBLIC_CONVEX_URL: "https://localhost:3000" })),
-    ).toContain("Production Convex URL");
+  it("accepts trimmed/trailing-slash current URL and server-only config", () => {
     expect(
       failedNames(
-        validEnv({ NUXT_PUBLIC_CONVEX_URL: "https://marvelous-sparrow-497.convex.cloud" }),
+        validEnv({
+          NUXT_PUBLIC_CONVEX_URL: `  ${CURRENT_CONVEX_URL}/  `,
+          CONVEX_URL: undefined,
+        }),
       ),
-    ).toContain("Production Convex URL");
+    ).toEqual([]);
     expect(
-      failedNames(validEnv({ CONVEX_DEPLOYMENT: "dev:marvelous-sparrow-497" })),
-    ).toContain("Production Convex deployment");
+      failedNames(validEnv({ NUXT_PUBLIC_CONVEX_URL: undefined, CONVEX_URL: CURRENT_CONVEX_URL })),
+    ).toEqual([]);
   });
 
-  it("rejects test Clerk keys and enabled dev bypass flags", () => {
-    expect(failedNames(validEnv({ NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_abc123" }))).toContain(
-      "Live Clerk publishable key",
-    );
-    expect(failedNames(validEnv({ NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: undefined }))).toContain(
-      "Live Clerk publishable key",
-    );
-    expect(failedNames(validEnv({ HHB_DEV_BYPASS: "1" }))).toContain("Dev bypasses disabled");
-    expect(failedNames(validEnv({ NUXT_PUBLIC_AUTH_BYPASS: "true" }))).toContain(
-      "Dev bypasses disabled",
+  it("rejects missing, non-HTTPS, local or different Convex deployments", () => {
+    expect(
+      failedNames(validEnv({ NUXT_PUBLIC_CONVEX_URL: undefined, CONVEX_URL: undefined })),
+    ).toContain("Convex URL configured");
+    expect(
+      failedNames(
+        validEnv({
+          NUXT_PUBLIC_CONVEX_URL: "http://marvelous-sparrow-497.convex.cloud",
+          CONVEX_URL: undefined,
+        }),
+      ),
+    ).toContain("Current production Convex URL");
+    expect(
+      failedNames(
+        validEnv({ NUXT_PUBLIC_CONVEX_URL: "https://localhost:3000", CONVEX_URL: undefined }),
+      ),
+    ).toContain("Current production Convex URL");
+    expect(
+      failedNames(
+        validEnv({
+          NUXT_PUBLIC_CONVEX_URL: "https://charming-malamute-876.convex.cloud",
+          CONVEX_URL: "https://charming-malamute-876.convex.cloud",
+        }),
+      ),
+    ).toContain("Current production Convex URL");
+    expect(
+      failedNames(
+        validEnv({ NUXT_PUBLIC_CONVEX_URL: "https://marvelous-sparrow-497.convex.cloud.evil" }),
+      ),
+    ).toContain("Current production Convex URL");
+  });
+
+  it("rejects credentials, ports, paths, queries and hashes on the current host", () => {
+    const variants = [
+      `${CURRENT_CONVEX_URL}:444`,
+      `${CURRENT_CONVEX_URL}/path`,
+      `${CURRENT_CONVEX_URL}?query=1`,
+      `${CURRENT_CONVEX_URL}#hash`,
+      "https://user:pass@marvelous-sparrow-497.convex.cloud",
+    ];
+    for (const url of variants) {
+      expect(failedNames(validEnv({ NUXT_PUBLIC_CONVEX_URL: url, CONVEX_URL: undefined }))).toContain(
+        "Current production Convex URL",
+      );
+    }
+    expect(failedNames(validEnv({ NUXT_PUBLIC_CONVEX_URL: "not a url" }))).toContain(
+      "Current production Convex URL",
     );
   });
 
+  it("rejects mismatched public and server Convex URLs", () => {
+    expect(
+      failedNames(
+        validEnv({
+          NUXT_PUBLIC_CONVEX_URL: CURRENT_CONVEX_URL,
+          CONVEX_URL: "https://charming-malamute-876.convex.cloud",
+        }),
+      ),
+    ).toContain("Convex URL values agree");
+  });
+
+  it("rejects enabled dev bypass flags and padded placeholder Stripe prices", () => {
+    expect(failedNames(validEnv({ HHB_DEV_BYPASS: "1" }))).toContain("Local dev bypasses disabled");
+    expect(failedNames(validEnv({ NUXT_PUBLIC_AUTH_BYPASS: " TRUE " }))).toContain(
+      "Local dev bypasses disabled",
+    );
+    expect(failedNames(validEnv({ NUXT_PUBLIC_AUTH_BYPASS: "false" }))).toEqual([]);
+    expect(failedNames(validEnv({ NUXT_PUBLIC_AUTH_BYPASS: "0" }))).toEqual([]);
+    expect(
+      failedNames(
+        validEnv({ NUXT_PUBLIC_STRIPE_PRO_PRICE_ID: ` ${PLACEHOLDER_STRIPE_PRICE_ID} ` }),
+      ),
+    ).toContain("Stripe price ID not a placeholder");
+    expect(failedNames(validEnv({ NUXT_PUBLIC_STRIPE_PRO_PRICE_ID: "price_live_123" }))).toEqual([]);
+    expect(failedNames(validEnv({ NUXT_PUBLIC_STRIPE_PRO_PRICE_ID: undefined }))).toEqual([]);
+  });
+});
+
+describe("bundle marker and content validation", () => {
+  it("returns named checks with labels and details", () => {
+    const clean = validateBundleText("const key = 'pk_live_abc';", "client.js");
+    expect(clean).toEqual([
+      {
+        name: "Production bundle clean (client.js)",
+        passed: true,
+        detail: "No test/placeholder markers found",
+      },
+    ]);
+    const multiples = validateBundleText(
+      `const key = "pk_test_abc"; const price = "${PLACEHOLDER_STRIPE_PRICE_ID}";`,
+      "vendor.js",
+    );
+    expect(multiples[0]).toEqual({
+      name: "Production bundle clean (vendor.js)",
+      passed: false,
+      detail: `Forbidden markers found: pk_test_, ${PLACEHOLDER_STRIPE_PRICE_ID}`,
+    });
+  });
+
+  it("validates current backend, auth bypass values and markers across contents", () => {
+    const clean = validateBundleContents([
+      { label: "_worker.js/nitro.mjs", text: cleanRuntimeBundle() },
+      { label: "_nuxt/app.js", text: "console.log('app');" },
+    ]);
+    expect(clean.every((check) => check.passed)).toBe(true);
+    expect(clean.find((check) => check.name === "Production bundle targets current Convex backend")?.detail).toContain(
+      CURRENT_CONVEX_URL,
+    );
+
+    const wrongBackend = validateBundleContents([
+      {
+        label: "_worker.js/nitro.mjs",
+        text: cleanRuntimeBundle({ convexUrl: "https://charming-malamute-876.convex.cloud" }),
+      },
+    ]);
+    expect(
+      wrongBackend.find((check) => check.name === "Production bundle targets current Convex backend")
+        ?.passed,
+    ).toBe(false);
+
+    const missingBackend = validateBundleContents([
+      { label: "_nuxt/app.js", text: cleanRuntimeBundle().replace(CURRENT_CONVEX_URL, "") },
+    ]);
+    expect(
+      missingBackend.find((check) => check.name === "Production bundle targets current Convex backend")
+        ?.passed,
+    ).toBe(false);
+
+    const bypassed = validateBundleContents([
+      {
+        label: "_worker.js/nitro.mjs",
+        text: cleanRuntimeBundle({ authBypass: "true", userId: "dev-user", orgId: "dev-org" }),
+      },
+    ]);
+    expect(
+      bypassed.find((check) => check.name === "Production bundle auth bypass disabled")?.passed,
+    ).toBe(false);
+
+    const marker = validateBundleContents([
+      { label: "_worker.js/nitro.mjs", text: cleanRuntimeBundle() },
+      { label: "_nuxt/bad.json", text: '{"key":"pk_test_abc"}' },
+    ]);
+    expect(marker.find((check) => check.name === "Production bundle markers clean")).toEqual({
+      name: "Production bundle markers clean",
+      passed: false,
+      detail: "Forbidden markers found in: _nuxt/bad.json (pk_test_)",
+    });
+    expect(validateBundleContents([])[0]?.passed).toBe(false);
+  });
+});
+
+describe("validateProductionBundle directory scanning", () => {
+  it("fails for missing and empty/non-bundle directories", () => {
+    const missing = validateProductionBundle(join(makeTempDir(), "missing"));
+    expect(missing[0]?.passed).toBe(false);
+    expect(missing[0]?.detail).toContain("Build output not found");
+
+    const empty = makeTempDir();
+    writeFileSync(join(empty, "styles.css"), "body{}");
+    const noFiles = validateProductionBundle(empty);
+    expect(noFiles[0]?.passed).toBe(false);
+    expect(noFiles[0]?.detail).toContain("No bundle files found");
+  });
+
+  it("recursively scans js/mjs/cjs/html/json and ignores other extensions", () => {
+    const directory = makeTempDir();
+    mkdirSync(join(directory, "_worker.js"), { recursive: true });
+    mkdirSync(join(directory, "_nuxt"), { recursive: true });
+    writeFileSync(join(directory, "_worker.js", "nitro.mjs"), cleanRuntimeBundle());
+    writeFileSync(join(directory, "_nuxt", "app.js"), "console.log('ok');");
+    writeFileSync(join(directory, "index.html"), "<html></html>");
+    writeFileSync(join(directory, "config.json"), '{"ok":true}');
+    writeFileSync(join(directory, "ignored.ts"), "const key = 'pk_test_ignored';");
+
+    expect(validateProductionBundle(directory).every((check) => check.passed)).toBe(true);
+
+    writeFileSync(join(directory, "_nuxt", "bad.cjs"), 'const key = "pk_test_abc";');
+    const failed = validateProductionBundle(directory);
+    expect(failed.find((check) => check.name === "Production bundle markers clean")).toEqual({
+      name: "Production bundle markers clean",
+      passed: false,
+      detail: "Forbidden markers found in: _nuxt/bad.cjs (pk_test_)",
+    });
+  });
+});
+
+describe("remote Convex env check", () => {
+  it("detects HHB_DEV_BYPASS names without reading values", () => {
+    expect(validateRemoteConvexDevBypass("RESEND_API_KEY\nHHB_DEV_BYPASS\n").passed).toBe(false);
+    expect(validateRemoteConvexDevBypass("RESEND_API_KEY\nSTRIPE_SECRET_KEY\n").passed).toBe(true);
+    expect(validateRemoteConvexDevBypass("").passed).toBe(true);
+  });
 });

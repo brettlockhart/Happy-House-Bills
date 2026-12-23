@@ -105,8 +105,15 @@ describe("CI workflow — deploy-nuxt steps", () => {
     expect(section).toContain("npm run build");
   });
 
-  it("runs deploy preflight before build", () => {
-    expect(section).toContain("npm run deploy:preflight");
+  it("runs deploy preflight after build and before wrangler pages deploy", () => {
+    const buildIndex = section.indexOf("npm run build");
+    const preflightIndex = section.indexOf("npm run deploy:preflight");
+    const deployIndex = section.indexOf(
+      "npx wrangler pages deploy dist --project-name tallyduo --branch master",
+    );
+    expect(buildIndex).toBeGreaterThan(-1);
+    expect(preflightIndex).toBeGreaterThan(buildIndex);
+    expect(deployIndex).toBeGreaterThan(preflightIndex);
   });
 
   it("runs npx wrangler pages deploy dist", () => {

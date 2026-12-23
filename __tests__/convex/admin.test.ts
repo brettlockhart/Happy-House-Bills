@@ -255,12 +255,24 @@ describe("admin.requireAdmin (SEC-001)", () => {
     expect(Array.isArray(result)).toBe(true);
   });
 
-  it("dev bypass short-circuits requireAdmin", async () => {
+  it("dev bypass short-circuits requireAdmin on a local backend", async () => {
     vi.stubEnv("HHB_DEV_BYPASS", "1");
+    vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
     const { listUsers } = await import("../../convex/admin");
     const ctx = makeCtx({ authSessions: [], authUsers: [makeUserRow()] });
     const result = await (listUsers as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {});
     expect(Array.isArray(result)).toBe(true);
+    vi.unstubAllEnvs();
+  });
+
+  it("does not bypass requireAdmin on a cloud deployment", async () => {
+    vi.stubEnv("HHB_DEV_BYPASS", "1");
+    vi.stubEnv("CONVEX_CLOUD_URL", "https://marvelous-sparrow-497.convex.cloud");
+    const { listUsers } = await import("../../convex/admin");
+    const ctx = makeCtx({ authSessions: [], authUsers: [makeUserRow()] });
+    await expect(
+      (listUsers as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {}),
+    ).rejects.toThrow("Unauthorized");
     vi.unstubAllEnvs();
   });
 });

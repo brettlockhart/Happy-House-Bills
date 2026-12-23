@@ -110,9 +110,12 @@ jobs:
           NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
       - run: npm run deploy:preflight
         env:
+          CONVEX_URL: ${{ secrets.CONVEX_URL }}
           NUXT_PUBLIC_CONVEX_URL: ${{ secrets.NUXT_PUBLIC_CONVEX_URL }}
           NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
           NUXT_PUBLIC_AUTH_BYPASS: ${{ secrets.NUXT_PUBLIC_AUTH_BYPASS }}
+          NUXT_PUBLIC_STRIPE_PRO_PRICE_ID: ${{ secrets.NUXT_PUBLIC_STRIPE_PRO_PRICE_ID }}
+          HHB_DEV_BYPASS: ${{ secrets.HHB_DEV_BYPASS }}
       - run: npx wrangler pages deploy dist --project-name tallyduo --branch master
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

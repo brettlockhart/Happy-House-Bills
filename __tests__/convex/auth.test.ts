@@ -42,6 +42,8 @@ function makeIdentity(subject: string, orgId?: string): Record<string, unknown> 
 describe("auth:requireAuthenticatedUser (SEC-001)", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    delete process.env.HHB_DEV_BYPASS;
+    delete process.env.CONVEX_CLOUD_URL;
   });
 
   it("throws when identity is null", async () => {
@@ -146,8 +148,9 @@ describe("auth:requireAuthenticatedOrg (SEC-001)", () => {
     expect(result).toEqual({ userId: "user_test", orgId: "user_test" });
   });
 
-  it("uses explicit dev bypass when HHB_DEV_BYPASS=1", async () => {
+  it("uses explicit dev bypass when HHB_DEV_BYPASS=1 on a local backend", async () => {
     process.env.HHB_DEV_BYPASS = "1";
+    process.env.CONVEX_CLOUD_URL = "http://127.0.0.1:3210";
     process.env.HHB_DEV_BYPASS_USER_ID = "dev-user";
     process.env.HHB_DEV_BYPASS_ORG_ID = "dev-org";
     const { requireAuthenticatedOrg, requireAuthenticatedUser } = await import("../../convex/auth");
@@ -159,12 +162,25 @@ describe("auth:requireAuthenticatedOrg (SEC-001)", () => {
     ).resolves.toEqual({ userId: "dev-user" });
   });
 
-  it("bypass param short-circuits to dev identity when env var is set", async () => {
+  it("bypass param short-circuits to dev identity when env var is set on a local backend", async () => {
     process.env.HHB_DEV_BYPASS = "1";
+    process.env.CONVEX_CLOUD_URL = "http://127.0.0.1:3210";
     const { requireAuthenticatedOrg } = await import("../../convex/auth");
     await expect(
       requireAuthenticatedOrg({ auth: { getUserIdentity: async () => null } }, true),
     ).resolves.toEqual({ userId: "dev-user", orgId: "dev-org" });
+  });
+
+  it("ignores dev bypass on cloud deployments even when HHB_DEV_BYPASS=1", async () => {
+    process.env.HHB_DEV_BYPASS = "1";
+    process.env.CONVEX_CLOUD_URL = "https://marvelous-sparrow-497.convex.cloud";
+    const { requireAuthenticatedOrg } = await import("../../convex/auth");
+    await expect(
+      requireAuthenticatedOrg({ auth: { getUserIdentity: async () => null } }),
+    ).rejects.toThrow("Unauthenticated");
+    await expect(
+      requireAuthenticatedOrg({ auth: { getUserIdentity: async () => null } }, true),
+    ).rejects.toThrow("Unauthenticated");
   });
 
   it("bypass param is rejected when env var is not set", async () => {
@@ -180,6 +196,7 @@ describe("auth:requireAuthenticatedOrgFor (SEC-2)", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     delete process.env.HHB_DEV_BYPASS;
+    delete process.env.CONVEX_CLOUD_URL;
   });
 
   function makeOrgForCtx(subject: string, membership: unknown) {

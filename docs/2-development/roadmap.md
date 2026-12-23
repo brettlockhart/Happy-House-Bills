@@ -1,8 +1,8 @@
 # Implementation Roadmap
 
 **Project:** TallyDuo
-**Status:** Active — Phase 1 complete; Phases 3–5 expansion complete; D28/D29 implemented; HearthGrid expanded widget catalog, hybrid layout and dashboard follow-up deployed live; proper List presentation implemented in working tree
-**Last updated:** 22-December-2026
+**Status:** Active — Phase 1 complete; Phases 3–5 expansion complete; D28/D29 implemented; HearthGrid expanded widget catalog, hybrid layout, dashboard follow-up and proper List presentation deployed live
+**Last updated:** 23-December-2026
 
 Phases are sequential and build on one another. Each phase ends with a concrete milestone
 before the next begins. All work follows the doc lifecycle (`01-draft` → `02-in-progress` →
@@ -269,14 +269,22 @@ passed after remediation.
   capture/window blur, keyboard card reordering, on-card visibility toggles, Widget library filters
   and visibility changes through save/load.
 
-#### Implemented in working tree (pending review and deployment)
+#### Deployed in proper List update (live 22-December-2026)
 
-- **Proper List presentation and list item sizes:** List and Hybrid List rows now use dedicated
-  compact row components with registry default sizes (`compact`: 3.5rem, `medium`: 6rem,
-  `large`: 9rem), shared expandable row shell and transient details that collapse in edit mode.
-  Mixed-height list drag uses `hearthGridListIndexAtPoint`; widget purpose, page overlap and
-  customisation boundaries are documented in `docs/hearthgrid.md` §5.1–5.3. Persisted list size or
-  density overrides remain future customisation work.
+Deployed in commit `f188ac5` to Convex production and Cloudflare Pages production (deployment
+`d60c1a64-eb33-47ea-8a58-0259f2b6d0b5`), with 105 Vitest files / 1,589 tests and 14 Playwright
+tests passing.
+
+- **Proper List presentation and list item sizes:** List and Hybrid List rows use dedicated
+  compact row components with registry default sizes (`compact`: 4.5rem, `medium`: 6.25rem,
+  `large`: 9rem), shared expandable row shell and transient details that collapse in edit mode and
+  view changes. Mixed-height list drag uses layout offsets with `hearthGridListIndexAtPoint`;
+  shared `dashboardWidgetViewModels.ts` drives card and list variants. Widget purpose, page
+  overlap and customisation boundaries are documented in `docs/hearthgrid.md` §5.1–5.3.
+- **Deployment guard:** `npm run deploy:preflight` rejects dev/test production configuration, CI
+  deploy-nuxt passes production public build variables and uses `wrangler pages deploy dist`, and
+  server secrets stay isolated to the deploy step. Persisted list size or density overrides remain
+  future customisation work.
 
 #### Priority 2 — Useful TallyDuo capabilities
 
@@ -306,7 +314,7 @@ passed after remediation.
   receives household/account context safely. Consider a contact form or ticketing integration,
   optional email/chat integration, error-triggered reporting, privacy/consent, plan-based support
   expectations and how support links from the help tool and error states.
-- **Production deployment configuration hardening:** A production preflight (`npm run deploy:preflight`, `scripts/preflight-production.ts`) now rejects missing/non-HTTPS/development Convex URLs, test Clerk keys, dev deployment flags and enabled auth/dev bypasses; CI deploy-nuxt now passes production public build variables to the Nuxt build and uses `wrangler pages deploy dist`. Remaining before promoting: provision the production Convex/Convex deploy key and live Clerk secrets in CI, verify the Cloudflare production build uses those values, and re-deploy/validate production auth and data isolation. Also consider bounding or summarising `listReceipts` server-side for dashboard use so large households do not collect and resolve all receipt data just to show 3–6 rows.
+- **Production deployment configuration hardening:** Direct-deployment path hardened: `npm run deploy:preflight` validates the current Convex data backend (`marvelous-sparrow-497`), strict canonical URL, local/remote dev-bypass flags, non-placeholder Stripe price and built-bundle backend/auth-bypass/markers; Convex `HHB_DEV_BYPASS` is now gated to local `CONVEX_CLOUD_URL` backends and the remote current deployment env is checked via `convex env list --names-only`. Nuxt runtime config no longer ships a test Clerk key or unused server secrets; stack/deployment notes are in root `AGENTS.md`. Remaining: set a real `NUXT_PUBLIC_STRIPE_PRO_PRICE_ID` before enabling paid upgrades (the billing page now degrades safely when unset), clean up legacy Clerk fallback references in Convex when safe, and revisit CI/CD hardening separately if it becomes the deployment path. Also consider bounding or summarising `listReceipts` server-side for dashboard use so large households do not collect and resolve all receipt data just to show 3–6 rows.
 - **Expense exemptions and responsibility scoping (out of scope for the dashboard task):**
   Explore a feature that allows the creator of a spending/planning feature and general expenses to
   exempt one or more individuals from specific expenses so they do not owe money for those

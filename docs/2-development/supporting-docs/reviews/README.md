@@ -30,7 +30,6 @@ All reviews are complete for D1–D16. The following slices have been promoted t
 |-------|------|----------|---------|-----------|---------------|
 | D30 — Per-Membership User Preferences | Uncommitted work | — | Awaiting review | 12-December-2026 | 13-December-2026 |
 | D31 — Receipt Storage Quota & Data Portability | Uncommitted work | — | Awaiting review | 13-December-2026 | 13-December-2026 |
-| Dashboard proper List presentation and list sizes | Uncommitted work | big-review | Fixes applied — awaiting re-review (production config note open) | 22-December-2026 | 22-December-2026 |
 
 
 ## Completed Reviews
@@ -102,6 +101,11 @@ All reviews are complete for D1–D16. The following slices have been promoted t
 | Dashboard follow-up — cross-section drag, library controls, widget settings, undo and polish | Security | security-engineer | Pass (no blocking/minor issues; informational notes accepted) | 21-December-2026 |
 | Dashboard follow-up — cross-section drag, library controls, widget settings, undo and polish | Test Coverage | test-engineer | Pass (re-review: 160 focused tests; 104 files / 1570 tests total, 10 E2E) | 21-December-2026 |
 | Dashboard follow-up — cross-section drag, library controls, widget settings, undo and polish | Deployment | maintainer | Deployed live to Convex prod/dev and Cloudflare Pages (`d4225a2`, `63393d7`) | 21-December-2026 |
+| Proper List presentation and list sizes | Implementation | implementation-reviewer | Needs revision → fixes applied (compact row fit, loading meta, balance wording) | 22-December-2026 |
+| Proper List presentation and list sizes | Security | security-engineer | Needs revision → docs redacted, production preflight/CI build env fixed; production credentials provisioning remains open | 22-December-2026 |
+| Proper List presentation and list sizes | Test Coverage | test-engineer | Pass (re-review: all prior findings closed; additional coverage added) | 22-December-2026 |
+| Proper List presentation and list sizes | Deployment | maintainer | Deployed live (`f188ac5`) to Convex production and Cloudflare Pages (`d60c1a64`) | 22-December-2026 |
+| Direct production configuration and stack note | Deployment | maintainer | Direct Cloudflare Pages (`61267465`) and current Convex backend deployed; preflight passed including remote bypass check | 23-December-2026 |
 
 ## Review Process
 

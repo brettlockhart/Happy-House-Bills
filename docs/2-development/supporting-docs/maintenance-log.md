@@ -2,7 +2,7 @@
 description: Maintenance log for cross-cutting fixes, dead code removal, and standardisation work
 status: Active
 created: 13-December-2026
-updated: 22-December-2026
+updated: 23-December-2026
 tags: [maintenance, test-fixes, dead-code-removal, standardisation]
 ---
 
@@ -12,22 +12,90 @@ Records cross-cutting maintenance work that does not belong to a single implemen
 
 ---
 
-## 22-December-2026 — Proper List presentation and list items (working tree)
+## 23-December-2026 — Direct production configuration and stack note
 
 ### Summary
 
-Implemented the proper compact List presentation in the working tree: dedicated list row components for all 15 widgets, registry default list sizes, shared expandable `DashboardListItem` shell, list-aware drag indexing, shared card/list view models, coarse-pointer sizing, a 320px touch fit check and updated tests/docs. Changes remain uncommitted and are not deployed.
+Documented the current stack in root `AGENTS.md`, removed stale Clerk/test defaults from the Nuxt production runtime config, adapted `deploy:preflight` for Better Auth and the current Convex data backend (`https://marvelous-sparrow-497.convex.cloud`), added built-bundle marker scanning, and deployed directly to the currently connected Convex backend and Cloudflare Pages.
 
 ### Key changes
 
-- **List rows:** `DashboardListItem.vue` and `app/components/dashboard/list/*` replace full-width card copies with compact/medium/large rows (`4.5rem`, `6.25rem`, `9rem`), transient accessible expandable details, edit-mode collapse and 44px coarse-pointer controls.
+- **Stack note:** added root `AGENTS.md` documenting Nuxt/Convex, current `marvelous-sparrow-497` data backend, Better Auth, direct Cloudflare Pages + Convex deployment and deployment guard commands for future agent tasks.
+- **Nuxt config:** removed hardcoded test Clerk key and unused server runtime config fields; removed development Convex fallback and placeholder Stripe price; production builds force `authBypass` false and empty dev bypass IDs.
+- **Preflight:** now validates the current Convex production URL strictly (no credentials/port/path/query/hash), URL consistency, local bypass flags, non-placeholder Stripe price, built-bundle current backend/auth-bypass/forbidden markers across JS/HTML/JSON outputs, and checks the remote Convex deployment env names to ensure `HHB_DEV_BYPASS` is absent.
+- **Convex auth guard:** `HHB_DEV_BYPASS` is now honoured only when `CONVEX_CLOUD_URL` is localhost/127.0.0.1/[::1] across auth/admin/permissions/activity/receipt/date-learning paths; cloud deployments ignore the flag. The legacy bypass variables were removed from the current Convex deployment env and preflight verifies their absence via `convex env list --names-only`.
+- **Billing guard:** the billing page disables upgrades gracefully when the Stripe price ID is unset instead of calling checkout with an empty price ID.
+- **Nuxt config:** `devtools` is disabled in production builds.
+- **Deployment:** pushed Convex functions to the current backend with `npx convex dev --once`; built with explicit current backend and bypass-disabled env; ran preflight successfully (including remote env and bundle checks); deployed Cloudflare Pages production.
+
+### Deployment
+
+| Component | Deployment |
+|-----------|------------|
+| Convex | Current data backend `https://marvelous-sparrow-497.convex.cloud` updated; functions ready |
+| Cloudflare Pages | Production deployment `61267465-2598-4aa3-857b-10a42b148eda`, branch `master`; verified live HTML uses the current Convex URL and contains no `pk_test_` marker |
+
+Direct deployment was used; CI/CD was intentionally out of scope. Stripe Pro price ID is currently unset in the local build environment and will be needed before paid upgrades are launched; legacy Clerk fallback code remains in Convex but is not used for TallyDuo frontend auth.
+
+### Verification
+
+| Check | Result |
+|-------|--------|
+| `npm test` | 107 files / 1,607 tests passed |
+| `npm run test:e2e` | 14 Playwright tests passed |
+| `npm run lint` | 0 errors |
+| `npx tsc --noEmit` | clean |
+| `npx tsc --noEmit -p convex` | clean |
+| `npm run docs:lint` | clean |
+| `npm run build` | passed |
+| `npm run deploy:preflight` | passed (environment and bundle scan) |
+| Live deployment | `https://61267465.tallyduo.pages.dev` / `https://tallyduo.com` uses `marvelous-sparrow-497.convex.cloud` |
+
+---
+
+## 22-December-2026 — Proper List presentation and list items
+
+### Summary
+
+Implemented, reviewed, committed, pushed and deployed the proper compact List presentation: dedicated list row components for all 15 widgets, registry default list sizes, shared expandable `DashboardListItem` shell, list-aware drag indexing, shared card/list view models, coarse-pointer sizing, a 320px touch fit check, updated tests/docs and production deployment hardening.
+
+### Commit
+
+| Commit | Message | Files | Lines |
+|--------|---------|-------|-------|
+| `f188ac5` | `feat(dashboard): add proper list rows and harden production deploy` | 51 | +2940/-430 |
+
+### Key changes
+
+- **List rows:** `DashboardListItem.vue` and `app/components/dashboard/list/*` replace full-width card copies with compact/medium/large rows (`4.5rem`, `6.25rem`, `9rem`), transient accessible expandable details, edit-mode/view-switch collapse and 44px coarse-pointer controls.
 - **Drag/list geometry:** `hearthGridListIndexAtPoint` maps mixed-height row layout offsets (`offsetTop`/`offsetHeight`) to insertion indexes, and list placeholders carry the source widget's size class.
-- **Shared view models:** `app/composables/dashboardWidgetViewModels.ts` now supplies derivation for both card and list variants, including the shared top-three automatic goal limit and storage error handling.
+- **Shared view models:** `app/composables/dashboardWidgetViewModels.ts` supplies derivation for both card and list variants, including the shared top-three automatic goal limit, loading/error states and storage error handling.
 - **Tests and deployment guard:** added list widget, expansion, error-state, drag-offset, placeholder-size, view-switch collapse, 15-row fixed-height fit and production preflight coverage. CI deploy-nuxt now passes public production build variables to `npm run build`, runs `npm run deploy:preflight`, and uses `wrangler pages deploy dist`; server secrets remain isolated to the deploy step.
 
 ### Review notes
 
-The `/big-review` implementation and test coverage passes identified fixes that were applied (compact row fit, loading meta, narrow balance wording, list error guards and test strengthening). Security review requires production deployment configuration verification before the uncommitted List work is promoted; production deployment hardening is tracked in `docs/2-development/roadmap.md` under Other Future Improvements.
+The `/big-review` implementation and test coverage passes identified fixes that were applied (compact row fit, loading meta, narrow balance wording, list error guards and test strengthening). Security review required production deployment configuration verification; docs were redacted and production preflight/CI build environment wiring were added. Historical note: the Clerk/CI credential-provisioning follow-up from this entry was superseded by the 23-December-2026 direct Better Auth/current-Convex-backend deployment and preflight updates below.
+
+### Deployment
+
+| Component | Deployment |
+|-----------|------------|
+| Convex | Production schema and functions deployed |
+| Cloudflare Pages | Production deployment `d60c1a64-eb33-47ea-8a58-0259f2b6d0b5`, branch `master`, source `f188ac5`; list bundle verified live |
+
+Manual deployment used the existing local environment configuration; production credential verification remains a roadmap hardening follow-up. GitHub Actions CI still fails on the known missing deployment secret/pre-existing typecheck issues.
+
+### Verification
+
+| Check | Result |
+|-------|--------|
+| `npm test` | 105 files / 1,589 tests passed |
+| `npm run test:e2e` | 14 Playwright tests passed |
+| `npm run lint` | 0 errors |
+| `npx tsc --noEmit` | clean |
+| `npx tsc --noEmit -p convex` | clean |
+| `npm run docs:lint` | clean |
+| `npm run build` | passed |
 
 ---
 
@@ -62,7 +130,7 @@ The `/big-review` implementation, security and test coverage reviews all passed 
 | Convex | Schema and functions deployed to the project deployments |
 | Cloudflare Pages | Production frontend deployment updated for the dashboard follow-up |
 
-Production deployment configuration verification is required before treating this release as production-hardened: confirm the production frontend build uses the production Convex deployment and live Clerk keys, configure CI deployment credentials, and ensure development bypass flags are never set in production. This follow-up is tracked in `docs/2-development/roadmap.md` under Other Future Improvements. CI typecheck failures remain pre-existing and unrelated to this change.
+Production deployment configuration verification was required before treating the follow-up release as production-hardened. Historical note: this was superseded by the 23-December-2026 direct deployment (Better Auth, current Convex backend, preflight and bundle guard); CI/CD hardening remains out of scope. CI typecheck failures remain pre-existing and unrelated to this change.
 
 ### Verification
 

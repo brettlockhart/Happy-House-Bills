@@ -1,6 +1,7 @@
 import { internalQuery } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { v } from "convex/values";
+import { isDevBypassEnabled } from "../devBypass";
 
 const WRITE_PERMISSION_ERROR = "You do not have permission to write in this organisation";
 const ADMIN_PERMISSION_ERROR = "Only active organisation admins can perform this action";
@@ -11,7 +12,7 @@ async function assertActiveRole(
   userId: string,
   adminOnly: boolean,
 ): Promise<void> {
-  if (process.env.HHB_DEV_BYPASS === "1") return;
+  if (isDevBypassEnabled()) return;
 
   const membership = await ctx.db
     .query("memberships")

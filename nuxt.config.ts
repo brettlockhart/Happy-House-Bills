@@ -1,7 +1,9 @@
 import { resolve } from "node:path";
 
+const isProduction = process.env["NODE_ENV"] === "production";
+
 export default defineNuxtConfig({
-  devtools: { enabled: true },
+  devtools: { enabled: !isProduction },
   devServer: { host: 'localhost', port: 3000 },
   modules: [
     '@nuxt/eslint',
@@ -45,18 +47,11 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     public: {
-      clerkPublishableKey: "pk_test_dGFsZW50ZWQtbmV3dC01NjM4LmNsZXJrLmFjY291bnRzLmRldiQ",
-      convexUrl: process.env.NUXT_PUBLIC_CONVEX_URL || process.env.CONVEX_URL || "https://marvelous-sparrow-497.convex.cloud",
-      authBypass: "false",
-      authBypassUserId: "dev-user",
-      authBypassOrgId: "dev-org",
-      stripeProPriceId: process.env.NUXT_PUBLIC_STRIPE_PRO_PRICE_ID || "price_pro_monthly",
+      convexUrl: process.env.NUXT_PUBLIC_CONVEX_URL || process.env.CONVEX_URL || "",
+      authBypass: isProduction ? "false" : process.env.NUXT_PUBLIC_AUTH_BYPASS || "false",
+      authBypassUserId: isProduction ? "" : process.env.NUXT_PUBLIC_AUTH_BYPASS_USER_ID || "dev-user",
+      authBypassOrgId: isProduction ? "" : process.env.NUXT_PUBLIC_AUTH_BYPASS_ORG_ID || "dev-org",
+      stripeProPriceId: process.env.NUXT_PUBLIC_STRIPE_PRO_PRICE_ID || "",
     },
-    clerkSecretKey: process.env.NUXT_CLERK_SECRET_KEY || "",
-    resendApiKey: process.env.RESEND_API_KEY || "",
-    resendFromEmail: process.env.RESEND_FROM_EMAIL || "",
-    r2AccountId: process.env.R2_ACCOUNT_ID || "",
-    r2AccessKeyId: process.env.R2_ACCESS_KEY_ID || "",
-    r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY || "",
   },
 })

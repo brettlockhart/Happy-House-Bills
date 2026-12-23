@@ -3,6 +3,7 @@ import type { Id, Doc } from "../_generated/dataModel";
 import { v } from "convex/values";
 import { requireAuthenticatedUser, requireAuthenticatedOrg, requireAuthenticatedOrgFor } from "../auth";
 import { renderInviteEmail, checkSensitiveOpRateLimit } from "./email";
+import { isDevBypassEnabled } from "../devBypass";
 import { clerkRequest, isClerkConfigured } from "./clerk";
 import { ROLES, INVITE_TOKEN_TTL_MS, RETENTION_DAYS, STORAGE_QUOTA_PAYING_BYTES, checkPermission } from "./shared_constants";
 import { assertOrgAdminAccess } from "./permissions";
@@ -188,7 +189,7 @@ export const getOrgDetails = query({
     }
     if (!org) return null;
     let isAdmin = false;
-    if (process.env.HHB_DEV_BYPASS === "1") {
+    if (isDevBypassEnabled()) {
       isAdmin = true;
     } else if (ctx.db) {
       const membership = await ctx.db

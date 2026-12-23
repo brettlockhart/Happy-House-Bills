@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requireAuthenticatedOrg } from "../auth";
+import { isDevBypassEnabled } from "../devBypass";
 import { STORAGE_QUOTA_PAYING_BYTES } from "./shared_constants";
 
 const OCR_DAILY_LIMIT = 50;
@@ -14,8 +15,7 @@ export async function assertReceiptWriteAccess(
   userId: string,
   _bypass?: boolean,
 ): Promise<void> {
-  // Env-based bypass only (gated by HHB_DEV_BYPASS env var)
-  if (process.env.HHB_DEV_BYPASS === "1") return;
+  if (isDevBypassEnabled()) return;
   const membership = await ctx.db
     .query("memberships")
     .withIndex("by_org_user", (q) => q.eq("orgId", orgId).eq("userId", userId))

@@ -1,8 +1,8 @@
 import type { DatabaseReader } from "./_generated/server";
+import { isDevBypassEnabled } from "./devBypass";
 
 function getBypassAuth(): { userId: string; orgId: string } | null {
-  // Dev-only bypass. Set HHB_DEV_BYPASS=1 in Convex env.
-  if (process.env.HHB_DEV_BYPASS !== "1") return null;
+  if (!isDevBypassEnabled()) return null;
   const userId = process.env.HHB_DEV_BYPASS_USER_ID?.trim() || "dev-user";
   const orgId = process.env.HHB_DEV_BYPASS_ORG_ID?.trim() || "dev-org";
   return { userId, orgId };
@@ -54,7 +54,7 @@ export async function requireAuthenticatedOrg(
   if (envBypass) return envBypass;
 
   // Client-supplied bypass param
-  if (bypass && process.env.HHB_DEV_BYPASS === "1") {
+  if (bypass && isDevBypassEnabled()) {
     return { userId: "dev-user", orgId: "dev-org" };
   }
 
@@ -115,7 +115,7 @@ export async function requireAuthenticatedOrgFor(
   const envBypass = getBypassAuth();
   if (envBypass) return { userId: envBypass.userId, orgId: envBypass.orgId };
 
-  if (bypass && process.env.HHB_DEV_BYPASS === "1") {
+  if (bypass && isDevBypassEnabled()) {
     return { userId: "dev-user", orgId: clientOrgId || "dev-org" };
   }
 
