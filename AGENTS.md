@@ -26,6 +26,13 @@ Workflow, review gates, documentation lifecycle and code conventions are defined
   production/data backend; verify the target with `npx convex dev --once` output before pushing,
   or use `npx convex deploy` when targeting a production deployment explicitly). Never commit
   secrets or modify `.env.local` without explicit approval.
+- **Temporary testing bypass (onboarding disabled):** `ONBOARDING_ENABLED` is `false` in `app/app.vue`
+  while testing, and the current Convex backend uses `HHB_DEV_BYPASS=1`,
+  `HHB_DEV_BYPASS_ALLOW_CLOUD=1`, `HHB_DEV_BYPASS_USER_ID=dev-user` and
+  `HHB_DEV_BYPASS_ORG_ID=dev-org` because Better Auth session tokens are not yet passed into the
+  Convex query auth context. Cloud bypass requires both `HHB_DEV_BYPASS` and
+  `HHB_DEV_BYPASS_ALLOW_CLOUD`; remove this test mode and wire proper session-token auth before
+  treating backend auth as production-hardened.
 - **Deployment guard:** `npm run deploy:preflight` validates the direct-production environment and
   built bundle for the current backend, enabled dev bypasses, placeholder Stripe price and stale
   test config, and checks that the remote current Convex deployment does not have

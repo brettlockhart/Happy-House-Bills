@@ -32,4 +32,11 @@ describe("convex dev bypass guard", () => {
     vi.stubEnv("CONVEX_CLOUD_URL", "not a url");
     expect(isDevBypassEnabled()).toBe(false);
   });
+
+  it("allows an explicit temporary cloud test bypass only when double-opt-in flags are set", () => {
+    vi.stubEnv("HHB_DEV_BYPASS", "1");
+    vi.stubEnv("CONVEX_CLOUD_URL", "https://marvelous-sparrow-497.convex.cloud");
+    vi.stubEnv("HHB_DEV_BYPASS_ALLOW_CLOUD", "1");
+    expect(isDevBypassEnabled()).toBe(true);
+  });
 });

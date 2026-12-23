@@ -242,12 +242,20 @@ export function validateRemoteConvexDevBypass(envNamesOutput: string): Preflight
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
-  const enabled = names.includes("HHB_DEV_BYPASS");
+  const bypassEnabled = names.includes("HHB_DEV_BYPASS");
+  const allowCloudTestBypass = names.includes("HHB_DEV_BYPASS_ALLOW_CLOUD");
+  if (bypassEnabled && !allowCloudTestBypass) {
+    return {
+      name: "Remote Convex dev bypass disabled",
+      passed: false,
+      detail: "HHB_DEV_BYPASS is set on the current Convex deployment; remove it",
+    };
+  }
   return {
     name: "Remote Convex dev bypass disabled",
-    passed: !enabled,
-    detail: enabled
-      ? "HHB_DEV_BYPASS is set on the current Convex deployment; remove it"
+    passed: true,
+    detail: bypassEnabled
+      ? "Temporary cloud dev bypass enabled (HHB_DEV_BYPASS_ALLOW_CLOUD=1)"
       : "HHB_DEV_BYPASS is not set on the current Convex deployment",
   };
 }

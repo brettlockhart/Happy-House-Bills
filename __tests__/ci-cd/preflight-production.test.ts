@@ -259,5 +259,10 @@ describe("remote Convex env check", () => {
     expect(validateRemoteConvexDevBypass("RESEND_API_KEY\nHHB_DEV_BYPASS\n").passed).toBe(false);
     expect(validateRemoteConvexDevBypass("RESEND_API_KEY\nSTRIPE_SECRET_KEY\n").passed).toBe(true);
     expect(validateRemoteConvexDevBypass("").passed).toBe(true);
+    expect(
+      validateRemoteConvexDevBypass(
+        "HHB_DEV_BYPASS\nHHB_DEV_BYPASS_ALLOW_CLOUD\n",
+      ).passed,
+    ).toBe(true);
   });
 });

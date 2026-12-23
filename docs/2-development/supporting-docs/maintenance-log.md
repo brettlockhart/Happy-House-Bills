@@ -26,6 +26,7 @@ Documented the current stack in root `AGENTS.md`, removed stale Clerk/test defau
 - **Convex auth guard:** `HHB_DEV_BYPASS` is now honoured only when `CONVEX_CLOUD_URL` is localhost/127.0.0.1/[::1] across auth/admin/permissions/activity/receipt/date-learning paths; cloud deployments ignore the flag. The legacy bypass variables were removed from the current Convex deployment env and preflight verifies their absence via `convex env list --names-only`.
 - **Billing guard:** the billing page disables upgrades gracefully when the Stripe price ID is unset instead of calling checkout with an empty price ID.
 - **Nuxt config:** `devtools` is disabled in production builds.
+- **Temporary test bypass:** Because Better Auth session tokens are not yet passed into Convex query auth, the current cloud backend temporarily uses `HHB_DEV_BYPASS=1` plus `HHB_DEV_BYPASS_ALLOW_CLOUD=1` (dev-user/dev-org) for app testing; onboarding is disabled in `app/app.vue`. Remove this once proper Better Auth query-token propagation is implemented.
 - **Deployment:** pushed Convex functions to the current backend with `npx convex dev --once`; built with explicit current backend and bypass-disabled env; ran preflight successfully (including remote env and bundle checks); deployed Cloudflare Pages production.
 
 ### Deployment
