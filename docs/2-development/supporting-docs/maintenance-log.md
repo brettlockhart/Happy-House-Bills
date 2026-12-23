@@ -33,7 +33,7 @@ Documented the current stack in root `AGENTS.md`, removed stale Clerk/test defau
 | Component | Deployment |
 |-----------|------------|
 | Convex | Current data backend `https://marvelous-sparrow-497.convex.cloud` updated; functions ready |
-| Cloudflare Pages | Production deployment `61267465-2598-4aa3-857b-10a42b148eda`, branch `master`; verified live HTML uses the current Convex URL and contains no `pk_test_` marker |
+| Cloudflare Pages | Production deployment `edefe844-e39f-407c-a81c-5cda441a4753`, branch `master`, source `cc6ef17`; verified live HTML uses the current Convex URL and contains no `pk_test_` marker |
 
 Direct deployment was used; CI/CD was intentionally out of scope. Stripe Pro price ID is currently unset in the local build environment and will be needed before paid upgrades are launched; legacy Clerk fallback code remains in Convex but is not used for TallyDuo frontend auth.
 
@@ -49,7 +49,7 @@ Direct deployment was used; CI/CD was intentionally out of scope. Stripe Pro pri
 | `npm run docs:lint` | clean |
 | `npm run build` | passed |
 | `npm run deploy:preflight` | passed (environment and bundle scan) |
-| Live deployment | `https://61267465.tallyduo.pages.dev` / `https://tallyduo.com` uses `marvelous-sparrow-497.convex.cloud` |
+| Live deployment | `https://edefe844.tallyduo.pages.dev` / `https://tallyduo.com` uses `marvelous-sparrow-497.convex.cloud` |
 
 ---
 

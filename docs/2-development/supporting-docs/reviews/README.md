@@ -105,7 +105,7 @@ All reviews are complete for D1–D16. The following slices have been promoted t
 | Proper List presentation and list sizes | Security | security-engineer | Needs revision → docs redacted, production preflight/CI build env fixed; production credentials provisioning remains open | 22-December-2026 |
 | Proper List presentation and list sizes | Test Coverage | test-engineer | Pass (re-review: all prior findings closed; additional coverage added) | 22-December-2026 |
 | Proper List presentation and list sizes | Deployment | maintainer | Deployed live (`f188ac5`) to Convex production and Cloudflare Pages (`d60c1a64`) | 22-December-2026 |
-| Direct production configuration and stack note | Deployment | maintainer | Direct Cloudflare Pages (`61267465`) and current Convex backend deployed; preflight passed including remote bypass check | 23-December-2026 |
+| Direct production configuration and stack note | Deployment | maintainer | Direct Cloudflare Pages (`edefe844`, source `cc6ef17`) and current Convex backend deployed; preflight passed including remote bypass check | 23-December-2026 |
 
 ## Review Process
 
