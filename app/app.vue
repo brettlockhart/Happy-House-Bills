@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, provide, ref, watch } from "vue";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import AuthForm from "~/components/AuthForm.vue";
 import NotificationToast from "~/components/NotificationToast.vue";
 import Icon from "~/components/Icon.vue";
+import { useAuthClient } from "~/composables/useAuthClient";
 
 const convexClient = useConvexClient();
+const authClient = useAuthClient();
 const route = useRoute();
 const showAuth = ref(false);
-const ONBOARDING_ENABLED = false;
+const ONBOARDING_ENABLED = true;
 
 interface Session {
   userId: string;
@@ -19,106 +21,118 @@ interface Session {
   sessionToken: string;
 }
 
-const session = ref<Session | null>(null);
-const isLoaded = ref(false);
+const sessionState = authClient.useSession();
+const session = computed<Session | null>(() => {
+  const state = (sessionState as { value?: { data?: unknown } }).value;
+  const data = state?.data as
+    | {
+        user?: { id: string; email: string; name?: string | null; emailVerified?: boolean };
+        session?: { token?: string | null };
+      }
+    | null
+    | undefined;
+  if (!data?.user || !data?.session) return null;
+  return {
+    userId: data.user.id,
+    email: data.user.email,
+    fullName: data.user.name ?? null,
+    emailVerified: Boolean(data.user.emailVerified),
+    sessionToken: data.session.token ?? "",
+  };
+});
+const isLoaded = computed(
+  () => !(sessionState as { value?: { isPending?: boolean } }).value?.isPending,
+);
 const orgExists = ref<boolean | null>(null);
 
-// Load session from localStorage on mount
-if (typeof window !== "undefined") {
-  const stored = localStorage.getItem("tallyduo-session");
-  if (stored) {
-    try {
-      session.value = JSON.parse(stored) as Session;
-    } catch {
-      localStorage.removeItem("tallyduo-session");
-    }
+function configureConvexAuth() {
+  const client = convexClient as unknown as {
+    setAuth?: (fn: () => Promise<string | null>) => void;
+    clearAuth?: () => void;
+  };
+  if (!session.value) {
+    client.clearAuth?.();
+    return;
   }
-  isLoaded.value = true;
+  client.setAuth?.(async () => {
+    const result = (await authClient.convex.token()) as { data?: { token?: string | null } };
+    return result.data?.token ?? null;
+  });
 }
 
-// Check if org exists when session changes
-watch(session, async (sess) => {
-  if (!sess) {
-    orgExists.value = null;
-    return;
-  }
-
-  // Set auth on Convex client using our session token
-  if (sess.sessionToken) {
-    try {
-      (convexClient as unknown as { setAuth?: (fn: () => Promise<string | null>) => void })
-        .setAuth?.(() => Promise.resolve(sess.sessionToken));
-    } catch {
-      // setAuth may fail if Convex can't verify our token format
-      // The dev bypass will handle auth in that case
+watch(
+  session,
+  async (sess) => {
+    configureConvexAuth();
+    if (!sess) {
+      orgExists.value = null;
+      return;
     }
-  }
 
-  if (!ONBOARDING_ENABLED) {
-    orgExists.value = true;
-    return;
-  }
-
-  // Don't redirect on these pages — they handle their own auth
-  const noRedirectPaths = ["/onboard", "/reset-password"];
-  if (noRedirectPaths.includes(route.path)) {
-    orgExists.value = false;
-    return;
-  }
-
-  try {
-    const details = await Promise.race([
-      convexClient.query(api.functions.orgs.getOrgDetails, {}),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
-    ]) as { name?: string } | null;
-    if (details && details.name) {
+    if (!ONBOARDING_ENABLED) {
       orgExists.value = true;
-    } else {
+      return;
+    }
+
+    const noRedirectPaths = ["/onboard", "/reset-password", "/invite", "/verify-email"];
+    if (noRedirectPaths.includes(route.path)) {
       orgExists.value = false;
-      // Use window.location for reliable redirect after full page load
+      return;
+    }
+
+    try {
+      const details = (await Promise.race([
+        convexClient.query(api.functions.orgs.getOrgDetails, {}),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+      ])) as { name?: string } | null;
+      if (details && details.name) {
+        orgExists.value = true;
+      } else {
+        orgExists.value = false;
+        if (typeof window !== "undefined" && window.location.pathname !== "/onboard") {
+          window.location.href = "/onboard";
+        }
+      }
+    } catch {
+      orgExists.value = false;
       if (typeof window !== "undefined" && window.location.pathname !== "/onboard") {
         window.location.href = "/onboard";
       }
-    }
-  } catch {
-    orgExists.value = false;
-    if (typeof window !== "undefined" && window.location.pathname !== "/onboard") {
-      window.location.href = "/onboard";
-    }
-  }
-}, { immediate: true });
-
-watch(
-  () => route.path,
-  (path) => {
-    if (!ONBOARDING_ENABLED && path === "/onboard") {
-      navigateTo("/", { replace: true });
     }
   },
   { immediate: true },
 );
 
-function handleAuthenticated(user: Session) {
-  session.value = user;
+function handleAuthenticated() {
   showAuth.value = false;
+  sessionStateRefetch();
 }
 
 function handleSignOut() {
-  // Call Better Auth signOut action
-  if (session.value?.sessionToken) {
-    convexClient.action(api.authAuth.signOut, { sessionToken: session.value.sessionToken })
-      .catch(() => { /* non-critical */ });
-  }
-  session.value = null;
-  orgExists.value = null;
-  if (typeof localStorage !== "undefined") {
-    localStorage.removeItem("tallyduo-session");
-  }
+  void authClient.signOut().catch(() => {});
+  const client = convexClient as unknown as { clearAuth?: () => void };
+  client.clearAuth?.();
+  sessionStateRefetch();
+  showAuth.value = false;
 }
 
-// Provide session + signOut to composables
+function sessionStateRefetch() {
+  const state = sessionState as { refetch?: () => Promise<void> };
+  void state.refetch?.();
+}
+
 provide("tallyduo-session", session);
 provide("tallyduo-signout", handleSignOut);
+
+const isAuthenticated = computed(() => !!session.value);
+const PUBLIC_PAGES = ["/reset-password", "/invite", "/onboard", "/verify-email"];
+const isPublicPage = computed(() => {
+  if (ONBOARDING_ENABLED) {
+    if (route.path === "/onboard") return isAuthenticated.value;
+    return PUBLIC_PAGES.includes(route.path);
+  }
+  return PUBLIC_PAGES.filter((path) => path !== "/onboard").includes(route.path);
+});
 
 let footerClicks = 0;
 let footerClickTimer: ReturnType<typeof setTimeout> | null = null;
@@ -126,23 +140,14 @@ let footerClickTimer: ReturnType<typeof setTimeout> | null = null;
 function handleFooterClick() {
   footerClicks++;
   if (footerClickTimer) clearTimeout(footerClickTimer);
-  footerClickTimer = setTimeout(() => { footerClicks = 0; }, 1000);
+  footerClickTimer = setTimeout(() => {
+    footerClicks = 0;
+  }, 1000);
   if (footerClicks >= 3) {
     footerClicks = 0;
     showAuth.value = true;
   }
 }
-
-// Public pages that don't require auth
-const PUBLIC_PAGES = ["/reset-password", "/invite", "/onboard", "/verify-email"];
-
-const isPublicPage = computed(() =>
-  ONBOARDING_ENABLED
-    ? PUBLIC_PAGES.includes(route.path)
-    : PUBLIC_PAGES.filter((path) => path !== "/onboard").includes(route.path),
-);
-
-const isAuthenticated = computed(() => !!session.value);
 </script>
 
 <template>

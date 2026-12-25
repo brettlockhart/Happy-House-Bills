@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { useConvexClient } from "convex-vue";
-import { api } from "~~/convex/_generated/api";
+import { ref } from "vue";
+import { useAuthClient } from "~/composables/useAuthClient";
 import Icon from "~/components/Icon.vue";
 
-const convexClient = useConvexClient();
+const authClient = useAuthClient();
 const status = ref<"loading" | "success" | "error" | "expired">("loading");
 const email = ref<string | null>(null);
 
@@ -18,31 +18,16 @@ onMounted(async () => {
   }
 
   try {
-    const result = await convexClient.action(api.authAuth.verifyEmailByToken, { token }) as {
-      success: boolean;
-      email?: string;
-    };
-
-    if (result.success) {
-      status.value = "success";
-      email.value = result.email ?? null;
-      // Update localStorage session if it exists
-      if (typeof localStorage !== "undefined") {
-        const stored = localStorage.getItem("tallyduo-session");
-        if (stored) {
-          try {
-            const session = JSON.parse(stored);
-            session.emailVerified = true;
-            localStorage.setItem("tallyduo-session", JSON.stringify(session));
-          } catch { /* ignore */ }
-        }
-      }
-      setTimeout(() => {
-        window.location.href = "/";
-      }, 3000);
-    } else {
-      status.value = "expired";
+    const result = await authClient.verifyEmail({ query: { token } });
+    if (result.error) {
+      status.value = result.error.message?.toLowerCase().includes("expired") ? "expired" : "error";
+      return;
     }
+    status.value = "success";
+    email.value = null;
+    setTimeout(() => {
+      window.location.href = "/";
+    }, 3000);
   } catch {
     status.value = "error";
   }

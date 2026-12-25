@@ -17,10 +17,14 @@ export function useSeedPreferences() {
         const lsAutoCategorise = typeof localStorage !== "undefined"
           ? localStorage.getItem("hhb-auto-categorise") !== "false"
           : true;
-        await convexClient.mutation(api.functions.orgs.updateMyPreferenceDefaults, {
-          dateFormat: lsDateFormat ?? undefined,
-          autoCategorise: lsAutoCategorise,
-        });
+        try {
+          await convexClient.mutation(api.functions.orgs.updateMyPreferenceDefaults, {
+            dateFormat: lsDateFormat ?? undefined,
+            autoCategorise: lsAutoCategorise,
+          });
+        } catch {
+          // User defaults are optional; membership preferences still seed below.
+        }
         await convexClient.mutation(api.functions.orgs.updateMyMembershipPreferences, {
           orgId,
           dateFormat: lsDateFormat ?? undefined,

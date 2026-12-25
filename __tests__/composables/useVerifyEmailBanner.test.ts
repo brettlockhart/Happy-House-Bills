@@ -2,26 +2,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ref } from "vue";
 
 let mockEmailVerified = ref(false);
-let mockSessionToken = ref<string | null>("session-token");
-const mockAction = vi.fn().mockResolvedValue({ success: true });
+let mockUserEmail = ref<string | null>("user@example.com");
+const mockSendVerificationEmail = vi.fn().mockResolvedValue({ data: {}, error: null });
 
 vi.mock("~/composables/useAuth", () => ({
   useAuth: () => ({
     emailVerified: mockEmailVerified,
-    sessionToken: mockSessionToken,
+    user: ref({ email: mockUserEmail.value }),
   }),
 }));
 
-vi.mock("convex-vue", () => ({
-  useConvexClient: () => ({ action: mockAction }),
-}));
-
-vi.mock("~~/convex/_generated/api", () => ({
-  api: {
-    authAuth: {
-      sendVerificationCode: "sendVerificationCode",
-    },
-  },
+vi.mock("~/composables/useAuthClient", () => ({
+  useAuthClient: () => ({ sendVerificationEmail: mockSendVerificationEmail }),
 }));
 
 const { useVerifyEmailBanner } = await import("../../app/composables/useVerifyEmailBanner");
@@ -29,8 +21,8 @@ const { useVerifyEmailBanner } = await import("../../app/composables/useVerifyEm
 describe("useVerifyEmailBanner", () => {
   beforeEach(() => {
     mockEmailVerified = ref(false);
-    mockSessionToken = ref("session-token");
-    mockAction.mockReset().mockResolvedValue({ success: true });
+    mockUserEmail = ref("user@example.com");
+    mockSendVerificationEmail.mockReset().mockResolvedValue({ data: {}, error: null });
   });
 
   afterEach(() => {
@@ -56,9 +48,9 @@ describe("useVerifyEmailBanner", () => {
 
     await banner.handleResendCode();
 
-    expect(mockAction).toHaveBeenCalledWith("sendVerificationCode", {
-      sessionToken: "session-token",
-    });
+    expect(mockSendVerificationEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "user@example.com" }),
+    );
     expect(banner.resendSent.value).toBe(true);
     expect(banner.resendingCode.value).toBe(false);
     expect(banner.resendError.value).toBeNull();
@@ -77,7 +69,7 @@ describe("useVerifyEmailBanner", () => {
 
   it("shows a generic error and logs the failure when resend fails", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    mockAction.mockRejectedValueOnce(new Error("provider exploded"));
+    mockSendVerificationEmail.mockRejectedValueOnce(new Error("provider exploded"));
     const banner = useVerifyEmailBanner();
 
     await banner.handleResendCode();
@@ -91,13 +83,13 @@ describe("useVerifyEmailBanner", () => {
     expect(banner.resendingCode.value).toBe(false);
   });
 
-  it("does nothing when there is no session token", async () => {
-    mockSessionToken = ref(null);
+  it("does nothing when there is no user email", async () => {
+    mockUserEmail = ref(null);
     const banner = useVerifyEmailBanner();
 
     await banner.handleResendCode();
 
-    expect(mockAction).not.toHaveBeenCalled();
+    expect(mockSendVerificationEmail).not.toHaveBeenCalled();
     expect(banner.resendingCode.value).toBe(false);
   });
 });

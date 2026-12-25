@@ -39,6 +39,10 @@ vi.mock("../../convex/_generated/api", () => ({
   internal: { functions: { orgs: {} } },
 }));
 
+vi.mock("../../convex/betterAuth", () => ({
+  authComponent: { getAnyUserById: vi.fn().mockResolvedValue(null) },
+}));
+
 vi.mock("../../convex/functions/email", () => ({ renderInviteEmail: vi.fn(), checkSensitiveOpRateLimit: vi.fn() }));
 vi.mock("../../convex/functions/clerk", () => ({ clerkRequest: vi.fn(), isClerkConfigured: vi.fn() }));
 vi.mock("../../convex/functions/shared_constants", () => ({ ROLES: { ADMIN: "admin", MEMBER: "member", VIEWER: "viewer" }, INVITE_TOKEN_TTL_MS: 604800000, RETENTION_DAYS: 90, checkPermission: vi.fn() }));

@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
-import { useConvexClient } from "convex-vue";
-import { api } from "~~/convex/_generated/api";
+import { useAuthClient } from "~/composables/useAuthClient";
 import Icon from "~/components/Icon.vue";
 
-const convexClient = useConvexClient();
+const authClient = useAuthClient();
 const token = ref("");
 const newPassword = ref("");
 const loading = ref(false);
@@ -30,7 +29,6 @@ function onPasswordInput() {
   if (/[^a-zA-Z0-9]/.test(pwd)) score++;
   passwordScore.value = Math.min(score, 4);
 
-  // Always show requirements with check/cross state
   passwordChecks.value = [
     { label: "At least 8 characters", met: pwd.length >= 8 },
     { label: "Add an uppercase letter", met: /[A-Z]/.test(pwd) },
@@ -71,19 +69,17 @@ async function handleReset() {
   loading.value = true;
   error.value = null;
   try {
-    const result = await convexClient.action(api.authAuth.resetPassword, {
+    const result = await authClient.resetPassword({
       token: token.value,
       newPassword: newPassword.value,
-    }) as { userId: string; email: string; fullName: string | null; sessionToken: string };
-
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem("tallyduo-session", JSON.stringify(result));
+    });
+    if (result.error) {
+      throw new Error(result.error.message || "Failed to reset password");
     }
-
     success.value = true;
   } catch (e: unknown) {
     const msg = (e as Error)?.message || "Failed to reset password";
-    if (msg.includes("Invalid or expired")) {
+    if (msg.toLowerCase().includes("expired") || msg.toLowerCase().includes("invalid")) {
       error.value = "This reset link has expired or was already used. Please request a new password reset link.";
     } else {
       error.value = msg;

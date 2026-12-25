@@ -6,26 +6,17 @@ import { mount } from "@vue/test-utils";
 import { ref } from "vue";
 
 let mockEmailVerified = ref(false);
-let mockSessionToken = ref("session-token");
-const mockAction = vi.fn().mockResolvedValue({ success: true });
+const mockSendVerificationEmail = vi.fn().mockResolvedValue({ data: {}, error: null });
 
 vi.mock("~/composables/useAuth", () => ({
   useAuth: () => ({
     emailVerified: mockEmailVerified,
-    sessionToken: mockSessionToken,
+    user: ref({ email: "user@example.com" }),
   }),
 }));
 
-vi.mock("convex-vue", () => ({
-  useConvexClient: () => ({ action: mockAction }),
-}));
-
-vi.mock("~~/convex/_generated/api", () => ({
-  api: {
-    authAuth: {
-      sendVerificationCode: "sendVerificationCode",
-    },
-  },
+vi.mock("~/composables/useAuthClient", () => ({
+  useAuthClient: () => ({ sendVerificationEmail: mockSendVerificationEmail }),
 }));
 
 const VerifyEmailBanner = (await import("../../app/components/VerifyEmailBanner.vue")).default;
@@ -33,8 +24,7 @@ const VerifyEmailBanner = (await import("../../app/components/VerifyEmailBanner.
 describe("VerifyEmailBanner.vue", () => {
   beforeEach(() => {
     mockEmailVerified = ref(false);
-    mockSessionToken = ref("session-token");
-    mockAction.mockClear();
+    mockSendVerificationEmail.mockClear();
   });
 
   it("shows the verification banner for unverified users", () => {

@@ -6,6 +6,7 @@ import { api } from "~~/convex/_generated/api";
 import { useCurrency } from "~/composables/useCurrency";
 import { useDateFormat } from "~/composables/useDateFormat";
 import { useAuth } from "~/composables/useAuth";
+import { useAuthClient } from "~/composables/useAuthClient";
 import { useMembers, useAuditLogs } from "~/composables/useTeams";
 import ImportModal from "~/components/ImportModal.vue";
 import ConfirmDialog from "~/components/ConfirmDialog.vue";
@@ -14,7 +15,8 @@ import AppTabs from "~/components/AppTabs.vue";
 import { sanitizeCsvCell } from "~/utils/splitwiseImport";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
-const { signOut, emailVerified, sessionToken, userId } = useAuth();
+const { signOut, emailVerified, sessionToken, userId, user } = useAuth();
+const authClient = useAuthClient();
 const { data: members } = useMembers();
 const { data: auditLogs } = useAuditLogs();
 const convexClient = useConvexClient();
@@ -71,7 +73,14 @@ async function handleResendVerifyCode() {
   verifyResendLoading.value = true;
   verifyResendError.value = null;
   try {
-    await convexClient.action(api.authAuth.sendVerificationCode, { sessionToken: sessionToken.value });
+    const email = user.value?.email;
+    if (!email) throw new Error("You must be signed in to resend verification.");
+    const origin = typeof window !== "undefined" && window.location ? window.location.origin : "https://tallyduo.com";
+    const result = await authClient.sendVerificationEmail({
+      email,
+      callbackURL: `${origin}/verify-email`,
+    });
+    if (result.error) throw new Error(result.error.message);
     verifyResendSent.value = true;
     verifyLinkSent.value = true;
   } catch (e: unknown) {
@@ -421,16 +430,11 @@ async function handleChangePassword() {
   }
   changingPassword.value = true;
   try {
-    const result = await convexClient.action(api.authAuth.setPassword, {
-      sessionToken: sessionToken.value,
+    const result = await authClient.changePassword({
       currentPassword: currentPassword.value,
       newPassword: newPassword.value,
-    }) as { sessionToken?: string };
-    if (result.sessionToken) {
-      const session = JSON.parse(localStorage.getItem("tallyduo-session") || "{}");
-      session.sessionToken = result.sessionToken;
-      localStorage.setItem("tallyduo-session", JSON.stringify(session));
-    }
+    });
+    if (result.error) throw new Error(result.error.message || "Failed to change password.");
     passwordChanged.value = true;
     showPasswordChange.value = false;
     currentPassword.value = "";
@@ -459,13 +463,19 @@ const deleteConfirmText = ref("");
 const deleting = ref(false);
 const deleteError = ref<string | null>(null);
 const canDelete = computed(() => deleteConfirmText.value.trim().toLowerCase() === "delete my account");
+const currentOrgId = computed(() => {
+  const details = orgDetails.data.value as { orgId?: string } | null | undefined;
+  return details?.orgId ?? userId.value ?? "";
+});
 
 async function handleDeleteAccount() {
-  if (!canDelete.value) return;
+  if (!canDelete.value || !currentOrgId.value) return;
   deleting.value = true;
   deleteError.value = null;
   try {
-    await convexClient.mutation(api.functions.orgs.deleteAccount, {});
+    await convexClient.mutation(api.functions.orgs.deleteAccount, {
+      orgId: currentOrgId.value,
+    });
     signOut();
   } catch (e: unknown) {
     deleteError.value = (e as Error)?.message || "Failed to delete account";
@@ -1810,3 +1820,4 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
   }
 }
 </style>
+

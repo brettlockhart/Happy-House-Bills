@@ -40,6 +40,10 @@ vi.mock("../../convex/_generated/api", () => ({
   internal: { functions: { orgs: {}, expenses: {}, receiptUpgrades: {}, retention: {} } },
 }));
 
+vi.mock("../../convex/betterAuth", () => ({
+  authComponent: { getAnyUserById: vi.fn().mockResolvedValue(null) },
+}));
+
 vi.mock("../../convex/functions/email", () => ({ renderInviteEmail: vi.fn(), renderStorageWarningEmail: vi.fn(), sendEmail: vi.fn(), checkSensitiveOpRateLimit: vi.fn() }));
 vi.mock("../../convex/functions/clerk", () => ({ clerkRequest: vi.fn(), isClerkConfigured: vi.fn() }));
 vi.mock("../../convex/functions/shared_constants", () => ({

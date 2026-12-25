@@ -7,6 +7,14 @@
         <a href="/" class="invite-link">Go to home</a>
       </div>
 
+      <div v-else-if="!isSignedIn" class="invite-auth">
+        <h1 class="invite-title">Sign in to join your group</h1>
+        <p class="invite-subtitle">
+          Sign in or create an account with the invited email address to accept this invitation.
+        </p>
+        <AuthForm @authenticated="handleAuthenticated" />
+      </div>
+
       <div v-else-if="loading" class="invite-loading">
         <h1 class="invite-title">Accepting invitation&hellip;</h1>
         <p class="invite-subtitle">Please wait while we add you to your shared group.</p>
@@ -36,10 +44,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import { useOrgs } from "~/composables/useOrgs";
-import { useTeams } from "~/composables/useTeams";
 import { useSeedPreferences } from "~/composables/useSeedPreferences";
+import { useAuth } from "~/composables/useAuth";
+import AuthForm from "~/components/AuthForm.vue";
 
 const route = useRoute();
 const token = computed(() => {
@@ -47,8 +56,8 @@ const token = computed(() => {
   return typeof raw === "string" ? raw : "";
 });
 const { acceptInvite } = useOrgs();
-const teams = useTeams();
 const { seedPreferencesForNewMembership } = useSeedPreferences();
+const { isSignedIn, userId } = useAuth();
 
 const loading = ref(false);
 const errorMessage = ref("");
@@ -56,7 +65,7 @@ const accepted = ref(false);
 const orgName = ref("");
 
 async function handleAccept() {
-  if (!token.value) return;
+  if (!token.value || !isSignedIn.value || loading.value || accepted.value) return;
   loading.value = true;
   errorMessage.value = "";
 
@@ -65,29 +74,31 @@ async function handleAccept() {
     accepted.value = true;
     orgName.value = result.orgName ?? "your group";
     await seedPreferencesForNewMembership(result.orgId);
-  } catch {
-    try {
-      const teamResult = await teams.acceptTeamInvite({ token: token.value });
-      accepted.value = true;
-      orgName.value = teamResult.orgName ?? "your group";
-      if (teamResult.orgId) {
-        await seedPreferencesForNewMembership(teamResult.orgId);
-      }
-    } catch (e: unknown) {
-      errorMessage.value =
-        (e as Error)?.message ?? "Unable to accept invitation. Please try again.";
-    }
+  } catch (e: unknown) {
+    errorMessage.value =
+      (e as Error)?.message ?? "Unable to accept invitation. Please try again.";
   } finally {
     loading.value = false;
   }
+}
+
+function handleAuthenticated() {
+  void handleAccept();
 }
 
 function goToDashboard() {
   navigateTo("/");
 }
 
-// Auto-accept when page loads
-handleAccept();
+watch(
+  [isSignedIn, userId, token],
+  ([signedIn]) => {
+    if (signedIn && token.value && !accepted.value && !errorMessage.value) {
+      void handleAccept();
+    }
+  },
+  { immediate: true },
+);
 </script>
 
 <style scoped>

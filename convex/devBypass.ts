@@ -11,3 +11,11 @@ export function isDevBypassEnabled(): boolean {
     return false;
   }
 }
+
+export function getBypassIdentity(): { userId: string; orgId: string } | null {
+  if (!isDevBypassEnabled()) return null;
+  return {
+    userId: process.env.HHB_DEV_BYPASS_USER_ID?.trim() || "dev-user",
+    orgId: process.env.HHB_DEV_BYPASS_ORG_ID?.trim() || "dev-org",
+  };
+}

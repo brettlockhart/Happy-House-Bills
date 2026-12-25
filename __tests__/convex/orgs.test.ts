@@ -77,6 +77,7 @@ function makeCtx() {
       order: vi.fn().mockReturnValue({
         collect: vi.fn().mockResolvedValue([]),
       }),
+      first: vi.fn().mockResolvedValue(null),
       collect: vi.fn().mockResolvedValue([]),
     }),
     order: vi.fn().mockReturnValue({
@@ -275,10 +276,7 @@ describe("orgs:acceptInvite", () => {
       inviteeUserId: undefined,
     });
 
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ user_id: "user_test", id: "membership_1" }),
-    });
+    ctx.runMutation.mockResolvedValueOnce({ membershipId: "membership_1" });
 
     const { acceptInvite } = await import("../../convex/functions/orgs");
     const result = await acceptInvite.handler(ctx, { token: "valid_token" }) as Record<string, unknown>;
@@ -286,6 +284,104 @@ describe("orgs:acceptInvite", () => {
     expect(result.orgName).toBe("Test");
     expect(result.role).toBe("member");
     expect(result.membershipId).toBe("membership_1");
+    expect(ctx.runMutation).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        orgId: "org_test",
+        userId: "user_test",
+        email: "newuser@example.com",
+      }),
+    );
+  });
+});
+
+describe("orgs:createOrg", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("HHB_DEV_BYPASS", "");
+    requireAuthenticatedUser.mockResolvedValue({ userId: "user_new" });
+  });
+
+  it("creates org, membership and categories against the canonical userId org ID", async () => {
+    const ctx = makeCtx();
+    const { createOrg } = await import("../../convex/functions/orgs");
+    const result = await createOrg.handler(ctx, {
+      name: "  Our Home  ",
+      baseCurrency: "aud",
+      householdType: "couples",
+      householdDescription: " Shared costs ",
+    });
+
+    expect(result).toEqual({ orgId: "user_new" });
+    expect(ctx.db.insert).toHaveBeenNthCalledWith(
+      1,
+      "orgs",
+      expect.objectContaining({
+        name: "Our Home",
+        slug: "user_new",
+        createdBy: "user_new",
+        baseCurrency: "AUD",
+        householdType: "couples",
+        householdDescription: "Shared costs",
+      }),
+    );
+    expect(ctx.db.insert).toHaveBeenNthCalledWith(
+      2,
+      "memberships",
+      expect.objectContaining({
+        orgId: "user_new",
+        userId: "user_new",
+        role: "admin",
+        status: "active",
+      }),
+    );
+  });
+
+  it("is idempotent when an org already exists for the user", async () => {
+    const ctx = makeCtx();
+    const existingOrg = {
+      _id: "user_new",
+      name: "Existing",
+      slug: "user_new",
+      createdBy: "user_new",
+    };
+    const existingMembership = { _id: "existing_membership", status: "active" };
+    const membershipQuery = {
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue(existingMembership),
+        filter: vi.fn().mockReturnValue({
+          collect: vi.fn().mockResolvedValue([{ _id: "existing_category" }]),
+        }),
+      }),
+    };
+    ctx.db.query = vi
+      .fn()
+      .mockReturnValueOnce({
+        withIndex: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(existingOrg) }),
+      })
+      .mockReturnValue(membershipQuery) as unknown as typeof ctx.db.query;
+
+    const { createOrg } = await import("../../convex/functions/orgs");
+    const result = await createOrg.handler(ctx, { name: "Another name" });
+    expect(result).toEqual({ orgId: "user_new" });
+    expect(ctx.db.insert).not.toHaveBeenCalled();
+    expect(ctx.db.patch).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid names, types, descriptions and currencies", async () => {
+    const { createOrg } = await import("../../convex/functions/orgs");
+    await expect(createOrg.handler(makeCtx(), { name: "   " })).rejects.toThrow(
+      "Group name must be 1-100 characters",
+    );
+    await expect(
+      createOrg.handler(makeCtx(), { name: "Home", householdType: "unknown" }),
+    ).rejects.toThrow("Invalid group type");
+    await expect(
+      createOrg.handler(makeCtx(), { name: "Home", householdDescription: "x".repeat(201) }),
+    ).rejects.toThrow("Group description must be 200 characters or fewer");
+    await expect(
+      createOrg.handler(makeCtx(), { name: "Home", baseCurrency: "US" }),
+    ).rejects.toThrow("Currency must be a 3-letter ISO 4217 code");
   });
 });
 

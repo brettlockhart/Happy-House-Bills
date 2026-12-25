@@ -2,6 +2,7 @@ import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { healthCheck } from "./health";
+import { authComponent, createAuth } from "./betterAuth";
 
 const WEBHOOK_SECRET = process.env.CLERK_WEBHOOK_SECRET;
 
@@ -80,6 +81,8 @@ const verifyWebhook = httpAction(async (ctx, req) => {
 });
 
 const http = httpRouter();
+
+authComponent.registerRoutes(http, createAuth, { cors: true });
 
 http.route({
   path: "/webhook/clerk",

@@ -1,11 +1,8 @@
 import type { DatabaseReader } from "./_generated/server";
-import { isDevBypassEnabled } from "./devBypass";
+import { getBypassIdentity, isDevBypassEnabled } from "./devBypass";
 
 function getBypassAuth(): { userId: string; orgId: string } | null {
-  if (!isDevBypassEnabled()) return null;
-  const userId = process.env.HHB_DEV_BYPASS_USER_ID?.trim() || "dev-user";
-  const orgId = process.env.HHB_DEV_BYPASS_ORG_ID?.trim() || "dev-org";
-  return { userId, orgId };
+  return getBypassIdentity();
 }
 
 export async function requireAuthenticatedUser(
@@ -15,10 +12,11 @@ export async function requireAuthenticatedUser(
   },
   sessionToken?: string,
 ): Promise<{ userId: string }> {
-  const bypass = getBypassAuth();
-  if (bypass) return { userId: bypass.userId };
+  const identity = await ctx.auth.getUserIdentity();
+  if (identity?.subject) {
+    return { userId: identity.subject };
+  }
 
-  // Try session token from Better Auth
   if (sessionToken && ctx.db) {
     const session = await ctx.db
       .query("authSessions")
@@ -29,16 +27,10 @@ export async function requireAuthenticatedUser(
     }
   }
 
-  // Fall back to Clerk identity (for backward compatibility during migration)
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) {
-    throw new Error("Unauthenticated");
-  }
-  const userId = identity.subject;
-  if (!userId) {
-    throw new Error("Unauthenticated");
-  }
-  return { userId };
+  const bypass = getBypassAuth();
+  if (bypass) return { userId: bypass.userId };
+
+  throw new Error("Unauthenticated");
 }
 
 export async function requireAuthenticatedOrg(
@@ -49,19 +41,13 @@ export async function requireAuthenticatedOrg(
   bypass?: boolean,
   sessionToken?: string,
 ): Promise<{ userId: string; orgId: string }> {
-  // Env-based bypass
-  const envBypass = getBypassAuth();
-  if (envBypass) return envBypass;
-
-  // Client-supplied bypass param
-  if (bypass && isDevBypassEnabled()) {
-    return { userId: "dev-user", orgId: "dev-org" };
+  let userId: string | null = null;
+  const identity = await ctx.auth.getUserIdentity();
+  if (identity?.subject) {
+    userId = identity.subject;
   }
 
-  let userId: string | null = null;
-
-  // Try session token from Better Auth
-  if (sessionToken && ctx.db) {
+  if (!userId && sessionToken && ctx.db) {
     const session = await ctx.db
       .query("authSessions")
       .withIndex("by_token", (q) => q.eq("token", sessionToken))
@@ -71,27 +57,39 @@ export async function requireAuthenticatedOrg(
     }
   }
 
-  // Fall back to Clerk identity
-  if (!userId) {
-    const identity = await ctx.auth.getUserIdentity();
-    if (identity?.subject) {
-      userId = identity.subject;
-    }
+  const envBypass = getBypassAuth();
+  if (!userId && envBypass) return envBypass;
+  if (!userId && bypass && isDevBypassEnabled()) {
+    return { userId: "dev-user", orgId: "dev-org" };
   }
-
   if (!userId) {
     throw new Error("Unauthenticated");
   }
 
-  // Use the user's ID as the org ID (one household per user)
-  const orgId = userId;
+  let orgId = userId;
 
-  // SEC-007: verify local membership is active
   if (ctx.db) {
-    const membership = await ctx.db
+    let membership = await ctx.db
       .query("memberships")
-      .withIndex("by_org_user", (q) => q.eq("orgId", orgId).eq("userId", userId))
+      .withIndex("by_org_user", (q) => q.eq("orgId", userId).eq("userId", userId))
       .first();
+    if (
+      !membership ||
+      membership.status !== "active" ||
+      membership.deletedAt !== undefined
+    ) {
+      const memberships = await ctx.db
+        .query("memberships")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .collect();
+      const active = memberships
+        .filter((item) => item.status === "active" && item.deletedAt === undefined)
+        .sort((first, second) => first.createdAt - second.createdAt)[0];
+      if (active) {
+        orgId = active.orgId;
+        membership = active;
+      }
+    }
     if (
       !membership ||
       membership.status !== "active" ||
@@ -112,11 +110,13 @@ export async function requireAuthenticatedOrgFor(
   clientOrgId: string,
   bypass?: boolean,
 ): Promise<{ userId: string; orgId: string }> {
-  const envBypass = getBypassAuth();
-  if (envBypass) return { userId: envBypass.userId, orgId: envBypass.orgId };
-
-  if (bypass && isDevBypassEnabled()) {
-    return { userId: "dev-user", orgId: clientOrgId || "dev-org" };
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity?.subject) {
+    const envBypass = getBypassAuth();
+    if (envBypass) return { userId: envBypass.userId, orgId: envBypass.orgId };
+    if (bypass && isDevBypassEnabled()) {
+      return { userId: "dev-user", orgId: clientOrgId || "dev-org" };
+    }
   }
 
   const { userId } = await requireAuthenticatedUser(ctx);

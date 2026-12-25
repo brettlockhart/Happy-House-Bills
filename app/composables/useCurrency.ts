@@ -106,7 +106,7 @@ const CURRENCY_META: Record<string, { locale: string; name: string }> = {
 
 const CURRENCIES = Object.keys(CURRENCY_META).sort();
 
-function detectCurrencyFromLocale(): string {
+export function detectCurrencyFromLocale(): string {
   try {
     const locale = navigator.language || navigator.languages?.[0] || "en-US";
     // Map locale to currency — covers major regions

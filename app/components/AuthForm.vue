@@ -1,20 +1,21 @@
 <script setup lang="ts">
-import { reactive, ref } from "vue";
-import { useConvexClient } from "convex-vue";
-import { api } from "~~/convex/_generated/api";
+import { reactive, ref, computed } from "vue";
 import Icon from "~/components/Icon.vue";
+import { useAuthClient } from "~/composables/useAuthClient";
+
+interface AuthSessionResult {
+  userId: string;
+  email: string;
+  fullName: string | null;
+  emailVerified: boolean;
+  sessionToken: string;
+}
 
 const emit = defineEmits<{
-  (e: "authenticated", user: {
-    userId: string;
-    email: string;
-    fullName: string | null;
-    emailVerified: boolean;
-    sessionToken: string;
-  }): void;
+  (e: "authenticated", user: AuthSessionResult): void;
 }>();
 
-const convexClient = useConvexClient();
+const authClient = useAuthClient();
 const mode = ref<"signin" | "signup">("signup");
 const loading = ref(false);
 const error = ref<string | null>(null);
@@ -87,34 +88,52 @@ async function handleSubmit() {
   error.value = null;
 
   try {
-    let result;
+    const email = form.email.trim();
+    let result: AuthSessionResult;
     if (mode.value === "signup") {
-      result = await convexClient.action(api.authAuth.signUp, {
-        email: form.email.trim(),
+      const name =
+        [form.firstName.trim(), form.lastName.trim()].filter(Boolean).join(" ") ||
+        email.split("@")[0] ||
+        "TallyDuo user";
+      const response = await authClient.signUp.email({
+        email,
         password: form.password,
-        firstName: form.firstName.trim() || undefined,
-        lastName: form.lastName.trim() || undefined,
-      }) as { userId: string; email: string; fullName: string | null; emailVerified: boolean; sessionToken: string };
+        name,
+      });
+      if (response.error) {
+        throw new Error(response.error.message || "Sign up failed");
+      }
+      const user = response.data?.user;
+      result = {
+        userId: user?.id ?? "",
+        email: user?.email ?? email,
+        fullName: user?.name ?? name,
+        emailVerified: Boolean(user?.emailVerified),
+        sessionToken: "",
+      };
     } else {
-      result = await convexClient.action(api.authAuth.signIn, {
-        email: form.email.trim(),
+      const response = await authClient.signIn.email({
+        email,
         password: form.password,
-      }) as { userId: string; email: string; fullName: string | null; emailVerified: boolean; sessionToken: string };
+      });
+      if (response.error) {
+        throw new Error(response.error.message || "Sign in failed");
+      }
+      const user = response.data?.user;
+      result = {
+        userId: user?.id ?? "",
+        email: user?.email ?? email,
+        fullName: user?.name ?? null,
+        emailVerified: Boolean(user?.emailVerified),
+        sessionToken: "",
+      };
     }
 
-    // Store session in localStorage
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem("tallyduo-session", JSON.stringify(result));
-    }
-
-    // If email not verified, show verification screen (for both sign-up and sign-in)
     if (!result.emailVerified && !showVerify.value) {
       currentSession.value = { sessionToken: result.sessionToken, email: result.email };
       showVerify.value = true;
-      emit("authenticated", result);
-    } else {
-      emit("authenticated", result);
     }
+    emit("authenticated", result);
   } catch (e: unknown) {
     error.value = (e as Error)?.message || "Authentication failed. Please try again.";
   } finally {
@@ -128,14 +147,24 @@ function toggleMode() {
   closeForgot();
 }
 
+async function sendPasswordReset(email: string) {
+  if (!email.includes("@")) return;
+  const origin = typeof window !== "undefined" && window.location ? window.location.origin : "https://tallyduo.com";
+  const response = await authClient.requestPasswordReset({
+    email: email.trim(),
+    redirectTo: `${origin}/reset-password`,
+  });
+  if (response.error) {
+    throw new Error(response.error.message || "Failed to send reset email");
+  }
+}
+
 async function handleForgotPassword() {
   if (!forgotEmail.value.includes("@")) return;
   forgotLoading.value = true;
   error.value = null;
   try {
-    await convexClient.action(api.authAuth.requestPasswordReset, {
-      email: forgotEmail.value.trim(),
-    });
+    await sendPasswordReset(forgotEmail.value);
     forgotSent.value = true;
     forgotExpired.value = false;
     startResendCountdown();
@@ -149,7 +178,7 @@ async function handleForgotPassword() {
 
 function startExpiryCountdown() {
   if (forgotExpiryTimer) clearInterval(forgotExpiryTimer);
-  forgotExpiryCountdown.value = 15 * 60; // 15 minutes
+  forgotExpiryCountdown.value = 15 * 60;
   forgotExpiryTimer = setInterval(() => {
     forgotExpiryCountdown.value--;
     if (forgotExpiryCountdown.value <= 0) {
@@ -182,9 +211,7 @@ async function handleResendReset() {
   if (forgotResendCountdown.value > 0 || !forgotEmail.value) return;
   forgotLoading.value = true;
   try {
-    await convexClient.action(api.authAuth.requestPasswordReset, {
-      email: forgotEmail.value.trim(),
-    });
+    await sendPasswordReset(forgotEmail.value);
     forgotExpired.value = false;
     forgotSent.value = true;
     startResendCountdown();
@@ -208,41 +235,17 @@ function closeForgot() {
 
 function dismissPasswordChanged() {
   passwordChangedInOtherTab.value = false;
-  // Switch to sign-in mode so the user can log in with their new password
   mode.value = "signin";
-}
-
-// Listen for session changes in localStorage (cross-tab: password reset
-// completes in the email link tab, which stores the session — this tab
-// detects it and shows a "password changed" message).
-if (typeof window !== "undefined") {
-  window.addEventListener("storage", (e: StorageEvent) => {
-    if (e.key === "tallyduo-session" && showForgot.value) {
-      // Reset completed in another tab — close the forgot modal
-      closeForgot();
-      // Show "password changed" message with sign-in option
-      passwordChangedInOtherTab.value = true;
-    }
-  });
-
-  // Also check on tab focus (in case storage event doesn't fire)
-  window.addEventListener("focus", () => {
-    if (showForgot.value && typeof localStorage !== "undefined") {
-      const session = localStorage.getItem("tallyduo-session");
-      if (session) {
-        closeForgot();
-        passwordChangedInOtherTab.value = true;
-      }
-    }
-  });
 }
 
 async function handleResendVerifyLink() {
   if (!currentSession.value) return;
   resendVerifyLoading.value = true;
   try {
-    await convexClient.action(api.authAuth.sendVerificationCode, {
-      sessionToken: currentSession.value.sessionToken,
+    const origin = typeof window !== "undefined" && window.location ? window.location.origin : "https://tallyduo.com";
+    await authClient.sendVerificationEmail({
+      email: currentSession.value.email,
+      callbackURL: `${origin}/verify-email`,
     });
   } catch {
     // Non-critical

@@ -1,11 +1,10 @@
 import { computed, getCurrentInstance, onUnmounted, ref } from "vue";
-import { useConvexClient } from "convex-vue";
-import { api } from "~~/convex/_generated/api";
 import { useAuth } from "~/composables/useAuth";
+import { useAuthClient } from "~/composables/useAuthClient";
 
 export function useVerifyEmailBanner() {
-  const { emailVerified, sessionToken } = useAuth();
-  const convexClient = useConvexClient();
+  const { emailVerified, user } = useAuth();
+  const authClient = useAuthClient();
 
   const verifyDismissed = ref(false);
   const resendingCode = ref(false);
@@ -26,13 +25,16 @@ export function useVerifyEmailBanner() {
   }
 
   async function handleResendCode() {
-    if (!sessionToken.value) return;
+    if (!user.value?.email) return;
     resendingCode.value = true;
     resendError.value = null;
     try {
-      await convexClient.action(api.authAuth.sendVerificationCode, {
-        sessionToken: sessionToken.value,
+      const origin = typeof window !== "undefined" && window.location ? window.location.origin : "https://tallyduo.com";
+      const result = await authClient.sendVerificationEmail({
+        email: user.value.email,
+        callbackURL: `${origin}/verify-email`,
       });
+      if (result.error) throw new Error(result.error.message);
       resendSent.value = true;
       if (resendResetTimer) clearTimeout(resendResetTimer);
       resendResetTimer = setTimeout(() => {
@@ -56,3 +58,4 @@ export function useVerifyEmailBanner() {
     dismiss,
   };
 }
+

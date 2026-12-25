@@ -48,6 +48,13 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       convexUrl: process.env.NUXT_PUBLIC_CONVEX_URL || process.env.CONVEX_URL || "",
+      convexSiteUrl:
+        process.env.NUXT_PUBLIC_CONVEX_SITE_URL ||
+        process.env.CONVEX_SITE_URL ||
+        (process.env.NUXT_PUBLIC_CONVEX_URL || process.env.CONVEX_URL || "").replace(
+          ".convex.cloud",
+          ".convex.site",
+        ),
       authBypass: isProduction ? "false" : process.env.NUXT_PUBLIC_AUTH_BYPASS || "false",
       authBypassUserId: isProduction ? "" : process.env.NUXT_PUBLIC_AUTH_BYPASS_USER_ID || "dev-user",
       authBypassOrgId: isProduction ? "" : process.env.NUXT_PUBLIC_AUTH_BYPASS_ORG_ID || "dev-org",
