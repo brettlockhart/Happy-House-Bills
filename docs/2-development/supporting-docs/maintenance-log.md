@@ -45,7 +45,7 @@ destructive actions, and added an immutable admin audit log with an Audit tab.
   a dedicated **Admins** tab (search, 2FA status, promote/demote via action menu, last-admin guard),
   while **Users** lists non-admin app users only; sessions are shown for whichever of those two
   tabs is active. Promoting a user moves them into Admins and demoting moves them back to Users.
-- **Wave 1 admin tools (not yet deployed):**
+- **Wave 1 admin tools (deployed 25-December-2026):**
   - **User details modal** from both lists: account/subscription/status, 2FA/admin source,
     household memberships + roles, sessions, OCR usage, recent admin actions and security events
     (`admin.getUserDetail`).
@@ -97,12 +97,12 @@ destructive actions, and added an immutable admin audit log with an Audit tab.
 - **Session/app mapping:** `AppSession`/`useAuth` now expose `twoFactorEnabled`; `/int/aa` is in
   `NO_REDIRECT_PATHS` and public pages.
 
-### Not yet deployed
+### Deployed 25-December-2026
 
-These changes are implemented and tested locally but not yet pushed to `marvelous-sparrow-497` or
-Cloudflare Pages. Deploy backend and frontend together before relying on `/int/aa` in production;
-`ADMIN_EMAILS` is already configured on the deployment and existing admins will be prompted to
-enrol 2FA at `/int/aa`.
+Committed as `e2c78dc`, pushed to `origin/master`, pushed to Convex `marvelous-sparrow-497`
+(`npx convex dev --once`), and deployed to Cloudflare Pages (`https://9fafad4a.tallyduo.pages.dev`,
+branch `master`). `npm run deploy:preflight` passed all checks; `https://tallyduo.com/int/aa`
+returns 200. Existing admins will be prompted to enrol 2FA at `/int/aa` on next admin sign-in.
 
 ### Verification
 
