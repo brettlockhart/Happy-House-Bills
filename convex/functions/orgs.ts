@@ -4,7 +4,14 @@ import { v } from "convex/values";
 import { requireAuthenticatedUser, requireAuthenticatedOrg, requireAuthenticatedOrgFor } from "../auth";
 import { renderInviteEmail, checkSensitiveOpRateLimit } from "./email";
 import { getBypassIdentity, isDevBypassEnabled } from "../devBypass";
-import { authComponent } from "../betterAuth";
+import {
+  assertActiveAndVerifiedUser,
+  findBetterAuthUserByEmail,
+  findLegacyAuthUserByEmail,
+  getBetterAuthUserById,
+  getUserProfile,
+  upsertUserProfile,
+} from "../authIdentity";
 import { ROLES, INVITE_TOKEN_TTL_MS, RETENTION_DAYS, STORAGE_QUOTA_PAYING_BYTES, checkPermission } from "./shared_constants";
 import { assertOrgAdminAccess } from "./permissions";
 import { internal } from "../_generated/api";
@@ -46,33 +53,100 @@ const ORG_SCOPED_TABLES = [
   "inviteManagement",
 ] as const;
 
-async function migrateOrgScopedRecords(
+const MIGRATION_BATCH_SIZE = 25;
+
+interface MigrationQuery {
+  filter: (predicate: (q: {
+    eq: (left: unknown, right: unknown) => unknown;
+    field: (name: string) => unknown;
+  }) => unknown) => {
+    take: (count: number) => Promise<Array<{ _id: unknown }>>;
+  };
+}
+
+async function migrateOrgScopedRecordsBatch(
   ctx: { db: unknown },
   oldOrgId: string,
   newOrgId: string,
-): Promise<void> {
-  if (oldOrgId === newOrgId) return;
+): Promise<{ done: boolean }> {
+  if (oldOrgId === newOrgId) return { done: true };
   const db = ctx.db as {
-    query: (table: string) => {
-      filter: (predicate: (q: {
-        eq: (left: unknown, right: unknown) => unknown;
-        field: (name: string) => unknown;
-      }) => unknown) => {
-        collect: () => Promise<Array<{ _id: unknown }>>;
-      };
-    };
+    query: (table: string) => MigrationQuery;
     patch: (id: unknown, value: Record<string, unknown>) => Promise<void>;
   };
+  let done = true;
   for (const table of ORG_SCOPED_TABLES) {
     const rows = await db
       .query(table)
       .filter((q) => q.eq(q.field("orgId"), oldOrgId))
-      .collect();
+      .take(MIGRATION_BATCH_SIZE);
     for (const row of rows) {
       await db.patch(row._id, { orgId: newOrgId });
     }
+    if (rows.length === MIGRATION_BATCH_SIZE) {
+      done = false;
+    }
+  }
+  return { done };
+}
+
+async function scheduleOrgMigrationCompletion(
+  ctx: { db: unknown; scheduler?: unknown },
+  orgDocId: unknown,
+  orgId: string,
+  fromOrgId: string,
+  done: boolean,
+): Promise<void> {
+  const db = ctx.db as {
+    patch: (id: unknown, value: Record<string, unknown>) => Promise<void>;
+  };
+  if (done) {
+    await db.patch(orgDocId, {
+      legacyMigrationPending: false,
+      legacyMigrationFromOrgId: undefined,
+    });
+    return;
+  }
+  await db.patch(orgDocId, {
+    legacyMigrationPending: true,
+    legacyMigrationFromOrgId: fromOrgId,
+  });
+  const scheduler = ctx.scheduler as
+    | {
+        runAfter?: (
+          delayMs: number,
+          ref: unknown,
+          args: { orgId: string; fromOrgId: string },
+        ) => Promise<unknown>;
+      }
+    | undefined;
+  if (typeof scheduler?.runAfter === "function") {
+    await scheduler.runAfter(0, internal.functions.orgs.continueOrgMigration, {
+      orgId,
+      fromOrgId,
+    });
   }
 }
+
+export const continueOrgMigration = internalMutation({
+  args: { orgId: v.string(), fromOrgId: v.string() },
+  handler: async (ctx, args) => {
+    const org = await ctx.db
+      .query("orgs")
+      .withIndex("by_slug", (q) => q.eq("slug", args.orgId))
+      .first();
+    if (!org || args.fromOrgId === args.orgId) return { done: true };
+    const result = await migrateOrgScopedRecordsBatch(ctx, args.fromOrgId, args.orgId);
+    await scheduleOrgMigrationCompletion(
+      ctx,
+      org._id,
+      args.orgId,
+      args.fromOrgId,
+      result.done,
+    );
+    return result;
+  },
+});
 
 async function getAuthUserById(
   ctx: {
@@ -148,6 +222,9 @@ export const createOrg = mutation({
     const userId =
       identity?.subject ?? bypassIdentity?.userId ?? (await requireAuthenticatedUser(ctx)).userId;
     const orgId = identity?.subject ?? bypassIdentity?.orgId ?? userId;
+    if (!bypassIdentity) {
+      await assertActiveAndVerifiedUser(ctx, userId);
+    }
 
     const name = args.name?.trim() ?? "";
     if (!name || name.length > 100) {
@@ -194,7 +271,14 @@ export const createOrg = mutation({
       }
 
       if (existingDocId !== orgId) {
-        await migrateOrgScopedRecords(ctx, existingDocId, orgId);
+        const migration = await migrateOrgScopedRecordsBatch(ctx, existingDocId, orgId);
+        await scheduleOrgMigrationCompletion(
+          ctx,
+          existingOrg._id,
+          orgId,
+          existingDocId,
+          migration.done,
+        );
       }
 
       const canonicalMembership = await ctx.db
@@ -539,6 +623,11 @@ export const getMyPreferenceDefaults = query({
   args: {},
   handler: async (ctx, _args) => {
     const { userId } = await requireAuthenticatedUser(ctx);
+    const betterAuthUser = await getBetterAuthUserById(ctx, userId);
+    if (betterAuthUser) {
+      const profile = await getUserProfile(ctx, userId);
+      return profile?.preferenceDefaults ?? null;
+    }
     const user = await getAuthUserById(ctx, userId);
     if (!user) return null;
     return user.preferenceDefaults ?? null;
@@ -552,6 +641,15 @@ export const updateMyPreferenceDefaults = mutation({
   },
   handler: async (ctx, args) => {
     const { userId } = await requireAuthenticatedUser(ctx);
+    const betterAuthUser = await getBetterAuthUserById(ctx, userId);
+    if (betterAuthUser) {
+      const profile = await getUserProfile(ctx, userId);
+      const next = buildPrefsPatch(profile?.preferenceDefaults, args);
+      await upsertUserProfile(ctx, betterAuthUser._id, betterAuthUser.email, {
+        preferenceDefaults: next,
+      });
+      return { success: true };
+    }
     const user = await getAuthUserById(ctx, userId);
     if (!user) throw new Error("User not found");
     const next = buildPrefsPatch(user.preferenceDefaults, args);
@@ -570,8 +668,16 @@ export const seedMembershipPreferences = mutation({
   },
   handler: async (ctx, args) => {
     const { userId } = await requireAuthenticatedOrgFor(ctx, args.orgId, args.bypass);
-    const user = await getAuthUserById(ctx, userId);
-    if (!user || !user.preferenceDefaults) return { seeded: false };
+    let defaults: { dateFormat?: string; autoCategorise?: boolean } | null | undefined;
+    const betterAuthUser = await getBetterAuthUserById(ctx, userId);
+    if (betterAuthUser) {
+      const profile = await getUserProfile(ctx, userId);
+      defaults = profile?.preferenceDefaults;
+    } else {
+      const user = await getAuthUserById(ctx, userId);
+      defaults = user?.preferenceDefaults;
+    }
+    if (!defaults) return { seeded: false };
     const membership = await ctx.db
       .query("memberships")
       .withIndex("by_org_user", (q) => q.eq("orgId", args.orgId).eq("userId", userId))
@@ -580,8 +686,8 @@ export const seedMembershipPreferences = mutation({
     if (membership.preferences) return { seeded: false };
     await ctx.db.patch(membership._id, {
       preferences: {
-        dateFormat: user.preferenceDefaults.dateFormat,
-        autoCategorise: user.preferenceDefaults.autoCategorise,
+        dateFormat: defaults.dateFormat,
+        autoCategorise: defaults.autoCategorise,
       },
       updatedAt: Date.now(),
     });
@@ -840,6 +946,16 @@ export const insertInvite = internalMutation({
       createdAt: now,
       updatedAt: now,
     });
+    await ctx.db.insert("inviteManagement", {
+      orgId: args.orgId,
+      invitedBy: args.createdBy,
+      invitedEmail: args.email,
+      token: args.token,
+      status: "sent",
+      expiresAt: args.expiresAt,
+      createdAt: now,
+      updatedAt: now,
+    });
   },
 });
 
@@ -853,73 +969,144 @@ export const getInviteByToken = internalQuery({
   },
 });
 
+function hasControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code < 32 || code === 127) return true;
+  }
+  return false;
+}
+
+function normalizeInviteOrgName(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length > 100) {
+    throw new Error("Group name must be 1-100 characters");
+  }
+  if (hasControlCharacters(trimmed)) {
+    throw new Error("Group name contains invalid characters");
+  }
+  return trimmed;
+}
+
+export const getOrgBySlugInternal = internalQuery({
+  args: { orgId: v.string() },
+  handler: async (ctx, args) => {
+    return ctx.db
+      .query("orgs")
+      .withIndex("by_slug", (q) => q.eq("slug", args.orgId))
+      .first();
+  },
+});
+
+export const consumeInviteRateLimit = internalMutation({
+  args: { orgId: v.string(), userId: v.string() },
+  handler: async (ctx, args) => {
+    await checkSensitiveOpRateLimit(ctx, args.orgId, args.userId);
+  },
+});
+
 export const findMemberByEmail = internalQuery({
   args: { email: v.string(), orgId: v.string() },
   handler: async (ctx, args) => {
     const normalized = args.email.trim().toLowerCase();
     if (!normalized || !args.orgId) return null;
-    const user = await ctx.db
-      .query("authUsers")
-      .withIndex("by_email", (q) => q.eq("email", normalized))
-      .first();
-    if (!user) return null;
+
+    const betterAuthUser = await findBetterAuthUserByEmail(ctx, normalized);
+    if (betterAuthUser) {
+      const membership = await ctx.db
+        .query("memberships")
+        .withIndex("by_org_user", (q) =>
+          q.eq("orgId", args.orgId).eq("userId", betterAuthUser._id),
+        )
+        .first();
+      if (membership && membership.deletedAt === undefined && membership.status === "active") {
+        return betterAuthUser._id;
+      }
+      return null;
+    }
+
+    const legacyUser = await findLegacyAuthUserByEmail(ctx, normalized);
+    if (!legacyUser) return null;
     const membership = await ctx.db
       .query("memberships")
       .withIndex("by_org_user", (q) =>
-        q.eq("orgId", args.orgId).eq("userId", user._id),
+        q.eq("orgId", args.orgId).eq("userId", legacyUser._id),
       )
       .first();
     if (!membership || membership.deletedAt !== undefined || membership.status !== "active") {
       return null;
     }
-    return user._id as string;
+    return legacyUser._id as string;
   },
 });
 
 export const acceptInviteDb = internalMutation({
   args: {
     inviteId: v.id("invites"),
-    orgId: v.string(),
     userId: v.string(),
-    role: v.union(v.literal("admin"), v.literal("member"), v.literal("viewer")),
-    invitedBy: v.string(),
-    email: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const now = Date.now();
-    if (args.email) {
-      const bypassIdentity = getBypassIdentity();
-      const isBypassUser = bypassIdentity?.userId === args.userId;
-      if (!isBypassUser) {
-        const betterAuthUser = await authComponent
-          .getAnyUserById(ctx, args.userId)
-          .catch(() => null);
-        const legacyUser = betterAuthUser ? null : await getAuthUserById(ctx, args.userId);
-        const email = betterAuthUser?.email ?? legacyUser?.email ?? null;
-        const emailVerified = betterAuthUser?.emailVerified ?? legacyUser?.emailVerified ?? false;
-        if (!email) {
-          throw new Error("Unable to verify the invited account");
-        }
-        if (!emailVerified) {
-          throw new Error("Please verify your email address before accepting this invite");
-        }
-        if (email.trim().toLowerCase() !== args.email.trim().toLowerCase()) {
-          throw new Error("Invite was sent to a different email address");
-        }
+    const invite = await ctx.db.get(args.inviteId);
+    if (!invite) {
+      throw new Error("Invalid invite token");
+    }
+    if (invite.inviteeUserId) {
+      throw new Error("Invite already consumed");
+    }
+    if (invite.expiresAt < now) {
+      throw new Error("Invite has expired");
+    }
+
+    const managedInvite = await ctx.db
+      .query("inviteManagement")
+      .withIndex("by_token", (q) => q.eq("token", invite.token))
+      .first();
+    if (managedInvite?.status === "cancelled") {
+      throw new Error("Invite has been cancelled");
+    }
+
+    const betterAuthUser = await getBetterAuthUserById(ctx, args.userId);
+    const legacyUser = betterAuthUser ? null : await getAuthUserById(ctx, args.userId);
+    const email = betterAuthUser?.email ?? legacyUser?.email ?? null;
+    const emailVerified =
+      betterAuthUser?.emailVerified === true || legacyUser?.emailVerified === true;
+    if (!email) {
+      throw new Error("Unable to verify the invited account");
+    }
+    if (!emailVerified) {
+      throw new Error("Please verify your email address before accepting this invite");
+    }
+    if (email.trim().toLowerCase() !== invite.email.trim().toLowerCase()) {
+      if (managedInvite) {
+        await ctx.db.patch(managedInvite._id, {
+          attemptedEmail: email,
+          attemptedAt: now,
+          updatedAt: now,
+        });
       }
+      if (ctx.scheduler && managedInvite) {
+        await ctx.scheduler.runAfter(0, internal.functions.adminNotifications.sendAdminAlert, {
+          type: "inviteMismatch",
+          subject: "Suspicious invite acceptance attempt",
+          summary: `${email} tried to accept an invite sent to ${invite.email}`,
+        });
+      }
+      throw new Error("Invite was sent to a different email address");
     }
 
     const existing = await ctx.db
       .query("memberships")
       .withIndex("by_org_user", (q) =>
-        q.eq("orgId", args.orgId).eq("userId", args.userId),
+        q.eq("orgId", invite.orgId).eq("userId", args.userId),
       )
       .first();
 
     let membershipId: string;
     if (existing) {
       if (existing.status === "active" && existing.deletedAt === undefined) {
-        await ctx.db.patch(args.inviteId, {
+        await ctx.db.patch(invite._id, {
           inviteeUserId: args.userId,
           acceptedAt: now,
           updatedAt: now,
@@ -927,10 +1114,10 @@ export const acceptInviteDb = internalMutation({
         return { membershipId: existing._id as string };
       }
       await ctx.db.patch(existing._id, {
-        role: args.role,
+        role: invite.role,
         status: "active",
         subscriptionRole: "free",
-        invitedBy: args.invitedBy,
+        invitedBy: invite.createdBy,
         deletedAt: undefined,
         joinedAt: now,
         updatedAt: now,
@@ -938,23 +1125,31 @@ export const acceptInviteDb = internalMutation({
       membershipId = existing._id as string;
     } else {
       membershipId = await ctx.db.insert("memberships", {
-        orgId: args.orgId,
+        orgId: invite.orgId,
         userId: args.userId,
-        role: args.role,
+        role: invite.role,
         status: "active",
         subscriptionRole: "free",
-        invitedBy: args.invitedBy,
+        invitedBy: invite.createdBy,
         joinedAt: now,
         createdAt: now,
         updatedAt: now,
       });
     }
 
-    await ctx.db.patch(args.inviteId, {
+    await ctx.db.patch(invite._id, {
       inviteeUserId: args.userId,
       acceptedAt: now,
       updatedAt: now,
     });
+
+    if (managedInvite) {
+      await ctx.db.patch(managedInvite._id, {
+        status: "accepted",
+        updatedAt: now,
+      });
+    }
+
     return { membershipId };
   },
 });
@@ -964,6 +1159,9 @@ export const invite = action({
     email: v.string(),
     orgId: v.string(),
     orgName: v.optional(v.string()),
+    role: v.optional(
+      v.union(v.literal("admin"), v.literal("member"), v.literal("viewer")),
+    ),
   },
   handler: async (ctx, args): Promise<{ token: string }> => {
     const { userId, orgId: callerOrgId } = await requireAuthenticatedOrg(ctx);
@@ -980,15 +1178,24 @@ export const invite = action({
     const callerMembership = (await ctx.runQuery(
       internal.functions.orgs.getMembership,
       { orgId: callerOrgId, userId },
-    )) as { role: string } | null;
+    )) as { role: string; status?: string; deletedAt?: number } | null;
 
-    if (!callerMembership) {
-      throw new Error("You are not a member of this organization");
+    if (
+      !callerMembership ||
+      (callerMembership.status !== undefined && callerMembership.status !== "active") ||
+      callerMembership.deletedAt !== undefined
+    ) {
+      throw new Error("You are not an active member of this organization");
     }
 
     if (!checkPermission(callerMembership.role, "invite:create")) {
       throw new Error("Insufficient permissions to invite users");
     }
+
+    await ctx.runMutation(internal.functions.orgs.consumeInviteRateLimit, {
+      orgId: callerOrgId,
+      userId,
+    });
 
     const existingMemberId = await ctx.runQuery(
       internal.functions.orgs.findMemberByEmail,
@@ -998,16 +1205,29 @@ export const invite = action({
       throw new Error("This email is already associated with this group");
     }
 
+    const storedOrg = (await ctx.runQuery(
+      internal.functions.orgs.getOrgBySlugInternal,
+      { orgId: callerOrgId },
+    )) as { name?: string } | null;
+    const providedOrgName = normalizeInviteOrgName(args.orgName);
+    const storedOrgName = typeof storedOrg?.name === "string"
+      ? normalizeInviteOrgName(storedOrg.name)
+      : undefined;
+    const fallbackName = (
+      normalizedEmail.split("@")[0] || normalizedEmail
+    ).slice(0, 100);
+    const orgName = storedOrgName || providedOrgName || fallbackName;
+
     const token = crypto.randomUUID();
     const now = Date.now();
-    const orgName = args.orgName ?? normalizedEmail.split("@")[0] ?? normalizedEmail;
+    const role = args.role ?? "member";
 
     await ctx.runMutation(internal.functions.orgs.insertInvite, {
       token,
       email: normalizedEmail,
       orgId: args.orgId,
       orgName,
-      role: "member",
+      role,
       createdBy: userId,
       expiresAt: now + INVITE_TOKEN_TTL_MS,
     });
@@ -1061,11 +1281,7 @@ export const acceptInvite = action({
 
     const accepted = (await ctx.runMutation(internal.functions.orgs.acceptInviteDb, {
       inviteId: invite._id,
-      orgId: invite.orgId,
       userId,
-      role: (invite.role as "admin" | "member" | "viewer") ?? "member",
-      invitedBy: invite.createdBy,
-      email: invite.email,
     })) as { membershipId: string } | null | undefined;
 
     return {
@@ -1080,8 +1296,17 @@ export const acceptInvite = action({
 export const listPendingInvites = query({
   args: {},
   handler: async (ctx) => {
-    const { orgId } = await requireAuthenticatedOrg(ctx);
-    return ctx.db
+    const { userId, orgId } = await requireAuthenticatedOrg(ctx);
+    const membership = await ctx.db
+      .query("memberships")
+      .withIndex("by_org_user", (q) =>
+        q.eq("orgId", orgId).eq("userId", userId),
+      )
+      .first();
+    if (!membership || !checkPermission(membership.role, "invite:create")) {
+      throw new Error("Insufficient permissions to view pending invites");
+    }
+    const invites = await ctx.db
       .query("invites")
       .withIndex("by_org", (q) => q.eq("orgId", orgId))
       .filter((q) =>
@@ -1092,6 +1317,14 @@ export const listPendingInvites = query({
       )
       .order("desc")
       .collect();
+    return invites.map((invite) => ({
+      _id: invite._id,
+      email: invite.email,
+      role: invite.role,
+      orgName: invite.orgName,
+      expiresAt: invite.expiresAt,
+      createdAt: invite.createdAt,
+    }));
   },
 });
 

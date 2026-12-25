@@ -4,7 +4,7 @@ import { useConvexQuery, useConvexMutation } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { useAuth } from "~/composables/useAuth";
 import { useMembers, useTeams } from "~/composables/useTeams";
-import { usePendingInvites } from "~/composables/useOrgs";
+import { useOrgs, usePendingInvites } from "~/composables/useOrgs";
 import { useExpenses } from "~/composables/useExpenses";
 import { useCategories } from "~/composables/useAdvancedFeatures";
 import { formatCurrencyAmount } from "~/composables/useCurrency";
@@ -14,10 +14,19 @@ import Icon from "~/components/Icon.vue";
 
 const { userId } = useAuth();
 const { data: members } = useMembers();
-const { data: pendingInvites } = usePendingInvites();
+const { data: pendingInvites, error: pendingInvitesError } = usePendingInvites();
 const { data: expenses } = useExpenses();
 const teams = useTeams();
+const orgs = useOrgs();
 const { data: categories } = useCategories();
+
+const orgDetailsQuery = useConvexQuery(api.functions.orgs.getOrgDetails, () => ({
+  bypass: import.meta.dev,
+}));
+const currentOrgId = computed(() => {
+  const details = orgDetailsQuery.data.value as { orgId?: string } | null | undefined;
+  return details?.orgId ?? userId.value ?? "";
+});
 
 const isHouseholdAdmin = computed(() => {
   const me = userId.value;
@@ -125,7 +134,8 @@ const partner = computed(() => {
 });
 
 const activeInvite = computed(() => {
-  const invites = pendingInvites.value as Array<{ email: string; status: string; createdAt: number }>;
+  if (pendingInvitesError.value) return null;
+  const invites = pendingInvites.value as Array<{ email: string; role?: string; createdAt: number }>;
   return invites.length > 0 ? invites[0] : null;
 });
 
@@ -145,10 +155,9 @@ async function handleInvitePartner() {
   inviteError.value = null;
   inviteLink.value = null;
   try {
-    const result = await teams.createInvite({
+    const result = await orgs.invitePartner({
       email: inviteEmail.value.trim(),
-      orgId: userId.value ?? "",
-      orgName: "TallyDuo",
+      orgId: currentOrgId.value,
       role: inviteRole.value,
     }) as { token: string };
     inviteSent.value = true;
@@ -167,10 +176,9 @@ async function handleResendInvite() {
   inviteError.value = null;
   inviteLink.value = null;
   try {
-    const result = await teams.createInvite({
+    const result = await orgs.invitePartner({
       email: activeInvite.value.email,
-      orgId: userId.value ?? "",
-      orgName: "TallyDuo",
+      orgId: currentOrgId.value,
       role: inviteRole.value,
     }) as { token: string };
     inviteSent.value = true;

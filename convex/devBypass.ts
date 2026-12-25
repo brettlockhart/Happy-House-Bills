@@ -1,6 +1,5 @@
 export function isDevBypassEnabled(): boolean {
   if (process.env.HHB_DEV_BYPASS !== "1") return false;
-  if (process.env.HHB_DEV_BYPASS_ALLOW_CLOUD === "1") return true;
   const cloudUrl = process.env.CONVEX_CLOUD_URL?.trim() ?? "";
   if (!cloudUrl) return false;
   try {

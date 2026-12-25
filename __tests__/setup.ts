@@ -16,8 +16,16 @@ let mockLocalStorage: { [key: string]: string } = {};
 const localStorageMock = {
   getItem: (key: string) => mockLocalStorage[key] ?? null,
   setItem: (key: string, value: string) => { mockLocalStorage[key] = String(value); },
-  removeItem: (key: string) => { mockLocalStorage[key] = undefined as unknown; },
+  removeItem: (key: string) => { Reflect.deleteProperty(mockLocalStorage, key); },
   clear: () => { mockLocalStorage = {}; },
+};
+
+let mockSessionStorage: { [key: string]: string } = {};
+const sessionStorageMock = {
+  getItem: (key: string) => mockSessionStorage[key] ?? null,
+  setItem: (key: string, value: string) => { mockSessionStorage[key] = String(value); },
+  removeItem: (key: string) => { Reflect.deleteProperty(mockSessionStorage, key); },
+  clear: () => { mockSessionStorage = {}; },
 };
 
 // Mock navigator.onLine
@@ -78,8 +86,10 @@ Object.defineProperty(globalThis, 'document', {
 // Mock window for composables that use it
 const windowMock = {
   localStorage: localStorageMock,
+  sessionStorage: sessionStorageMock,
   navigator: navigatorMock,
   document: documentMock,
+  location: { href: "http://localhost:3000/", origin: "http://localhost:3000" },
   addEventListener: () => {},
   removeEventListener: () => {},
   Event: class Event {

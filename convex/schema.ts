@@ -126,6 +126,8 @@ export default defineSchema({
         securityAlerts: v.boolean(),
       }),
     ),
+    legacyMigrationFromOrgId: v.optional(v.string()),
+    legacyMigrationPending: v.optional(v.boolean()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -497,6 +499,59 @@ export default defineSchema({
 
   // --- Better Auth tables ---
 
+  // Better Auth user profile metadata (role/status/subscription/preferences).
+  // Authoritative identity and credentials live in the Better Auth component;
+  // this table is keyed by the Better Auth user id.
+  userProfiles: defineTable({
+    userId: v.string(),
+    email: v.string(),
+    role: v.optional(v.union(v.literal("user"), v.literal("admin"))),
+    status: v.optional(v.union(v.literal("active"), v.literal("disabled"), v.literal("archived"))),
+    disabledAt: v.optional(v.number()),
+    disabledBy: v.optional(v.string()),
+    disabledReason: v.optional(v.string()),
+    archivedAt: v.optional(v.number()),
+    archivedBy: v.optional(v.string()),
+    subscriptionStatus: v.optional(v.string()),
+    subscriptionEndsAt: v.optional(v.number()),
+    preferenceDefaults: v.optional(
+      v.object({
+        dateFormat: v.optional(v.string()),
+        autoCategorise: v.optional(v.boolean()),
+      }),
+    ),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_email", ["email"]),
+
+  // Immutable audit trail for app-admin actions.
+  adminAuditArchives: defineTable({
+    storageId: v.id("_storage"),
+    rowCount: v.number(),
+    format: v.string(),
+    fromCreatedAt: v.number(),
+    toCreatedAt: v.number(),
+    createdAt: v.number(),
+  }).index("by_createdAt", ["createdAt"]),
+
+  adminAuditLog: defineTable({
+    adminUserId: v.string(),
+    adminEmail: v.string(),
+    action: v.string(),
+    targetUserId: v.optional(v.string()),
+    targetEmail: v.optional(v.string()),
+    summary: v.string(),
+    beforeState: v.optional(v.string()),
+    afterState: v.optional(v.string()),
+    outcome: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_createdAt", ["createdAt"])
+    .index("by_admin", ["adminUserId"])
+    .index("by_target", ["targetUserId"]),
+
   authUsers: defineTable({
     email: v.string(),
     passwordHash: v.optional(v.string()),
@@ -652,7 +707,7 @@ export default defineSchema({
   // SEC-009: Export verification — email code required before data export
   // Prevents compromised accounts from exfiltrating financial data
   authExportCodes: defineTable({
-    userId: v.id("authUsers"),
+    userId: v.string(),
     codeHash: v.string(),
     used: v.boolean(),
     attempts: v.number(),
@@ -663,7 +718,7 @@ export default defineSchema({
 
   // SEC-009: Server-side export unlock state — set by verifyExportCode, checked by exportData
   authExportUnlocks: defineTable({
-    userId: v.id("authUsers"),
+    userId: v.string(),
     expiresAt: v.number(),
     createdAt: v.number(),
   })

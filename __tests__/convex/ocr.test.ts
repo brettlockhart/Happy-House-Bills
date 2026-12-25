@@ -37,6 +37,10 @@ function makeCtx() {
       query: () => ({
         withIndex: () => ({
           first: async () => null,
+          collect: async () => [],
+        }),
+        filter: () => ({
+          collect: async () => [],
         }),
       }),
       insert: async () => "test-id",

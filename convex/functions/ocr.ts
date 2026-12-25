@@ -3,11 +3,11 @@
 import { action } from "../_generated/server";
 import { v } from "convex/values";
 import { requireAuthenticatedOrg } from "../auth";
+import { currentMonthPrefix, effectiveMonthlyOcrLimit } from "../lib/ocrQuota";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/heic"] as const;
 const MAX_DIMENSION = 5000;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const OCR_DAILY_LIMIT = 50;
 
 type AllowedType = (typeof ALLOWED_TYPES)[number];
 
@@ -369,21 +369,46 @@ function extractEntities(document: DocumentAIResponse["document"]): OcrResult {
   };
 }
 
-type QueryBuilder = {
-  eq: (field: string, value: unknown) => QueryBuilder;
-};
+interface RateLimitRow {
+  _id: string;
+  date: string;
+  count: number;
+  lastSentAt?: number;
+}
+
+interface PredicateHelpers {
+  eq: (left: unknown, right: unknown) => PredicateHelpers;
+  field: (name: string) => unknown;
+  and: (...exprs: unknown[]) => unknown;
+}
+
+interface RateLimitQuery {
+  withIndex: (
+    index: string,
+    callback: (q: PredicateHelpers) => unknown,
+  ) => {
+    first: () => Promise<RateLimitRow | null>;
+    collect: () => Promise<RateLimitRow[]>;
+  };
+  filter: (
+    predicate: (q: PredicateHelpers) => unknown,
+  ) => {
+    collect: () => Promise<RateLimitRow[]>;
+  };
+}
 
 interface RateLimitContext {
   db: {
-    query: (table: string) => {
-      withIndex: (
-        index: string,
-        callback: (q: QueryBuilder) => unknown,
-      ) => { first: () => Promise<{ _id: string; count: number; lastSentAt?: number } | null> };
-    };
+    query: (table: string) => RateLimitQuery;
     insert: (table: string, data: Record<string, unknown>) => Promise<string>;
     patch: (id: string, data: Record<string, unknown>) => Promise<void>;
   };
+}
+
+function getMonthlyLimit(
+  override: { additionalScans: number; expiresAt?: number } | null,
+): number {
+  return effectiveMonthlyOcrLimit(override);
 }
 
 async function checkAndIncrementOcrRateLimit(
@@ -391,28 +416,42 @@ async function checkAndIncrementOcrRateLimit(
   orgId: string,
   userId: string,
 ): Promise<void> {
-  const today = new Date().toISOString().split("T")[0] ?? "";
-  const dbQuery = ctx.db
+  const now = new Date();
+  const today = now.toISOString().split("T")[0] ?? "";
+  const monthPrefix = currentMonthPrefix(now);
+  const monthlyRows = await ctx.db
     .query("emailRateLimits")
-    .withIndex("by_org_date_user", (q) =>
-      q.eq("orgId", orgId).eq("date", today).eq("userId", userId),
+    .filter((q) =>
+      q.and(q.eq(q.field("orgId"), orgId), q.eq(q.field("userId"), userId)),
     )
-    .first() as Promise<{ _id: string; count: number; lastSentAt?: number } | null>;
-
-  const rateLimit = await dbQuery;
-
-  if (rateLimit) {
-    if (rateLimit.count >= OCR_DAILY_LIMIT) {
-      throw new Error(
-        `Daily OCR limit exceeded for org ${orgId} (${OCR_DAILY_LIMIT}/day)`,
-      );
-    }
-    await ctx.db.patch(rateLimit._id, {
-      count: rateLimit.count + 1,
+    .collect();
+  const monthlyUsed = monthlyRows
+    .filter((row) => typeof row.date === "string" && row.date.startsWith(monthPrefix))
+    .reduce((sum, row) => sum + row.count, 0);
+  const override = (await ctx.db
+    .query("ocrQuotaOverrides")
+    .withIndex("by_org_user", (q) => q.eq("orgId", orgId).eq("userId", userId))
+    .first()) as { additionalScans: number; expiresAt?: number } | null;
+  const limit = getMonthlyLimit(override);
+  if (monthlyUsed >= limit) {
+    throw new Error(
+      `Monthly OCR limit exceeded for org ${orgId} (${limit}/month)`,
+    );
+  }
+  const todayRow = monthlyRows.find((row) => row.date === today);
+  if (todayRow) {
+    await ctx.db.patch(todayRow._id, {
+      count: todayRow.count + 1,
       lastSentAt: Date.now(),
     });
   } else {
-    await ctx.db.insert("emailRateLimits", { orgId, userId, date: today, count: 1, lastSentAt: Date.now() });
+    await ctx.db.insert("emailRateLimits", {
+      orgId,
+      userId,
+      date: today,
+      count: 1,
+      lastSentAt: Date.now(),
+    });
   }
 }
 

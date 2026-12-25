@@ -7,6 +7,8 @@ import { useCurrency } from "~/composables/useCurrency";
 import { useDateFormat } from "~/composables/useDateFormat";
 import { useAuth } from "~/composables/useAuth";
 import { useAuthClient } from "~/composables/useAuthClient";
+import { useTwoFactorSettings } from "~/composables/useTwoFactorSettings";
+import { fetchExportData, requestExportCode, verifyExportCode } from "~/utils/exportFlow";
 import { useMembers, useAuditLogs } from "~/composables/useTeams";
 import ImportModal from "~/components/ImportModal.vue";
 import ConfirmDialog from "~/components/ConfirmDialog.vue";
@@ -15,7 +17,7 @@ import AppTabs from "~/components/AppTabs.vue";
 import { sanitizeCsvCell } from "~/utils/splitwiseImport";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
-const { signOut, emailVerified, sessionToken, userId, user } = useAuth();
+const { signOut, emailVerified, isSignedIn, userId, user, twoFactorEnabled } = useAuth();
 const authClient = useAuthClient();
 const { data: members } = useMembers();
 const { data: auditLogs } = useAuditLogs();
@@ -69,7 +71,7 @@ const verifyResendSent = ref(false);
 const verifyLinkSent = ref(false);
 
 async function handleResendVerifyCode() {
-  if (!sessionToken.value) return;
+  if (!isSignedIn.value) return;
   verifyResendLoading.value = true;
   verifyResendError.value = null;
   try {
@@ -314,15 +316,13 @@ onUnmounted(() => {
 });
 
 async function handleRequestExportCode() {
-  if (!sessionToken.value) {
-    exportError.value = "You must be signed in to export data.";
-    return;
-  }
   exportCodeSending.value = true;
   exportError.value = null;
   try {
-    await convexClient.action(api.authAuth.requestExportCode, {
-      sessionToken: sessionToken.value,
+    await requestExportCode({
+      isSignedIn: isSignedIn.value,
+      emailVerified: emailVerified.value,
+      request: () => convexClient.action(api.authAuth.requestExportCode, {}),
     });
     exportCodeRequested.value = true;
   } catch (e) {
@@ -333,20 +333,14 @@ async function handleRequestExportCode() {
 }
 
 async function handleVerifyExportCode() {
-  if (!sessionToken.value) {
-    exportError.value = "You must be signed in to export data.";
-    return;
-  }
-  if (!exportCodeInput.value.trim()) {
-    exportError.value = "Please enter the verification code.";
-    return;
-  }
   exportCodeVerifying.value = true;
   exportError.value = null;
   try {
-    await convexClient.action(api.authAuth.verifyExportCode, {
-      sessionToken: sessionToken.value,
-      code: exportCodeInput.value.trim(),
+    await verifyExportCode({
+      isSignedIn: isSignedIn.value,
+      emailVerified: emailVerified.value,
+      code: exportCodeInput.value,
+      verify: (code) => convexClient.action(api.authAuth.verifyExportCode, { code }),
     });
     exportUnlocked.value = true;
     exportUnlockedAt.value = Date.now();
@@ -361,20 +355,18 @@ async function handleVerifyExportCode() {
 }
 
 async function handleExport(format: "csv" | "json") {
-  if (!isExportUnlocked.value) {
-    exportError.value = "Please verify your email to unlock exports.";
-    return;
-  }
-  if (!sessionToken.value) {
-    exportError.value = "You must be signed in to export data.";
-    return;
-  }
   exporting.value = true;
   exportError.value = null;
   try {
-    const result = await convexClient.action(api.authAuth.exportData, {
-      sessionToken: sessionToken.value,
-    }) as { expenses: Array<Record<string, unknown>>; settlements: Array<Record<string, unknown>> };
+    const result = await fetchExportData({
+      isSignedIn: isSignedIn.value,
+      emailVerified: emailVerified.value,
+      unlocked: isExportUnlocked.value,
+      exportData: () => convexClient.action(api.authAuth.exportData, {}) as Promise<{
+        expenses: Array<Record<string, unknown>>;
+        settlements: Array<Record<string, unknown>>;
+      }>,
+    });
     const { expenses, settlements } = result;
     let content: string;
     let mime: string;
@@ -416,7 +408,7 @@ const passwordChanged = ref(false);
 
 async function handleChangePassword() {
   passwordError.value = null;
-  if (!sessionToken.value) {
+  if (!isSignedIn.value) {
     passwordError.value = "You must be signed in to change your password.";
     return;
   }
@@ -456,6 +448,26 @@ function resetPasswordForm() {
   showCurrentPassword.value = false;
   showNewPassword.value = false;
 }
+// --- Two-factor authentication ---
+const {
+  isTwoFactorEnabled,
+  showTwoFactorSetup,
+  setupData: twoFactorSetupData,
+  password: twoFactorPassword,
+  code: twoFactorCode,
+  setupLoading: twoFactorSetupLoading,
+  setupError: twoFactorSetupError,
+  success: twoFactorSetupSuccess,
+  showDisable: showTwoFactorDisable,
+  disablePassword: twoFactorDisablePassword,
+  disableLoading: twoFactorDisableLoading,
+  disableError: twoFactorDisableError,
+  resetSetup: resetTwoFactorSetup,
+  startSetup: handleStartTwoFactorSetup,
+  confirmSetup: handleConfirmTwoFactorSetup,
+  disable: handleDisableTwoFactor,
+} = useTwoFactorSettings(authClient, twoFactorEnabled);
+
 
 // --- Delete account ---
 const showDeleteConfirm = ref(false);
@@ -1187,6 +1199,150 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
         </div>
       </section>
 
+      <!-- Two-factor authentication -->
+      <section v-if="activeSettingsTab === 'account'" class="hhb-setting-section">
+        <h2 class="hhb-setting-section__title">Two-factor authentication</h2>
+        <p v-if="twoFactorSetupSuccess" class="settings-saved" role="status">Two-factor authentication settings updated.</p>
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
+            <span>Authenticator app (TOTP)</span>
+            <span class="hhb-setting-row__desc">
+              Add a time-based one-time code as a second step when signing in. Required for app administrators.
+            </span>
+          </div>
+          <div class="hhb-setting-row__control">
+            <span class="settings-2fa-status">{{ isTwoFactorEnabled ? "Enabled" : "Disabled" }}</span>
+            <button
+              v-if="!isTwoFactorEnabled && !showTwoFactorSetup"
+              type="button"
+              class="hhb-btn hhb-btn--secondary"
+              @click="showTwoFactorSetup = true; twoFactorSetupError = null"
+            >
+              Enable 2FA
+            </button>
+            <button
+              v-else-if="isTwoFactorEnabled && !showTwoFactorDisable"
+              type="button"
+              class="hhb-btn hhb-btn--secondary"
+              @click="showTwoFactorDisable = true; twoFactorDisableError = null"
+            >
+              Disable 2FA
+            </button>
+
+            <div v-if="showTwoFactorSetup" class="settings-password-form">
+              <p v-if="twoFactorSetupError" class="settings-error" role="alert">{{ twoFactorSetupError }}</p>
+              <template v-if="!twoFactorSetupData">
+                <div class="hhb-field">
+                  <label class="hhb-label" for="two-factor-password">Confirm your password</label>
+                  <input
+                    id="two-factor-password"
+                    v-model="twoFactorPassword"
+                    type="password"
+                    class="hhb-input"
+                    autocomplete="current-password"
+                    required
+                  >
+                </div>
+                <div class="settings-password-actions">
+                  <button
+                    type="button"
+                    class="hhb-btn hhb-btn--secondary"
+                    :disabled="twoFactorSetupLoading"
+                    @click="resetTwoFactorSetup"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    class="hhb-btn hhb-btn--primary"
+                    :disabled="twoFactorSetupLoading || !twoFactorPassword"
+                    @click="handleStartTwoFactorSetup"
+                  >
+                    {{ twoFactorSetupLoading ? "Preparing..." : "Continue" }}
+                  </button>
+                </div>
+              </template>
+              <template v-else>
+                <p class="hhb-setting-section__desc">
+                  Add this account to your authenticator app using the URI below, then confirm with a code.
+                </p>
+                <code class="settings-2fa-uri">{{ twoFactorSetupData.totpURI }}</code>
+                <div v-if="twoFactorSetupData.backupCodes.length" class="settings-2fa-backup">
+                  <h3 class="hhb-setting-section__subtitle">Backup codes</h3>
+                  <p class="hhb-setting-section__desc">Store these somewhere safe. Each can be used once.</p>
+                  <ul class="settings-2fa-codes">
+                    <li v-for="code in twoFactorSetupData.backupCodes" :key="code">{{ code }}</li>
+                  </ul>
+                </div>
+                <div class="hhb-field">
+                  <label class="hhb-label" for="two-factor-confirm-code">Authentication code</label>
+                  <input
+                    id="two-factor-confirm-code"
+                    v-model="twoFactorCode"
+                    type="text"
+                    class="hhb-input"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                    required
+                  >
+                </div>
+                <div class="settings-password-actions">
+                  <button
+                    type="button"
+                    class="hhb-btn hhb-btn--secondary"
+                    :disabled="twoFactorSetupLoading"
+                    @click="resetTwoFactorSetup"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    class="hhb-btn hhb-btn--primary"
+                    :disabled="twoFactorSetupLoading || !twoFactorCode"
+                    @click="handleConfirmTwoFactorSetup"
+                  >
+                    {{ twoFactorSetupLoading ? "Verifying..." : "Verify and enable 2FA" }}
+                  </button>
+                </div>
+              </template>
+            </div>
+
+            <div v-if="showTwoFactorDisable" class="settings-password-form">
+              <p v-if="twoFactorDisableError" class="settings-error" role="alert">{{ twoFactorDisableError }}</p>
+              <div class="hhb-field">
+                <label class="hhb-label" for="two-factor-disable-password">Confirm your password</label>
+                <input
+                  id="two-factor-disable-password"
+                  v-model="twoFactorDisablePassword"
+                  type="password"
+                  class="hhb-input"
+                  autocomplete="current-password"
+                  required
+                >
+              </div>
+              <div class="settings-password-actions">
+                <button
+                  type="button"
+                  class="hhb-btn hhb-btn--secondary"
+                  :disabled="twoFactorDisableLoading"
+                  @click="showTwoFactorDisable = false; twoFactorDisablePassword = ''; twoFactorDisableError = null"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="hhb-btn hhb-btn--primary"
+                  :disabled="twoFactorDisableLoading || !twoFactorDisablePassword"
+                  @click="handleDisableTwoFactor"
+                >
+                  {{ twoFactorDisableLoading ? "Disabling..." : "Disable 2FA" }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Export Data -->
       <section v-if="activeSettingsTab === 'data'" class="hhb-setting-section">
         <h2 class="hhb-setting-section__title">Export Data</h2>
@@ -1812,6 +1968,35 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
   }
 }
 
+.settings-2fa-status {
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  color: var(--hhb-color-text-secondary);
+}
+
+.settings-2fa-uri {
+  display: block;
+  padding: var(--hhb-space-2);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-bg-alt);
+  font-size: var(--hhb-text-xs);
+  word-break: break-all;
+}
+
+.settings-2fa-backup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-1);
+}
+
+.settings-2fa-codes {
+  margin: 0;
+  padding-left: var(--hhb-space-5);
+  font-family: var(--hhb-font-mono);
+  font-size: var(--hhb-text-sm);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .settings-toggle__track,
   .settings-toggle__track::after,
@@ -1820,4 +2005,3 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
   }
 }
 </style>
-

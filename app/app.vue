@@ -6,6 +6,14 @@ import AuthForm from "~/components/AuthForm.vue";
 import NotificationToast from "~/components/NotificationToast.vue";
 import Icon from "~/components/Icon.vue";
 import { useAuthClient } from "~/composables/useAuthClient";
+import {
+  configureConvexAuthClient,
+  mapBetterAuthSession,
+  performSignOut,
+  shouldCheckOnboarding,
+  shouldGateForVerification,
+  type AppSession,
+} from "~/utils/appSession";
 
 const convexClient = useConvexClient();
 const authClient = useAuthClient();
@@ -13,32 +21,10 @@ const route = useRoute();
 const showAuth = ref(false);
 const ONBOARDING_ENABLED = true;
 
-interface Session {
-  userId: string;
-  email: string;
-  fullName: string | null;
-  emailVerified: boolean;
-  sessionToken: string;
-}
-
 const sessionState = authClient.useSession();
-const session = computed<Session | null>(() => {
+const session = computed<AppSession | null>(() => {
   const state = (sessionState as { value?: { data?: unknown } }).value;
-  const data = state?.data as
-    | {
-        user?: { id: string; email: string; name?: string | null; emailVerified?: boolean };
-        session?: { token?: string | null };
-      }
-    | null
-    | undefined;
-  if (!data?.user || !data?.session) return null;
-  return {
-    userId: data.user.id,
-    email: data.user.email,
-    fullName: data.user.name ?? null,
-    emailVerified: Boolean(data.user.emailVerified),
-    sessionToken: data.session.token ?? "",
-  };
+  return mapBetterAuthSession(state?.data);
 });
 const isLoaded = computed(
   () => !(sessionState as { value?: { isPending?: boolean } }).value?.isPending,
@@ -46,17 +32,16 @@ const isLoaded = computed(
 const orgExists = ref<boolean | null>(null);
 
 function configureConvexAuth() {
-  const client = convexClient as unknown as {
-    setAuth?: (fn: () => Promise<string | null>) => void;
-    clearAuth?: () => void;
-  };
-  if (!session.value) {
-    client.clearAuth?.();
-    return;
-  }
-  client.setAuth?.(async () => {
-    const result = (await authClient.convex.token()) as { data?: { token?: string | null } };
-    return result.data?.token ?? null;
+  configureConvexAuthClient({
+    session: session.value,
+    client: convexClient as unknown as {
+      setAuth?: (fn: () => Promise<string | null>) => void;
+      clearAuth?: () => void;
+    },
+    getToken: async () => {
+      const result = (await authClient.convex.token()) as { data?: { token?: string | null } };
+      return result.data?.token ?? null;
+    },
   });
 }
 
@@ -68,14 +53,17 @@ watch(
       orgExists.value = null;
       return;
     }
+    if (!sess.emailVerified) {
+      orgExists.value = null;
+      return;
+    }
 
     if (!ONBOARDING_ENABLED) {
       orgExists.value = true;
       return;
     }
 
-    const noRedirectPaths = ["/onboard", "/reset-password", "/invite", "/verify-email"];
-    if (noRedirectPaths.includes(route.path)) {
+    if (!shouldCheckOnboarding(route.path)) {
       orgExists.value = false;
       return;
     }
@@ -109,11 +97,12 @@ function handleAuthenticated() {
 }
 
 function handleSignOut() {
-  void authClient.signOut().catch(() => {});
-  const client = convexClient as unknown as { clearAuth?: () => void };
-  client.clearAuth?.();
-  sessionStateRefetch();
   showAuth.value = false;
+  void performSignOut({
+    authClient,
+    client: convexClient as unknown as { clearAuth?: () => void },
+    refetch: sessionStateRefetch,
+  });
 }
 
 function sessionStateRefetch() {
@@ -123,9 +112,16 @@ function sessionStateRefetch() {
 
 provide("tallyduo-session", session);
 provide("tallyduo-signout", handleSignOut);
+provide("tallyduo-refetch-session", sessionStateRefetch);
 
 const isAuthenticated = computed(() => !!session.value);
-const PUBLIC_PAGES = ["/reset-password", "/invite", "/onboard", "/verify-email"];
+const needsVerification = computed(
+  () => isAuthenticated.value && !session.value?.emailVerified,
+);
+const isVerificationPublicPage = computed(
+  () => !shouldGateForVerification(session.value, route.path),
+);
+const PUBLIC_PAGES = ["/reset-password", "/invite", "/onboard", "/verify-email", "/int/aa"];
 const isPublicPage = computed(() => {
   if (ONBOARDING_ENABLED) {
     if (route.path === "/onboard") return isAuthenticated.value;
@@ -133,6 +129,30 @@ const isPublicPage = computed(() => {
   }
   return PUBLIC_PAGES.filter((path) => path !== "/onboard").includes(route.path);
 });
+
+const resendingVerification = ref(false);
+const verificationResendError = ref<string | null>(null);
+const verificationResent = ref(false);
+
+async function resendVerificationEmail() {
+  if (!session.value?.email || resendingVerification.value) return;
+  resendingVerification.value = true;
+  verificationResendError.value = null;
+  try {
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://tallyduo.com";
+    const result = await authClient.sendVerificationEmail({
+      email: session.value.email,
+      callbackURL: `${origin}/verify-email`,
+    });
+    if (result.error) throw new Error(result.error.message);
+    verificationResent.value = true;
+  } catch (error: unknown) {
+    verificationResendError.value =
+      error instanceof Error ? error.message : "Could not send verification email. Please try again.";
+  } finally {
+    resendingVerification.value = false;
+  }
+}
 
 let footerClicks = 0;
 let footerClickTimer: ReturnType<typeof setTimeout> | null = null;
@@ -154,6 +174,37 @@ function handleFooterClick() {
   <div v-if="!isLoaded" class="hhb-loading-screen">
     <div class="hhb-loading-spinner" />
     <p>Loading TallyDuo...</p>
+  </div>
+
+  <!-- Signed in but email not verified: require verification before app access -->
+  <div v-else-if="needsVerification && !isVerificationPublicPage" class="hhb-verify-gate" role="status">
+    <div class="hhb-verify-gate__card">
+      <span class="hhb-verify-gate__icon" aria-hidden="true"><Icon name="mail" :size="32" /></span>
+      <h1>Verify your email address</h1>
+      <p>
+        We sent a verification link to <strong>{{ session?.email }}</strong>.
+        Please verify your email before continuing to TallyDuo.
+      </p>
+      <p v-if="verificationResendError" class="hhb-verify-gate__error" role="alert">
+        {{ verificationResendError }}
+      </p>
+      <p v-else-if="verificationResent" class="hhb-verify-gate__status" role="status">
+        Verification email sent. Please check your inbox.
+      </p>
+      <div class="hhb-verify-gate__actions">
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--primary"
+          :disabled="resendingVerification"
+          @click="resendVerificationEmail"
+        >
+          {{ resendingVerification ? "Sending..." : "Resend verification email" }}
+        </button>
+        <button type="button" class="hhb-btn hhb-btn--secondary" @click="handleSignOut">
+          Sign out
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- Not signed in: show landing page or public pages -->
@@ -245,6 +296,62 @@ function handleFooterClick() {
   border-top-color: var(--hhb-color-primary);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
+}
+
+.hhb-verify-gate {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--hhb-space-4);
+  font-family: var(--hhb-font-sans);
+}
+
+.hhb-verify-gate__card {
+  width: 100%;
+  max-width: 28rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--hhb-space-3);
+  padding: var(--hhb-space-6);
+  background: var(--hhb-color-bg-elevated);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius-lg);
+}
+
+.hhb-verify-gate__icon {
+  display: inline-flex;
+  color: var(--hhb-color-primary);
+}
+
+.hhb-verify-gate__card h1 {
+  font-size: var(--hhb-text-xl);
+  font-weight: var(--hhb-font-semibold);
+  margin: 0;
+}
+
+.hhb-verify-gate__card p {
+  margin: 0;
+  color: var(--hhb-color-text-secondary);
+  line-height: var(--hhb-leading-normal);
+}
+
+.hhb-verify-gate__error {
+  color: var(--hhb-color-error);
+  font-size: var(--hhb-text-sm);
+}
+
+.hhb-verify-gate__status {
+  color: var(--hhb-color-success);
+  font-size: var(--hhb-text-sm);
+}
+
+.hhb-verify-gate__actions {
+  display: flex;
+  gap: var(--hhb-space-2);
+  margin-top: var(--hhb-space-2);
 }
 
 @keyframes spin {

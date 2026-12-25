@@ -1,4 +1,15 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+const { getAuthMock, signUpEmailMock, sendVerificationEmailMock, requestPasswordResetMock } = vi.hoisted(() => {
+  const signUpEmailMock = vi.fn();
+  const sendVerificationEmailMock = vi.fn();
+  const requestPasswordResetMock = vi.fn();
+  const getAuthMock = vi.fn(async () => ({
+    auth: { api: { signUpEmail: signUpEmailMock, sendVerificationEmail: sendVerificationEmailMock, requestPasswordReset: requestPasswordResetMock } },
+    headers: new Headers(),
+  }));
+  return { getAuthMock, signUpEmailMock, sendVerificationEmailMock, requestPasswordResetMock };
+});
 
 vi.mock("../../convex/_generated/server", () => ({
   query: (config: { handler: (ctx: unknown, args: unknown) => Promise<unknown> }) => ({
@@ -9,10 +20,56 @@ vi.mock("../../convex/_generated/server", () => ({
     ...config,
     handler: config.handler.bind(config),
   }),
+  action: (config: { handler: (ctx: unknown, args: unknown) => Promise<unknown> }) => ({
+    ...config,
+    handler: config.handler.bind(config),
+  }),
   internalMutation: (config: { handler: (ctx: unknown, args: unknown) => Promise<unknown> }) => ({
     ...config,
     handler: config.handler.bind(config),
   }),
+  internalAction: (config: { handler: (ctx: unknown, args: unknown) => Promise<unknown> }) => ({
+    ...config,
+    handler: config.handler.bind(config),
+  }),
+  internalQuery: (config: { handler: (ctx: unknown, args: unknown) => Promise<unknown> }) => ({
+    ...config,
+    handler: config.handler.bind(config),
+  }),
+}));
+
+vi.mock("../../convex/betterAuth", () => ({
+  authComponent: { getAuth: getAuthMock },
+  createAuth: vi.fn(() => ({})),
+}));
+
+vi.mock("../../convex/_generated/api", () => ({
+  internal: {
+    admin: {
+      getInternalProfile: "internal.admin.getInternalProfile",
+      listInternalProfiles: "internal.admin.listInternalProfiles",
+      recordAdminAuditInternal: "internal.admin.recordAdminAuditInternal",
+      completeAdminAuditInternal: "internal.admin.completeAdminAuditInternal",
+      consumeAdminEmailRateLimit: "internal.admin.consumeAdminEmailRateLimit",
+    },
+    functions: {
+      adminNotifications: {
+        sendAdminAlert: "internal.functions.adminNotifications.sendAdminAlert",
+        sendAdminReport: "internal.functions.adminNotifications.sendAdminReport",
+      },
+    },
+  },
+  components: {
+    betterAuth: {
+      adapter: {
+        findOne: "components.findOne",
+        findMany: "components.findMany",
+        updateOne: "components.updateOne",
+        deleteOne: "components.deleteOne",
+        deleteMany: "components.deleteMany",
+      },
+    },
+  },
 }));
 
 vi.mock("convex/values", () => ({
@@ -26,423 +83,592 @@ vi.mock("convex/values", () => ({
     optional: () => ({ _isValidator: true }),
     id: () => ({ _isValidator: true }),
     array: () => ({ _isValidator: true }),
-    any: () => ({ _isValidator: true }),
   },
 }));
 
-interface QueryChain {
-  withIndex: (name: string, fn?: (q: { eq: (field: string, value: unknown) => QueryChain }) => QueryChain) => QueryChain;
-  filter: (fn: unknown) => QueryChain;
-  order: (direction: string) => QueryChain;
-  collect: () => Promise<unknown[]>;
-  first: () => Promise<unknown | null>;
-  take: (n: number) => Promise<unknown[]>;
+type Row = Record<string, unknown>;
+
+interface State {
+  users: Row[];
+  sessions: Row[];
+  profiles: Row[];
+  authUsers: Row[];
+  authSessions: Row[];
+  authSettings: Row[];
+  authSecurityEvents: Row[];
+  emailRateLimits: Row[];
+  ocrQuotaOverrides: Row[];
+  inviteManagement: Row[];
+  expenses: Row[];
+  receiptUploads: Row[];
+  adminAuditLog: Row[];
+  memberships: Row[];
+  orgs: Row[];
 }
 
-function makeChain(results: unknown[] = []): QueryChain {
-  const filtered = results.slice();
-  const chain: QueryChain = {
-    withIndex: () => chain,
-    filter: () => chain,
-    order: () => chain,
-    collect: () => Promise.resolve(filtered),
-    first: () => Promise.resolve(filtered[0] || null),
-    take: (n: number) => Promise.resolve(filtered.slice(0, n)),
+interface FieldRef {
+  __field: string;
+}
+
+type PredicateExpr =
+  | { __op: "eq" | "gt"; left: unknown; right: unknown }
+  | { __op: "and"; exprs: PredicateExpr[] };
+
+function isFieldRef(value: unknown): value is FieldRef {
+  return Boolean(value) && typeof value === "object" && "__field" in (value as Record<string, unknown>);
+}
+
+function resolveValue(value: unknown, row: Row): unknown {
+  return isFieldRef(value) ? row[value.__field] : value;
+}
+
+function evalExpr(expr: PredicateExpr, row: Row): boolean {
+  if (expr.__op === "and") return expr.exprs.every((inner) => evalExpr(inner, row));
+  const left = resolveValue(expr.left, row);
+  const right = resolveValue(expr.right, row);
+  if (expr.__op === "gt") return typeof left === "number" && typeof right === "number" && left > right;
+  return left === right;
+}
+
+function makeChain(rows: Row[]) {
+  let current = rows.slice();
+
+  const chain = {
+    withIndex: (
+      _name: string,
+      cb?: (q: {
+        eq: (left: unknown, right: unknown) => unknown;
+        field: (name: string) => FieldRef;
+      }) => unknown,
+    ) => {
+      const conditions: Array<{ field: string; value: unknown }> = [];
+      const q = {
+        field: (name: string): FieldRef => ({ __field: name }),
+        eq: (left: unknown, right: unknown) => {
+          if (typeof left === "string") {
+            conditions.push({ field: left, value: right });
+            return q;
+          }
+          return { __op: "eq", left, right } satisfies PredicateExpr;
+        },
+      };
+      if (cb) cb(q);
+      current = current.filter((row) =>
+        conditions.every((condition) => row[condition.field] === condition.value),
+      );
+      return chain;
+    },
+    filter: (predicate: unknown) => {
+      if (typeof predicate === "function") {
+        const q = {
+          field: (name: string): FieldRef => ({ __field: name }),
+          eq: (left: unknown, right: unknown) => ({ __op: "eq", left, right }) satisfies PredicateExpr,
+          gt: (left: unknown, right: unknown) => ({ __op: "gt", left, right }) satisfies PredicateExpr,
+          and: (...exprs: PredicateExpr[]) => ({ __op: "and", exprs }) satisfies PredicateExpr,
+        };
+        const expression = (predicate as (helpers: typeof q) => unknown)(q);
+        if (expression && typeof expression === "object" && "__op" in expression) {
+          current = current.filter((row) => evalExpr(expression as PredicateExpr, row));
+        }
+      }
+      return chain;
+    },
+    order: (direction: string) => {
+      if (direction === "desc") current = current.slice().reverse();
+      return chain;
+    },
+    collect: () => Promise.resolve(current.slice()),
+    first: () => Promise.resolve(current[0] ?? null),
+    take: (n: number) => Promise.resolve(current.slice(0, n)),
   };
+
   return chain;
 }
 
-type TableMap = Record<string, unknown[]>;
+function makeCtx(state: State, options?: { identity?: { subject: string; sessionId?: string; issuer?: string; tokenIdentifier?: string } | null }) {
+  const identity = options?.identity !== undefined ? options.identity : {
+    subject: "admin_1",
+    sessionId: "admin_session_1",
+  };
+  const patches: Array<{ id: unknown; data: Record<string, unknown> }> = [];
+  const inserts: Array<{ table: string; data: Record<string, unknown> }> = [];
+  const deletes: unknown[] = [];
+  const componentMutations: Array<{ ref: string; args: Record<string, unknown> }> = [];
 
-interface CapturedPatch {
-  id: string;
-  data: Record<string, unknown>;
-}
-interface CapturedInsert {
-  table: string;
-  data: Record<string, unknown>;
-  returnedId: string;
-}
-interface CapturedDelete {
-  id: string;
-}
+  const tableRows = (table: string): Row[] => {
+    switch (table) {
+      case "userProfiles": return state.profiles;
+      case "authUsers": return state.authUsers;
+      case "authSessions": return state.authSessions;
+      case "authSettings": return state.authSettings;
+      case "authSecurityEvents": return state.authSecurityEvents;
+      case "emailRateLimits": return state.emailRateLimits;
+      case "ocrQuotaOverrides": return state.ocrQuotaOverrides;
+      case "inviteManagement": return state.inviteManagement;
+      case "expenses": return state.expenses;
+      case "receiptUploads": return state.receiptUploads;
+      case "adminAuditLog": return state.adminAuditLog;
+      case "memberships": return state.memberships;
+      case "orgs": return state.orgs;
+      default: return [];
+    }
+  };
 
-function makeCtx(tables: TableMap, opts?: {
-  sessionToken?: string;
-}) {
-  const token = opts?.sessionToken ?? ADMIN_SESSION_TOKEN;
-  const patchCalls: CapturedPatch[] = [];
-  const insertCalls: CapturedInsert[] = [];
-  const deleteCalls: CapturedDelete[] = [];
+  const findRowById = (id: unknown): { row: Row | undefined; table: string | undefined } => {
+    for (const table of [
+      "userProfiles", "authUsers", "authSessions", "authSettings", "ocrQuotaOverrides",
+      "inviteManagement", "emailRateLimits", "authSecurityEvents",
+    ]) {
+      const row = tableRows(table).find((item) => item._id === id);
+      if (row) return { row, table };
+    }
+    return { row: undefined, table: undefined };
+  };
 
-  const queryFn = (table: string): QueryChain => {
-    if (table === "authSessions" && tables.authSessions) {
-      const sessions = tables.authSessions as Array<{ token?: string; userId?: string; expiresAt?: number }>;
-      const chain = makeChain();
-      const byTokenChain = makeChain(
-        sessions.filter((s) => s.token === token),
-      );
-      const wrapped: QueryChain = {
-        withIndex: (name: string, fn?: (q: { eq: (field: string, value: unknown) => QueryChain }) => QueryChain) => {
-          if (name === "by_token") {
-            if (fn) {
-              const q = {
-                eq: (_field: string, _value: unknown) => byTokenChain,
-              };
-              return fn(q);
+  const runQuery = vi.fn(async (ref: unknown, args: Record<string, unknown>) => {
+    if (ref === "components.findOne") {
+      if (args.model === "session") {
+        const where = (args.where ?? []) as Array<{ field: string; value: unknown }>;
+        return state.sessions.find((session) =>
+          where.every((clause) => session[clause.field] === clause.value),
+        ) ?? null;
+      }
+      if (args.model === "user") {
+        const where = (args.where ?? []) as Array<{ field: string; value: unknown }>;
+        const match = state.users.find((user) =>
+          where.every((clause) => {
+            if (clause.field === "email") {
+              return String(user.email).toLowerCase() === String(clause.value).toLowerCase();
             }
-            return byTokenChain;
-          }
-          if (name === "by_userId") {
-            return {
-              ...chain,
-              collect: () => Promise.resolve(sessions),
-              first: () => Promise.resolve(sessions[0] || null),
-            } as QueryChain;
-          }
-          return chain;
-        },
-        filter: () => wrapped,
-        order: () => wrapped,
-        collect: () => Promise.resolve(sessions),
-        first: () => Promise.resolve(sessions[0] || null),
-        take: (n: number) => Promise.resolve(sessions.slice(0, n)),
-      };
-      return wrapped;
+            return user[clause.field] === clause.value;
+          }),
+        );
+        return match ?? null;
+      }
+      return null;
     }
-    if (table === "authUsers") {
-      const users = tables.authUsers ?? [];
-      return makeChain(users);
+    if (ref === "components.findMany") {
+      const model = args.model;
+      const where = (args.where as Array<{ field: string; value: unknown }> | undefined) ?? [];
+      const source = model === "user" ? state.users : state.sessions;
+      const page = source.filter((row) => where.every((clause) => row[clause.field] === clause.value));
+      return { page, isDone: true, continueCursor: "" };
     }
-    if (table === "authBackupCodes") {
-      const codes = tables.authBackupCodes ?? [];
-      const byUserChain = makeChain(codes);
-      const wrapped: QueryChain = {
-        ...byUserChain,
-        withIndex: () => wrapped,
-        collect: () => Promise.resolve(codes),
-      };
-      return wrapped;
+    if (ref === "internal.admin.getInternalProfile") {
+      return state.profiles.find((profile) => profile.userId === args.userId) ?? null;
     }
-    if (table === "authEmailTokens") {
-      return makeChain(tables.authEmailTokens ?? []);
-    }
-    if (table === "authPasswordResets") {
-      return makeChain(tables.authPasswordResets ?? []);
-    }
-    if (table === "authSettings") {
-      return makeChain(tables.authSettings ?? []);
-    }
-    if (table === "emailRateLimits") {
-      return makeChain(tables.emailRateLimits ?? []);
-    }
-    if (table === "ocrQuotaOverrides") {
-      return makeChain(tables.ocrQuotaOverrides ?? []);
-    }
-    if (table === "inviteManagement") {
-      return makeChain(tables.inviteManagement ?? []);
-    }
-    if (table === "authSecurityEvents") {
-      return makeChain(tables.authSecurityEvents ?? []);
-    }
-    return makeChain(tables[table] ?? []);
-  };
+    if (ref === "internal.admin.listInternalProfiles") return state.profiles.slice();
+    return null;
+  });
 
-  const ctx = {
-    _patchCalls: patchCalls,
-    _insertCalls: insertCalls,
-    _deleteCalls: deleteCalls,
-    db: {
-      query: queryFn,
-      get: async (id: string) => {
-        for (const table of ["authUsers", "authSessions", "authBackupCodes", "authEmailTokens", "authPasswordResets", "authSettings", "ocrQuotaOverrides", "inviteManagement", "emailRateLimits", "authSecurityEvents"] as const) {
-          const rows = (tables[table] ?? []) as Array<{ _id?: string }>;
-          const found = rows.find((r) => r._id === id);
-          if (found) return found;
+  const runMutation = vi.fn(async (ref: unknown, args: Record<string, unknown>) => {
+    componentMutations.push({ ref: String(ref), args });
+    if (ref === "internal.admin.recordAdminAuditInternal") {
+      const id = `audit_${state.adminAuditLog.length + 1}`;
+      state.adminAuditLog.push({ _id: id, ...args });
+      return id;
+    }
+    if (ref === "internal.admin.completeAdminAuditInternal") {
+      const row = state.adminAuditLog.find((entry) => entry._id === args.auditId);
+      if (row) {
+        row.outcome = args.outcome;
+        if (args.summary !== undefined) row.summary = args.summary;
+        if (args.afterState !== undefined) row.afterState = args.afterState;
+      }
+      return {};
+    }
+    if (ref === "components.updateOne") {
+      const input = args.input as {
+        model: string;
+        where: Array<{ field: string; value: unknown }>;
+        update: Record<string, unknown>;
+      };
+      if (input.model === "user") {
+        const target = state.users.find((user) =>
+          input.where.every((clause) => user[clause.field] === clause.value),
+        );
+        if (target) Object.assign(target, input.update);
+      }
+      return {};
+    }
+    if (ref === "components.deleteOne") {
+      const input = args.input as {
+        model: string;
+        where: Array<{ field: string; value: unknown }>;
+      };
+      if (input.model === "session") {
+        const match = state.sessions.find((session) =>
+          input.where.every((clause) => session[clause.field] === clause.value),
+        );
+        state.sessions = state.sessions.filter((session) =>
+          !input.where.every((clause) => session[clause.field] === clause.value),
+        );
+        return match ?? null;
+      }
+      if (input.model === "user") {
+        const match = state.users.find((user) =>
+          input.where.every((clause) => user[clause.field] === clause.value),
+        );
+        state.users = state.users.filter((user) =>
+          !input.where.every((clause) => user[clause.field] === clause.value),
+        );
+        return match ?? null;
+      }
+      return null;
+    }
+    if (ref === "components.deleteMany") {
+      const input = args.input as {
+        model: string;
+        where: Array<{ field: string; value: unknown }>;
+      };
+      const paginationOpts = args.paginationOpts as { numItems?: number } | undefined;
+      if (!paginationOpts || typeof paginationOpts.numItems !== "number") {
+        throw new Error("deleteMany requires paginationOpts");
+      }
+      if (input.model === "session") {
+        const before = state.sessions.length;
+        state.sessions = state.sessions.filter(
+          (session) => !input.where.every((clause) => session[clause.field] === clause.value),
+        );
+        return {
+          count: before - state.sessions.length,
+          isDone: true,
+          continueCursor: "",
+          ids: [],
+        };
+      }
+      return { count: 0, isDone: true, continueCursor: "", ids: [] };
+    }
+    return {};
+  });
+
+  const db = {
+    query: (table: string) => makeChain(tableRows(table)),
+    get: async (id: unknown) => findRowById(id).row ?? null,
+    patch: async (id: unknown, data: Record<string, unknown>) => {
+      patches.push({ id, data });
+      const found = findRowById(id);
+      if (found.row) {
+        for (const [key, value] of Object.entries(data)) {
+          if (value === undefined) Reflect.deleteProperty(found.row, key);
+          else found.row[key] = value;
         }
-        return null;
-      },
-      patch: (id: string, data: Record<string, unknown>) => {
-        patchCalls.push({ id, data });
-        return Promise.resolve();
-      },
-      insert: (table: string, data: Record<string, unknown>) => {
-        const id = `mock_${table}_id_${insertCalls.length + 1}`;
-        insertCalls.push({ table, data, returnedId: id });
-        return Promise.resolve(id);
-      },
-      delete: (id: string) => {
-        deleteCalls.push({ id });
-        return Promise.resolve();
-      },
+      }
     },
+    insert: async (table: string, data: Record<string, unknown>) => {
+      const id = `${table}_${inserts.length + 1}`;
+      inserts.push({ table, data });
+      tableRows(table).push({ _id: id, ...data });
+      return id;
+    },
+    delete: async (id: unknown) => {
+      deletes.push(id);
+      const found = findRowById(id);
+      if (found.table) {
+        const rows = tableRows(found.table);
+        const index = rows.findIndex((row) => row._id === id);
+        if (index >= 0) rows.splice(index, 1);
+      }
+    },
+    normalizeId: (table: string, value: string) =>
+      table === "authSessions" && value.startsWith("legacy_session_") ? value : null,
   };
-  return ctx;
-}
 
-function makeSessionRow(overrides: Partial<{ _id: string; token: string; userId: string; expiresAt: number }> = {}) {
   return {
-    _id: overrides._id ?? "sess_1",
-    token: overrides.token ?? "valid-token",
-    userId: overrides.userId ?? "user_admin",
-    expiresAt: overrides.expiresAt ?? Date.now() + 86400000,
+    auth: { getUserIdentity: async () => identity },
+    runQuery,
+    runMutation,
+    db,
+    _patches: patches,
+    _inserts: inserts,
+    _deletes: deletes,
+    _componentMutations: componentMutations,
   };
 }
 
-function makeUserRow(overrides: Partial<{ _id: string; email: string; isAdmin: boolean; userStatus: string; subscriptionStatus: string; subscriptionEndsAt: number | null }> = {}) {
+function makeState(overrides: Partial<State> = {}): State {
+  const now = Date.now();
   return {
-    _id: overrides._id ?? "user_admin",
-    email: overrides.email ?? "admin@example.com",
-    isAdmin: overrides.isAdmin ?? true,
-    userStatus: overrides.userStatus ?? "active",
-    subscriptionStatus: overrides.subscriptionStatus ?? "none",
-    subscriptionEndsAt: overrides.subscriptionEndsAt ?? null,
+    users: overrides.users ?? [
+      { _id: "admin_1", email: "admin@example.com", name: "Admin User", emailVerified: true, twoFactorEnabled: true, createdAt: now - 1000 },
+      { _id: "user_2", email: "person@example.com", name: "Sam Person", emailVerified: true, twoFactorEnabled: false, createdAt: now - 500 },
+    ],
+    sessions: overrides.sessions ?? [
+      { _id: "sess_1", userId: "user_2", token: "abcdefghijklmnop", expiresAt: now + 60000, createdAt: now - 100 },
+      { _id: "admin_session_1", userId: "admin_1", token: "admin-token-012345", expiresAt: now + 600000, createdAt: now - 1000 },
+    ],
+    profiles: overrides.profiles ?? [],
+    authUsers: overrides.authUsers ?? [],
+    authSessions: overrides.authSessions ?? [],
+    authSettings: overrides.authSettings ?? [],
+    authSecurityEvents: overrides.authSecurityEvents ?? [],
+    emailRateLimits: overrides.emailRateLimits ?? [],
+    ocrQuotaOverrides: overrides.ocrQuotaOverrides ?? [],
+    inviteManagement: overrides.inviteManagement ?? [],
+    expenses: overrides.expenses ?? [],
+    receiptUploads: overrides.receiptUploads ?? [],
+    adminAuditLog: overrides.adminAuditLog ?? [],
+    memberships: overrides.memberships ?? [],
+    orgs: overrides.orgs ?? [],
   };
 }
 
-const ADMIN_SESSION_TOKEN = "admin-session-token";
-
-function adminTables(tables: TableMap = {}, opts: { moreAdmins?: number } = {}): TableMap {
-  const baseAdmins = [{ _id: "user_admin", email: "admin@example.com", isAdmin: true }];
-  const admins = opts.moreAdmins ? [...baseAdmins, ...Array.from({ length: opts.moreAdmins }, (_, i) => ({ _id: `user_admin_${i + 2}`, email: `admin${i + 2}@example.com`, isAdmin: true }))] : baseAdmins;
-  return {
-    ...tables,
-    authSessions: [makeSessionRow({ token: ADMIN_SESSION_TOKEN, userId: "user_admin" })],
-    authUsers: [...admins, ...(tables.authUsers ?? [])],
-  };
+async function loadAdmin() {
+  return await import("../../convex/admin");
 }
 
-describe("admin.requireAdmin (SEC-001)", () => {
+describe("admin authorization (Better Auth)", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com");
+  });
+
+  afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it("throws when sessionToken is missing", async () => {
-    const { listUsers } = await import("../../convex/admin");
-    const ctx = makeCtx({ authSessions: [], authUsers: [] });
-    await expect(
-      (listUsers as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {}),
-    ).rejects.toThrow("Unauthorized");
+  it("requires a Better Auth identity", async () => {
+    const { listUsers } = await loadAdmin();
+    const ctx = makeCtx(makeState(), { identity: null });
+    await expect(listUsers.handler(ctx as never, {})).rejects.toThrow(
+      "Unauthorized — admin access required",
+    );
   });
 
-  it("throws when session is expired", async () => {
-    const { listUsers } = await import("../../convex/admin");
-    const ctx = makeCtx({
-      authSessions: [makeSessionRow({ token: "expired", expiresAt: Date.now() - 1000 })],
-      authUsers: [makeUserRow()],
-    });
-    await expect(
-      (listUsers as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { sessionToken: "expired" }),
-    ).rejects.toThrow("session expired");
+  it("denies non-admin users", async () => {
+    const { listUsers } = await loadAdmin();
+    const ctx = makeCtx(makeState(), { identity: { subject: "user_2" } });
+    await expect(listUsers.handler(ctx as never, {})).rejects.toThrow(
+      "Unauthorized — admin access required",
+    );
   });
 
-  it("throws when user is not an admin", async () => {
-    const { listUsers } = await import("../../convex/admin");
-    const ctx = makeCtx({
-      authSessions: [makeSessionRow({ token: "non-admin-token", userId: "user_normal" })],
-      authUsers: [makeUserRow({ _id: "user_normal", email: "user@example.com", isAdmin: false })],
-    }, { sessionToken: "non-admin-token" });
-    await expect(
-      (listUsers as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { sessionToken: "non-admin-token" }),
-    ).rejects.toThrow("admin access required");
-  });
-
-  it("resolves when user is an admin", async () => {
-    const { listUsers } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables());
-    const result = await (listUsers as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { sessionToken: ADMIN_SESSION_TOKEN });
-    expect(Array.isArray(result)).toBe(true);
-  });
-
-  it("dev bypass short-circuits requireAdmin on a local backend", async () => {
+  it("ignores dev bypass even on a local backend", async () => {
     vi.stubEnv("HHB_DEV_BYPASS", "1");
+    vi.stubEnv("HHB_DEV_BYPASS_ALLOW_CLOUD", "1");
     vi.stubEnv("CONVEX_CLOUD_URL", "http://127.0.0.1:3210");
-    const { listUsers } = await import("../../convex/admin");
-    const ctx = makeCtx({ authSessions: [], authUsers: [makeUserRow()] });
-    const result = await (listUsers as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {});
-    expect(Array.isArray(result)).toBe(true);
-    vi.unstubAllEnvs();
+    const { listUsers } = await loadAdmin();
+    const ctx = makeCtx(makeState(), { identity: { subject: "user_2" } });
+    await expect(listUsers.handler(ctx as never, {})).rejects.toThrow(
+      "Unauthorized — admin access required",
+    );
   });
 
-  it("does not bypass requireAdmin on a cloud deployment", async () => {
-    vi.stubEnv("HHB_DEV_BYPASS", "1");
-    vi.stubEnv("CONVEX_CLOUD_URL", "https://marvelous-sparrow-497.convex.cloud");
-    const { listUsers } = await import("../../convex/admin");
-    const ctx = makeCtx({ authSessions: [], authUsers: [makeUserRow()] });
-    await expect(
-      (listUsers as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {}),
-    ).rejects.toThrow("Unauthorized");
-    vi.unstubAllEnvs();
-  });
-});
-
-describe("admin.deleteUser (SEC-001 last-admin)", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-    vi.unstubAllEnvs();
+  it("denies admins with unverified email", async () => {
+    const state = makeState();
+    state.users[0].emailVerified = false;
+    const { listUsers } = await loadAdmin();
+    const ctx = makeCtx(state);
+    await expect(listUsers.handler(ctx as never, {})).rejects.toThrow(
+      "Unauthorized — admin email must be verified",
+    );
   });
 
-  it("deletes the user and their sessions + backup codes for a non-admin target", async () => {
-    const { deleteUser } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({
-      authBackupCodes: [{ _id: "code_1", userId: "user_target" }],
-    }));
-    const result = await (deleteUser as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { userId: "user_target", sessionToken: ADMIN_SESSION_TOKEN });
-    expect(result).toEqual({ success: true });
-    const deletes = (ctx as { _deleteCalls: CapturedDelete[] })._deleteCalls.map((d) => d.id);
-    expect(deletes).toContain("code_1");
-    expect(deletes).toContain("user_target");
-  });
-
-  it("throws when deleting the last admin", async () => {
-    const { deleteUser } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({}));
-    await expect(
-      (deleteUser as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { userId: "user_admin", sessionToken: ADMIN_SESSION_TOKEN }),
-    ).rejects.toThrow("Cannot delete the last admin");
-    const deletes = (ctx as { _deleteCalls: CapturedDelete[] })._deleteCalls;
-    expect(deletes.find((d) => d.id === "user_admin")).toBeUndefined();
-  });
-
-  it("succeeds when target is admin but there are multiple admins", async () => {
-    const { deleteUser } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({
-      authUsers: [
-        { _id: "user_admin", email: "admin@example.com", isAdmin: true },
-        { _id: "user_admin_2", email: "admin2@example.com", isAdmin: true },
-        { _id: "user_target", email: "target@example.com", isAdmin: true },
+  it("denies disabled admins", async () => {
+    const state = makeState({
+      profiles: [
+        { _id: "profile_admin", userId: "admin_1", email: "admin@example.com", role: "admin", status: "disabled", createdAt: 1, updatedAt: 1 },
       ],
-    }, { moreAdmins: 2 }));
-    const result = await (deleteUser as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { userId: "user_target", sessionToken: ADMIN_SESSION_TOKEN });
-    expect(result).toEqual({ success: true });
-    const deletes = (ctx as { _deleteCalls: CapturedDelete[] })._deleteCalls.map((d) => d.id);
-    expect(deletes).toContain("user_target");
+    });
+    const { listUsers } = await loadAdmin();
+    const ctx = makeCtx(state);
+    await expect(listUsers.handler(ctx as never, {})).rejects.toThrow(
+      "Unauthorized — admin account is disabled",
+    );
+  });
+
+  it("allows a verified allowlisted admin and maps Better Auth users", async () => {
+    const { listUsers } = await loadAdmin();
+    const ctx = makeCtx(makeState());
+    const result = await listUsers.handler(ctx as never, {}) as Array<Record<string, unknown>>;
+    expect(result).toHaveLength(2);
+    expect(result[0]).toMatchObject({
+      _id: "admin_1",
+      email: "admin@example.com",
+      firstName: "Admin",
+      lastName: "User",
+      emailVerified: true,
+      has2FA: true,
+      isAdmin: true,
+      userStatus: "active",
+      subscriptionStatus: "none",
+    });
+    expect(result[1]).toMatchObject({ _id: "user_2", isAdmin: false });
+  });
+
+  it("allows a user with a Better Auth profile admin role", async () => {
+    vi.stubEnv("ADMIN_EMAILS", "");
+    const state = makeState({
+      profiles: [
+        { _id: "profile_admin", userId: "admin_1", email: "admin@example.com", role: "admin", status: "active", createdAt: 1, updatedAt: 1 },
+      ],
+    });
+    const { listUsers } = await loadAdmin();
+    const ctx = makeCtx(state);
+    const result = await listUsers.handler(ctx as never, {}) as Array<Record<string, unknown>>;
+    expect(result[0].isAdmin).toBe(true);
   });
 });
 
-describe("admin.updateSubscriptionStatus (SEC-004 enum validation)", () => {
+describe("admin Better Auth user and session management", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com");
+  });
+
+  afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it("accepts each valid status and patches the user", async () => {
-    const { updateSubscriptionStatus } = await import("../../convex/admin");
-    for (const status of ["none", "active", "trialing", "past_due", "cancelled", "expired", "local_test"]) {
-      const ctx = makeCtx(adminTables({ authUsers: [makeUserRow({ _id: "user_target", subscriptionStatus: "none" })] }));
-      await (updateSubscriptionStatus as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
-        userId: "user_target",
-        subscriptionStatus: status,
-        sessionToken: ADMIN_SESSION_TOKEN,
-      });
-      const patches = (ctx as { _patchCalls: CapturedPatch[] })._patchCalls;
-      expect(patches.length).toBe(1);
-      expect(patches[0].data.subscriptionStatus).toBe(status);
-    }
+  it("lists masked Better Auth sessions and revokes one", async () => {
+    const state = makeState();
+    const { listSessions, deleteSession } = await loadAdmin();
+    const ctx = makeCtx(state);
+    const sessions = await listSessions.handler(ctx as never, {}) as Array<Record<string, unknown>>;
+    expect(sessions[0]).toMatchObject({
+      _id: "sess_1",
+      userId: "user_2",
+      token: "abcdefgh...",
+      expired: false,
+    });
+
+    await deleteSession.handler(ctx as never, { sessionId: "sess_1" });
+    expect(state.sessions.map((session) => session._id)).toEqual(["admin_session_1"]);
+    expect(ctx._componentMutations).toContainEqual(
+      expect.objectContaining({
+        ref: "components.deleteOne",
+        args: {
+          input: {
+            model: "session",
+            where: [{ field: "_id", value: "sess_1" }],
+          },
+        },
+      }),
+    );
   });
 
-  it("rejects an invalid status string", async () => {
-    const { updateSubscriptionStatus } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({ authUsers: [makeUserRow({ _id: "user_target" })] }));
+  it("marks an email verified on the Better Auth user and legacy row", async () => {
+    const state = makeState({
+      users: [
+        { _id: "admin_1", email: "admin@example.com", name: "Admin User", emailVerified: true, twoFactorEnabled: true, createdAt: 1 },
+        { _id: "user_2", email: "person@example.com", name: "Sam Person", emailVerified: false, createdAt: 2 },
+      ],
+      authUsers: [
+        { _id: "legacy_2", email: "person@example.com", emailVerified: false, createdAt: 1, updatedAt: 1 },
+      ],
+    });
+    const { setUserEmailVerified } = await loadAdmin();
+    const ctx = makeCtx(state);
+    await setUserEmailVerified.handler(ctx as never, { userId: "user_2" });
+    expect(state.users[1].emailVerified).toBe(true);
+    expect(state.authUsers[0].emailVerified).toBe(true);
+  });
+
+  it("promotes and demotes users via userProfiles", async () => {
+    const state = makeState();
+    const { setUserAdmin } = await loadAdmin();
+    const ctx = makeCtx(state);
+    await setUserAdmin.handler(ctx as never, { userId: "user_2", isAdmin: true });
+    expect(state.profiles[0]).toMatchObject({ userId: "user_2", role: "admin" });
+
+    await setUserAdmin.handler(ctx as never, { userId: "user_2", isAdmin: false });
+    expect(state.profiles[0]).toMatchObject({ role: "user" });
+  });
+
+  it("refuses to demote the last admin", async () => {
+    vi.stubEnv("ADMIN_EMAILS", "");
+    const state = makeState({
+      profiles: [
+        { _id: "profile_admin", userId: "admin_1", email: "admin@example.com", role: "admin", status: "active", createdAt: 1, updatedAt: 1 },
+      ],
+    });
+    const { setUserAdmin } = await loadAdmin();
+    const ctx = makeCtx(state);
     await expect(
-      (updateSubscriptionStatus as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
-        userId: "user_target",
-        subscriptionStatus: "bogus",
-        sessionToken: ADMIN_SESSION_TOKEN,
+      setUserAdmin.handler(ctx as never, { userId: "admin_1", isAdmin: false }),
+    ).rejects.toThrow("Cannot remove admin privileges from the last admin");
+  });
+
+  it("disables a user, revokes Better Auth sessions and re-enables them", async () => {
+    const state = makeState();
+    const { disableUser, reenableUser } = await loadAdmin();
+    const ctx = makeCtx(state);
+
+    await disableUser.handler(ctx as never, { userId: "user_2", reason: "Testing" });
+    expect(state.profiles.find((profile) => profile.userId === "user_2")).toMatchObject({
+      status: "disabled",
+      disabledReason: "Testing",
+      disabledBy: "admin_1",
+    });
+    expect(state.sessions.some((session) => session.userId === "user_2")).toBe(false);
+
+    await reenableUser.handler(ctx as never, { userId: "user_2" });
+    expect(state.profiles.find((profile) => profile.userId === "user_2")?.status).toBe("active");
+    expect(state.profiles.find((profile) => profile.userId === "user_2")?.disabledReason).toBeUndefined();
+  });
+
+  it("deletes a Better Auth user, sessions and profile", async () => {
+    const state = makeState({
+      profiles: [
+        { _id: "profile_user", userId: "user_2", email: "person@example.com", role: "user", status: "active", createdAt: 1, updatedAt: 1 },
+      ],
+    });
+    const { deleteUser } = await loadAdmin();
+    const ctx = makeCtx(state);
+    await deleteUser.handler(ctx as never, { userId: "user_2" });
+    expect(state.users.map((user) => user._id)).toEqual(["admin_1"]);
+    expect(state.profiles).toHaveLength(0);
+    expect(state.sessions.some((session) => session.userId === "user_2")).toBe(false);
+  });
+
+  it("refuses to delete the last admin", async () => {
+    const { deleteUser } = await loadAdmin();
+    const ctx = makeCtx(makeState());
+    await expect(
+      deleteUser.handler(ctx as never, { userId: "admin_1" }),
+    ).rejects.toThrow("Cannot delete the last admin");
+  });
+
+  it("validates and stores subscription status on the profile", async () => {
+    const state = makeState();
+    const { updateSubscriptionStatus } = await loadAdmin();
+    const ctx = makeCtx(state);
+    await expect(
+      updateSubscriptionStatus.handler(ctx as never, {
+        userId: "user_2",
+        subscriptionStatus: "not-real",
       }),
     ).rejects.toThrow("Invalid subscription status");
-    const patches = (ctx as { _patchCalls: CapturedPatch[] })._patchCalls;
-    expect(patches.length).toBe(0);
-  });
-
-  it("accepts omitted subscriptionEndsAt (patches undefined)", async () => {
-    const { updateSubscriptionStatus } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({ authUsers: [makeUserRow({ _id: "user_target" })] }));
-    await (updateSubscriptionStatus as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
-      userId: "user_target",
-      subscriptionStatus: "active",
-      sessionToken: ADMIN_SESSION_TOKEN,
-    });
-    const patches = (ctx as { _patchCalls: CapturedPatch[] })._patchCalls;
-    expect(patches[0].data.subscriptionEndsAt).toBeUndefined();
-  });
-
-  it("accepts a finite timestamp for subscriptionEndsAt", async () => {
-    const { updateSubscriptionStatus } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({ authUsers: [makeUserRow({ _id: "user_target" })] }));
-    const endsAt = Date.now() + 30 * 86400000;
-    await (updateSubscriptionStatus as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
-      userId: "user_target",
+    const endsAt = Date.now() + 86400000;
+    await updateSubscriptionStatus.handler(ctx as never, {
+      userId: "user_2",
       subscriptionStatus: "active",
       subscriptionEndsAt: endsAt,
-      sessionToken: ADMIN_SESSION_TOKEN,
     });
-    const patches = (ctx as { _patchCalls: CapturedPatch[] })._patchCalls;
-    expect(patches[0].data.subscriptionEndsAt).toBe(endsAt);
+    expect(state.profiles[0]).toMatchObject({
+      userId: "user_2",
+      subscriptionStatus: "active",
+      subscriptionEndsAt: endsAt,
+    });
   });
 });
 
-describe("admin.updateAuthSettings (SEC-001 sessionToken stripping + SEC-003 range validation)", () => {
+describe("admin settings, OCR and health", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com");
+  });
+
+  afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it("patches an existing doc and does NOT persist sessionToken in value", async () => {
-    const { updateAuthSettings } = await import("../../convex/admin");
-    const existingId = "settings_existing";
-    const ctx = makeCtx(adminTables({
-      authSettings: [{ _id: existingId, key: "passwordPolicy", value: { minLength: 8 }, updatedAt: 1 }],
-    }));
-    await (updateAuthSettings as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
-      minLength: 10,
-      requireUppercase: true,
-      requireLowercase: true,
-      requireNumber: true,
-      requireSymbol: false,
-      minScore: 3,
-      maxAttempts: 5,
-      lockTimeMinutes: 30,
-      sessionToken: ADMIN_SESSION_TOKEN,
-    });
-    const patches = (ctx as { _patchCalls: CapturedPatch[] })._patchCalls;
-    expect(patches.length).toBe(1);
-    expect(patches[0].id).toBe(existingId);
-    const value = patches[0].data.value as Record<string, unknown>;
-    expect(value).toBeDefined();
-    expect("sessionToken" in value).toBe(false);
-    expect(value.minLength).toBe(10);
-    expect(value.maxAttempts).toBe(5);
-  });
-
-  it("inserts a new doc when none exists and does NOT persist sessionToken in value", async () => {
-    const { updateAuthSettings } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({ authSettings: [] }));
-    await (updateAuthSettings as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
-      minLength: 12,
-      requireUppercase: true,
-      requireLowercase: false,
-      requireNumber: true,
-      requireSymbol: true,
-      minScore: 4,
-      maxAttempts: 3,
-      lockTimeMinutes: 60,
-      sessionToken: ADMIN_SESSION_TOKEN,
-    });
-    const inserts = (ctx as { _insertCalls: CapturedInsert[] })._insertCalls;
-    expect(inserts.length).toBe(1);
-    expect(inserts[0].table).toBe("authSettings");
-    const value = inserts[0].data.value as Record<string, unknown>;
-    expect("sessionToken" in value).toBe(false);
-    expect(value.minLength).toBe(12);
-  });
-
-  it("rejects minLength < 1 without persisting", async () => {
-    const { updateAuthSettings } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({ authSettings: [] }));
+  it("updates auth settings without persisting a session token and validates ranges", async () => {
+    const state = makeState();
+    const { updateAuthSettings, getAuthSettings } = await loadAdmin();
+    const ctx = makeCtx(state);
     await expect(
-      (updateAuthSettings as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
+      updateAuthSettings.handler(ctx as never, {
         minLength: 0,
         requireUppercase: true,
         requireLowercase: true,
@@ -451,328 +677,553 @@ describe("admin.updateAuthSettings (SEC-001 sessionToken stripping + SEC-003 ran
         minScore: 3,
         maxAttempts: 10,
         lockTimeMinutes: 15,
-        sessionToken: ADMIN_SESSION_TOKEN,
       }),
-    ).rejects.toThrow("Minimum length");
-    expect((ctx as { _patchCalls: CapturedPatch[] })._patchCalls.length).toBe(0);
-    expect((ctx as { _insertCalls: CapturedInsert[] })._insertCalls.length).toBe(0);
-  });
-
-  it("rejects minScore out of range (0-4) without persisting", async () => {
-    const { updateAuthSettings } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({ authSettings: [] }));
-    await expect(
-      (updateAuthSettings as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
-        minLength: 8,
-        requireUppercase: true,
-        requireLowercase: true,
-        requireNumber: true,
-        requireSymbol: false,
-        minScore: 5,
-        maxAttempts: 10,
-        lockTimeMinutes: 15,
-        sessionToken: ADMIN_SESSION_TOKEN,
-      }),
-    ).rejects.toThrow("Password score");
-    expect((ctx as { _patchCalls: CapturedPatch[] })._patchCalls.length).toBe(0);
-  });
-
-  it("rejects maxAttempts < 1 without persisting", async () => {
-    const { updateAuthSettings } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({ authSettings: [] }));
-    await expect(
-      (updateAuthSettings as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
-        minLength: 8,
-        requireUppercase: true,
-        requireLowercase: true,
-        requireNumber: true,
-        requireSymbol: false,
-        minScore: 3,
-        maxAttempts: 0,
-        lockTimeMinutes: 15,
-        sessionToken: ADMIN_SESSION_TOKEN,
-      }),
-    ).rejects.toThrow("Max attempts");
-    expect((ctx as { _patchCalls: CapturedPatch[] })._patchCalls.length).toBe(0);
-  });
-
-  it("rejects lockTimeMinutes < 1 without persisting", async () => {
-    const { updateAuthSettings } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({ authSettings: [] }));
-    await expect(
-      (updateAuthSettings as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
-        minLength: 8,
-        requireUppercase: true,
-        requireLowercase: true,
-        requireNumber: true,
-        requireSymbol: false,
-        minScore: 3,
-        maxAttempts: 10,
-        lockTimeMinutes: 0,
-        sessionToken: ADMIN_SESSION_TOKEN,
-      }),
-    ).rejects.toThrow("Lock time");
-    expect((ctx as { _patchCalls: CapturedPatch[] })._patchCalls.length).toBe(0);
-  });
-});
-
-describe("admin.getAuthSettings (SEC-001 read-path projection)", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-    vi.unstubAllEnvs();
-  });
-
-  it("returns the documented defaults when no authSettings doc exists", async () => {
-    const { getAuthSettings } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({ authSettings: [] }));
-    const result = await (getAuthSettings as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { sessionToken: ADMIN_SESSION_TOKEN }) as Record<string, unknown>;
-    expect(result.minLength).toBe(8);
-    expect(result.requireUppercase).toBe(true);
-    expect(result.requireLowercase).toBe(true);
-    expect(result.requireNumber).toBe(true);
-    expect(result.requireSymbol).toBe(false);
-    expect(result.minScore).toBe(3);
-    expect(result.maxAttempts).toBe(10);
-    expect(result.lockTimeMinutes).toBe(15);
-    expect("sessionToken" in result).toBe(false);
-  });
-
-  it("projects only the known policy fields from a stored value (no sessionToken leak)", async () => {
-    const { getAuthSettings } = await import("../../convex/admin");
-    const leakedValue = {
-      minLength: 20,
-      requireUppercase: false,
+    ).rejects.toThrow("Minimum length must be a positive integer");
+    await updateAuthSettings.handler(ctx as never, {
+      minLength: 10,
+      requireUppercase: true,
       requireLowercase: true,
-      requireNumber: false,
-      requireSymbol: true,
-      minScore: 4,
-      maxAttempts: 2,
-      lockTimeMinutes: 45,
-      sessionToken: ADMIN_SESSION_TOKEN,
-    };
-    const ctx = makeCtx(adminTables({
-      authSettings: [{ _id: "settings_1", key: "passwordPolicy", value: leakedValue, updatedAt: 1 }],
-    }));
-    const result = await (getAuthSettings as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { sessionToken: ADMIN_SESSION_TOKEN }) as Record<string, unknown>;
-    expect(result.minLength).toBe(20);
-    expect(result.minScore).toBe(4);
-    expect(result.maxAttempts).toBe(2);
-    expect("sessionToken" in result).toBe(false);
-  });
-});
-
-describe("admin.getOcrAbuseAlerts (month bucketing + threshold)", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-    vi.unstubAllEnvs();
+      requireNumber: true,
+      requireSymbol: false,
+      minScore: 3,
+      maxAttempts: 10,
+      lockTimeMinutes: 15,
+    });
+    expect(state.authSettings[0].value).not.toHaveProperty("sessionToken");
+    const settings = await getAuthSettings.handler(ctx as never, {}) as Record<string, unknown>;
+    expect(settings.minLength).toBe(10);
   });
 
-  it("returns [] when there are no emailRateLimits rows", async () => {
-    const { getOcrAbuseAlerts } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({ emailRateLimits: [] }));
-    const result = await (getOcrAbuseAlerts as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { sessionToken: ADMIN_SESSION_TOKEN }) as unknown[];
-    expect(result).toEqual([]);
-  });
-
-  it("includes only users with scans >= 400 this month, sorted desc", async () => {
-    const { getOcrAbuseAlerts } = await import("../../convex/admin");
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const thisMonthDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const lastMonth = new Date(monthStart);
-    lastMonth.setDate(lastMonth.getDate() - 5);
-    const lastMonthDate = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, "0")}-${String(lastMonth.getDate()).padStart(2, "0")}`;
-    const ctx = makeCtx(adminTables({
+  it("reports OCR usage and abuse alerts from Better Auth users", async () => {
+    const month = new Date();
+    const date = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-15`;
+    const state = makeState({
       emailRateLimits: [
-        { userId: "user_low", date: thisMonthDate, count: 100 },
-        { userId: "user_high_1", date: thisMonthDate, count: 300 },
-        { userId: "user_high_1", date: thisMonthDate, count: 200 },
-        { userId: "user_high_2", date: thisMonthDate, count: 500 },
-        { userId: "user_last_month", date: lastMonthDate, count: 800 },
+        { _id: "limit_1", orgId: "org", userId: "user_2", date, count: 450 },
       ],
-    }));
-    const result = await (getOcrAbuseAlerts as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { sessionToken: ADMIN_SESSION_TOKEN }) as Array<{ userId: string; scans: number }>;
-    const userIds = result.map((r) => r.userId);
-    expect(userIds).toContain("user_high_1");
-    expect(userIds).toContain("user_high_2");
-    expect(userIds).not.toContain("user_low");
-    expect(userIds).not.toContain("user_last_month");
-    expect(result[0].scans).toBeGreaterThanOrEqual(result[1].scans);
-    const high1 = result.find((r) => r.userId === "user_high_1");
-    expect(high1?.scans).toBe(500);
+      ocrQuotaOverrides: [
+        { _id: "override_1", orgId: "org", userId: "user_2", additionalScans: 100, createdAt: 1 },
+      ],
+    });
+    const { getOcrUsage, getOcrAbuseAlerts } = await loadAdmin();
+    const ctx = makeCtx(state);
+    const usage = await getOcrUsage.handler(ctx as never, {}) as {
+      usage: Array<{ userId: string; scansThisMonth: number; totalAllowed: number; nearLimit: boolean }>;
+    };
+    expect(usage.usage[0]).toMatchObject({
+      userId: "user_2",
+      scansThisMonth: 450,
+      totalAllowed: 600,
+      nearLimit: true,
+    });
+    const alerts = await getOcrAbuseAlerts.handler(ctx as never, {}) as Array<Record<string, unknown>>;
+    expect(alerts).toEqual([{ userId: "user_2", scans: 450 }]);
   });
 
-  it("returns only { userId, scans } shape — no email/PII", async () => {
-    const { getOcrAbuseAlerts } = await import("../../convex/admin");
-    const now = new Date();
-    const thisMonthDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const ctx = makeCtx(adminTables({
-      emailRateLimits: [{ userId: "user_a", date: thisMonthDate, count: 600 }],
-    }));
-    const result = await (getOcrAbuseAlerts as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { sessionToken: ADMIN_SESSION_TOKEN }) as Array<Record<string, unknown>>;
-    expect(result.length).toBe(1);
-    expect(Object.keys(result[0]).sort()).toEqual(["scans", "userId"]);
+  it("returns system health metrics from Better Auth users and sessions", async () => {
+    const state = makeState({
+      profiles: [
+        { _id: "profile_admin", userId: "admin_1", email: "admin@example.com", role: "admin", status: "active", createdAt: 1, updatedAt: 1 },
+        { _id: "profile_user", userId: "user_2", email: "person@example.com", role: "user", status: "archived", createdAt: 1, updatedAt: 1 },
+      ],
+      expenses: [
+        { _id: "exp_1", orgId: "org", deletedAt: undefined },
+        { _id: "exp_2", orgId: "org", deletedAt: 123 },
+      ],
+      receiptUploads: [
+        { _id: "upload_1", sizeBytes: 1000, deletingAt: undefined },
+        { _id: "upload_2", sizeBytes: 500, deletingAt: 123 },
+      ],
+    });
+    const { getSystemHealth } = await loadAdmin();
+    const ctx = makeCtx(state);
+    const health = await getSystemHealth.handler(ctx as never, {}) as {
+      status: string;
+      metrics: Record<string, unknown>;
+    };
+    expect(health.status).toBe("healthy");
+    expect(health.metrics).toMatchObject({
+      totalUsers: 2,
+      activeUsers: 1,
+      activeSessions: 2,
+      expenseCount: 1,
+      totalStorageBytes: 1000,
+    });
   });
 });
 
-describe("admin.deleteSession (SEC-002 requireAdmin enforcement)", () => {
+describe("admin.createUser action", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com");
+    signUpEmailMock.mockResolvedValue({ user: { id: "user_new" } });
+  });
+
+  afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it("deletes the session when admin is authenticated", async () => {
-    const { deleteSession } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({}));
-    const result = await (deleteSession as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
-      sessionId: "sess_target",
-      sessionToken: ADMIN_SESSION_TOKEN,
+  it("creates a test user through Better Auth signUpEmail for admins", async () => {
+    const { createUser } = await loadAdmin();
+    const state = makeState();
+    const ctx = makeCtx(state);
+    const actionCtx = {
+      auth: ctx.auth,
+      runQuery: ctx.runQuery,
+      runMutation: ctx.runMutation,
+    };
+    const result = await createUser.handler(actionCtx as never, {
+      email: "New.Person@Example.com",
+      password: "StrongPass1!",
+      name: "New Person",
     });
+    expect(result).toEqual({
+      success: true,
+      userId: "user_new",
+      email: "new.person@example.com",
+    });
+    expect(signUpEmailMock).toHaveBeenCalledWith({
+      body: {
+        email: "new.person@example.com",
+        password: "StrongPass1!",
+        name: "New Person",
+      },
+    });
+    expect(getAuthMock).toHaveBeenCalled();
+    expect(ctx.runQuery).toHaveBeenCalledWith(
+      "internal.admin.getInternalProfile",
+      { userId: "admin_1" },
+    );
+    expect(state.adminAuditLog[0]).toMatchObject({
+      action: "createUser",
+      adminEmail: "admin@example.com",
+      targetEmail: "new.person@example.com",
+      outcome: "completed",
+    });
+  });
+
+  it("validates input and denies non-admins", async () => {
+    const { createUser } = await loadAdmin();
+    const adminCtx = makeCtx(makeState());
+    await expect(
+      createUser.handler(adminCtx as never, {
+        email: "not-an-email",
+        password: "StrongPass1!",
+        name: "Test",
+      }),
+    ).rejects.toThrow("Invalid email address");
+    await expect(
+      createUser.handler(adminCtx as never, {
+        email: "new@example.com",
+        password: "short",
+        name: "Test",
+      }),
+    ).rejects.toThrow("Password must be at least 8 characters");
+
+    const userCtx = makeCtx(makeState(), { identity: { subject: "user_2" } });
+    await expect(
+      createUser.handler(userCtx as never, {
+        email: "new@example.com",
+        password: "StrongPass1!",
+        name: "Test",
+      }),
+    ).rejects.toThrow("Unauthorized — admin access required");
+    expect(signUpEmailMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin 2FA, fresh sessions and audit trail", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("requires two-factor authentication for admin access", async () => {
+    const state = makeState();
+    state.users[0].twoFactorEnabled = false;
+    const { listUsers } = await loadAdmin();
+    const ctx = makeCtx(state);
+    await expect(listUsers.handler(ctx as never, {})).rejects.toThrow(
+      "two-factor authentication is required for admin access",
+    );
+  });
+
+  it("requires a fresh session for destructive actions", async () => {
+    const state = makeState();
+    const adminSession = state.sessions.find((session) => session._id === "admin_session_1")!;
+    adminSession.createdAt = Date.now() - 20 * 60 * 1000;
+    const { deleteUser } = await loadAdmin();
+    const ctx = makeCtx(state);
+    await expect(
+      deleteUser.handler(ctx as never, { userId: "user_2" }),
+    ).rejects.toThrow("Recent re-authentication is required");
+
+    const noSessionCtx = makeCtx(makeState(), { identity: { subject: "admin_1" } });
+    await expect(
+      deleteUser.handler(noSessionCtx as never, { userId: "user_2" }),
+    ).rejects.toThrow("Admin session could not be verified");
+  });
+
+  it("allows destructive actions with a fresh session", async () => {
+    const state = makeState();
+    const { deleteUser } = await loadAdmin();
+    const ctx = makeCtx(state);
+    await expect(
+      deleteUser.handler(ctx as never, { userId: "user_2" }),
+    ).resolves.toEqual({ success: true });
+  });
+
+  it("records audit entries for mutations and exposes them through listAuditLog", async () => {
+    const state = makeState();
+    const { setUserAdmin, listAuditLog } = await loadAdmin();
+    const ctx = makeCtx(state);
+    await setUserAdmin.handler(ctx as never, { userId: "user_2", isAdmin: true });
+    expect(state.adminAuditLog[0]).toMatchObject({
+      adminUserId: "admin_1",
+      adminEmail: "admin@example.com",
+      action: "promoteAdmin",
+      targetUserId: "user_2",
+      targetEmail: "person@example.com",
+      beforeState: JSON.stringify({ isAdmin: false }),
+      afterState: JSON.stringify({ isAdmin: true }),
+    });
+
+    const entries = await listAuditLog.handler(ctx as never, { limit: 10 }) as Array<Record<string, unknown>>;
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      action: "promoteAdmin",
+      adminEmail: "admin@example.com",
+      targetEmail: "person@example.com",
+      summary: "Promoted person@example.com to app admin",
+    });
+  });
+
+  it("filters audit entries by action", async () => {
+    const state = makeState({
+      adminAuditLog: [
+        { _id: "audit_1", adminUserId: "admin_1", adminEmail: "admin@example.com", action: "promoteAdmin", summary: "Promoted", createdAt: 2 },
+        { _id: "audit_2", adminUserId: "admin_1", adminEmail: "admin@example.com", action: "disableUser", summary: "Disabled", createdAt: 1 },
+      ],
+    });
+    const { listAuditLog } = await loadAdmin();
+    const ctx = makeCtx(state);
+    const entries = await listAuditLog.handler(ctx as never, { action: "promoteAdmin" }) as Array<Record<string, unknown>>;
+    expect(entries.map((entry) => entry._id)).toEqual(["audit_1"]);
+  });
+
+  it("reports the caller's admin and 2FA state through getAdminStatus", async () => {
+    const state = makeState();
+    state.users[0].twoFactorEnabled = false;
+    const { getAdminStatus } = await loadAdmin();
+    const adminStatus = await getAdminStatus.handler(makeCtx(state) as never, {}) as Record<string, unknown>;
+    expect(adminStatus).toEqual({
+      authenticated: true,
+      isAdmin: true,
+      email: "admin@example.com",
+      emailVerified: true,
+      twoFactorEnabled: false,
+      twoFactorSetupRequired: true,
+    });
+
+    const nonAdmin = await getAdminStatus.handler(
+      makeCtx(state, { identity: { subject: "user_2" } }) as never,
+      {},
+    ) as Record<string, unknown>;
+    expect(nonAdmin.isAdmin).toBe(false);
+    expect(nonAdmin.twoFactorSetupRequired).toBe(false);
+
+    const anonymous = await getAdminStatus.handler(
+      makeCtx(state, { identity: null }) as never,
+      {},
+    ) as Record<string, unknown>;
+    expect(anonymous.authenticated).toBe(false);
+  });
+});
+
+describe("admin Wave 1 tools", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com");
+    vi.stubEnv("SITE_URL", "https://tallyduo.com");
+    signUpEmailMock.mockResolvedValue({ user: { id: "user_new" } });
+    sendVerificationEmailMock.mockResolvedValue({});
+    requestPasswordResetMock.mockResolvedValue({});
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("reports admin source (env, role, both)", async () => {
+    const state = makeState({
+      users: [
+        { _id: "admin_1", email: "admin@example.com", name: "Env Admin", emailVerified: true, twoFactorEnabled: true, createdAt: 1 },
+        { _id: "admin_2", email: "role@example.com", name: "Role Admin", emailVerified: true, twoFactorEnabled: true, createdAt: 2 },
+        { _id: "admin_3", email: "both@example.com", name: "Both Admin", emailVerified: true, twoFactorEnabled: true, createdAt: 3 },
+      ],
+      profiles: [
+        { _id: "p2", userId: "admin_2", email: "role@example.com", role: "admin", status: "active", createdAt: 1, updatedAt: 1 },
+        { _id: "p3", userId: "admin_3", email: "both@example.com", role: "admin", status: "active", createdAt: 1, updatedAt: 1 },
+      ],
+    });
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com,both@example.com");
+    const { listUsers } = await loadAdmin();
+    const rows = await listUsers.handler(makeCtx(state) as never, {}) as Array<Record<string, unknown>>;
+    const byId = new Map(rows.map((row) => [row._id, row]));
+    expect(byId.get("admin_1")?.adminSource).toBe("env");
+    expect(byId.get("admin_2")?.adminSource).toBe("role");
+    expect(byId.get("admin_3")?.adminSource).toBe("both");
+  });
+
+  it("resends verification email and sends password reset emails with audit entries", async () => {
+    const state = makeState();
+    state.users[1].emailVerified = false;
+    const { resendVerificationEmail, sendPasswordResetEmail } = await loadAdmin();
+    const ctx = makeCtx(state);
+    const actionCtx = { auth: ctx.auth, runQuery: ctx.runQuery, runMutation: ctx.runMutation };
+
+    await resendVerificationEmail.handler(actionCtx as never, { userId: "user_2" });
+    expect(sendVerificationEmailMock).toHaveBeenCalledWith({
+      body: { email: "person@example.com", callbackURL: "https://tallyduo.com/verify-email" },
+    });
+    expect(state.adminAuditLog[0]).toMatchObject({
+      action: "resendVerificationEmail",
+      targetEmail: "person@example.com",
+    });
+
+    await sendPasswordResetEmail.handler(actionCtx as never, { userId: "user_2" });
+    expect(requestPasswordResetMock).toHaveBeenCalledWith({
+      body: { email: "person@example.com", redirectTo: "https://tallyduo.com/reset-password" },
+    });
+    expect(state.adminAuditLog[1]).toMatchObject({
+      action: "sendPasswordResetEmail",
+      targetEmail: "person@example.com",
+    });
+  });
+
+  it("revokes all sessions for a user and audits it", async () => {
+    const state = makeState();
+    const { revokeAllUserSessions } = await loadAdmin();
+    const ctx = makeCtx(state);
+    const result = await revokeAllUserSessions.handler(ctx as never, { userId: "user_2" });
+    expect(result).toEqual({ success: true, revoked: 1 });
+    expect(state.sessions.some((session) => session.userId === "user_2")).toBe(false);
+    expect(state.adminAuditLog[0]).toMatchObject({
+      action: "revokeAllUserSessions",
+      beforeState: JSON.stringify({ sessionCount: 1 }),
+      afterState: JSON.stringify({ revoked: 1 }),
+    });
+  });
+
+  it("resets another user's 2FA, revokes their sessions and audits it", async () => {
+    const state = makeState();
+    state.users[1].twoFactorEnabled = true;
+    const { resetUserTwoFactor } = await loadAdmin();
+    const ctx = makeCtx(state);
+    const result = await resetUserTwoFactor.handler(ctx as never, { userId: "user_2" });
     expect(result).toEqual({ success: true });
-    const deletes = (ctx as { _deleteCalls: CapturedDelete[] })._deleteCalls.map((d) => d.id);
-    expect(deletes).toContain("sess_target");
+    expect(state.users[1].twoFactorEnabled).toBe(false);
+    expect(state.sessions.some((session) => session.userId === "user_2")).toBe(false);
+    expect(state.adminAuditLog[0]).toMatchObject({
+      action: "resetUserTwoFactor",
+      targetUserId: "user_2",
+    });
   });
 
-  it("throws when sessionToken is missing (requireAdmin enforced)", async () => {
-    const { deleteSession } = await import("../../convex/admin");
-    const ctx = makeCtx({ authSessions: [], authUsers: [] });
+  it("refuses self-reset of 2FA via admin console and when 2FA is off", async () => {
+    const state = makeState();
+    const { resetUserTwoFactor } = await loadAdmin();
+    const ctx = makeCtx(state);
     await expect(
-      (deleteSession as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { sessionId: "sess_target" }),
-    ).rejects.toThrow("Unauthorized");
-    expect((ctx as { _deleteCalls: CapturedDelete[] })._deleteCalls.length).toBe(0);
+      resetUserTwoFactor.handler(ctx as never, { userId: "admin_1" }),
+    ).rejects.toThrow("Use account settings");
+    await expect(
+      resetUserTwoFactor.handler(ctx as never, { userId: "user_2" }),
+    ).rejects.toThrow("Two-factor authentication is not enabled");
+  });
+
+  it("revokes sessions for other admins but keeps the caller's session", async () => {
+    const now = Date.now();
+    const state = makeState({
+      users: [
+        { _id: "admin_1", email: "admin@example.com", name: "Admin", emailVerified: true, twoFactorEnabled: true, createdAt: 1 },
+        { _id: "admin_2", email: "other@example.com", name: "Other Admin", emailVerified: true, twoFactorEnabled: true, createdAt: 2 },
+        { _id: "user_2", email: "person@example.com", name: "Person", emailVerified: true, twoFactorEnabled: false, createdAt: 3 },
+      ],
+      profiles: [
+        { _id: "p2", userId: "admin_2", email: "other@example.com", role: "admin", status: "active", createdAt: 1, updatedAt: 1 },
+      ],
+      sessions: [
+        { _id: "admin_session_1", userId: "admin_1", token: "admin-token-012345", expiresAt: now + 600000, createdAt: now - 1000 },
+        { _id: "other_admin_session", userId: "admin_2", token: "other-token-012345", expiresAt: now + 600000, createdAt: now - 1000 },
+        { _id: "user_session", userId: "user_2", token: "user-token-012345", expiresAt: now + 600000, createdAt: now - 1000 },
+      ],
+    });
+    const { revokeAllAdminSessions } = await loadAdmin();
+    const ctx = makeCtx(state);
+    const result = await revokeAllAdminSessions.handler(ctx as never, {});
+    expect(result).toEqual({ success: true, revokedAdmins: 1 });
+    expect(state.sessions.map((session) => session.userId).sort()).toEqual(["admin_1", "user_2"]);
+    expect(state.adminAuditLog[0]).toMatchObject({ action: "revokeAllAdminSessions" });
+  });
+
+  it("returns a detailed support snapshot for a user", async () => {
+    const state = makeState({
+      memberships: [
+        { _id: "m1", orgId: "household_1", userId: "user_2", role: "admin", status: "active", createdAt: 10, joinedAt: 10 },
+      ],
+      orgs: [
+        { _id: "org_1", slug: "household_1", name: "Shared House" },
+      ],
+    });
+    const { getUserDetail } = await loadAdmin();
+    const detail = await getUserDetail.handler(makeCtx(state) as never, { userId: "user_2" }) as Record<string, unknown>;
+    expect(detail).toMatchObject({
+      user: { _id: "user_2", email: "person@example.com", twoFactorEnabled: false },
+      memberships: [
+        expect.objectContaining({ orgId: "household_1", orgName: "Shared House", role: "admin" }),
+      ],
+      ocr: { scansThisMonth: 0, additionalScans: 0, totalAllowed: 500 },
+    });
   });
 });
 
-describe("admin.getSystemHealth", () => {
+describe("admin notifications and report triggers", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com");
+  });
+
+  afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it("returns health status with metrics and benchmark when admin is authorised", async () => {
-    const { getSystemHealth } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({
-      expenses: [
-        { _id: "exp1", orgId: "org1", deletedAt: undefined, status: "approved" },
-        { _id: "exp2", orgId: "org2", deletedAt: undefined, status: "pending" },
-      ],
-      authUsers: [
-        makeUserRow({ _id: "user1", archivedAt: null, disabledAt: null }),
-      ],
-      authSessions: [{ _id: "sess1", token: "valid-token", userId: "user_admin", expiresAt: Date.now() + 86400000 }],
-      receiptUploads: [
-        { _id: "up1", orgId: "org1", sizeBytes: 1024, deletingAt: undefined },
-        { _id: "up2", orgId: "org2", sizeBytes: 2048, deletingAt: undefined },
-      ],
-    }));
+  it("queues an admin alert when a high-impact admin action happens", async () => {
+    const state = makeState();
+    const ctx = makeCtx(state);
+    const runAfter = vi.fn().mockResolvedValue(undefined);
+    (ctx as unknown as { scheduler: { runAfter: typeof runAfter } }).scheduler = { runAfter };
+    const { setUserAdmin } = await loadAdmin();
+    await setUserAdmin.handler(ctx as never, { userId: "user_2", isAdmin: true });
+    expect(runAfter).toHaveBeenCalledWith(
+      0,
+      "internal.functions.adminNotifications.sendAdminAlert",
+      expect.objectContaining({
+        type: "adminRoleChanged",
+        subject: "Admin promoted",
+        summary: expect.stringContaining("person@example.com"),
+      }),
+    );
+  });
 
-    const result = await (getSystemHealth as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
-      sessionToken: ADMIN_SESSION_TOKEN,
-    }) as {
-      status: string;
-      metrics: { totalUsers: number; activeUsers: number; activeSessions: number; expenseCount: number; totalStorageBytes: number; indexAccessible: boolean };
-      benchmark: { elapsedMs: number; avgTimePerRecord: number; recordCount: number };
+  it("sends the admin report on demand and records it in the audit log", async () => {
+    const state = makeState();
+    const ctx = makeCtx(state);
+    const runAction = vi.fn().mockResolvedValue({ sent: 2 });
+    const actionCtx = {
+      auth: ctx.auth,
+      runQuery: ctx.runQuery,
+      runMutation: ctx.runMutation,
+      runAction,
     };
-
-    expect(result.status).toBe("healthy");
-    expect(result.metrics.totalUsers).toBe(2);
-    expect(result.metrics.activeUsers).toBe(2);
-    expect(result.metrics.activeSessions).toBeGreaterThanOrEqual(1);
-    expect(result.metrics.expenseCount).toBe(2);
-    expect(result.metrics.totalStorageBytes).toBe(3072);
-    expect(result.metrics.indexAccessible).toBe(true);
-    expect(result.benchmark.recordCount).toBe(2);
-    expect(typeof result.benchmark.elapsedMs).toBe("number");
-    expect(typeof result.benchmark.avgTimePerRecord).toBe("number");
-    expect(typeof result.timestamp).toBe("number");
-  });
-
-  it("returns degraded status when index probe throws", async () => {
-    const { getSystemHealth } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({
-      expenses: [{ _id: "exp1", orgId: "org1", deletedAt: undefined, status: "approved" }],
-    }));
-    const origQuery = ctx.db.query;
-    ctx.db.query = vi.fn((table: string) => {
-      if (table === "expenses") {
-        const chain = makeChain([{ _id: "exp1", orgId: "org1", deletedAt: undefined }]);
-        const wrapped: QueryChain = {
-          ...chain,
-          withIndex: (name: string) => {
-            if (name === "by_org") throw new Error("Index not found");
-            return chain;
-          },
-        };
-        return wrapped;
-      }
-      return origQuery.call(ctx.db, table);
+    const { sendAdminReportNow } = await loadAdmin();
+    const result = await sendAdminReportNow.handler(actionCtx as never, {});
+    expect(result).toEqual({ success: true, sent: 2 });
+    expect(runAction).toHaveBeenCalledWith(
+      "internal.functions.adminNotifications.sendAdminReport",
+      {},
+    );
+    expect(state.adminAuditLog[0]).toMatchObject({
+      action: "sendAdminReport",
+      summary: "Sent admin report email to 2 recipient(s)",
     });
+  });
+});
 
-    const result = await (getSystemHealth as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
-      sessionToken: ADMIN_SESSION_TOKEN,
-    }) as { status: string; metrics: { indexAccessible: boolean } };
-
-    expect(result.status).toBe("degraded");
-    expect(result.metrics.indexAccessible).toBe(false);
+describe("admin review fixes", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com");
   });
 
-  it("excludes soft-deleted expenses, archived/disabled users, and deleting uploads", async () => {
-    const { getSystemHealth } = await import("../../convex/admin");
-    const ctx = makeCtx(adminTables({
-      expenses: [
-        { _id: "exp1", orgId: "org1", deletedAt: undefined, status: "approved" },
-        { _id: "exp2", orgId: "org1", deletedAt: Date.now(), status: "approved" },
-      ],
-      authUsers: [
-        { _id: "user_archived", email: "archived@test.com", emailVerified: true, archivedAt: Date.now(), disabledAt: undefined },
-        { _id: "user_disabled", email: "disabled@test.com", emailVerified: true, archivedAt: undefined, disabledAt: Date.now() },
-      ],
-      receiptUploads: [
-        { _id: "up1", orgId: "org1", sizeBytes: 1024, deletingAt: undefined },
-        { _id: "up2", orgId: "org1", sizeBytes: 512, deletingAt: Date.now() },
-      ],
-    }));
-
-    const result = await (getSystemHealth as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {
-      sessionToken: ADMIN_SESSION_TOKEN,
-    }) as {
-      status: string;
-      metrics: { totalUsers: number; activeUsers: number; expenseCount: number; totalStorageBytes: number };
-    };
-
-    expect(result.metrics.expenseCount).toBe(1);
-    expect(result.metrics.totalUsers).toBe(3);
-    expect(result.metrics.activeUsers).toBe(1);
-    expect(result.metrics.totalStorageBytes).toBe(1024);
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
-  it("throws when sessionToken is missing (requireAdmin enforced)", async () => {
-    const { getSystemHealth } = await import("../../convex/admin");
-    const ctx = makeCtx({ authSessions: [], authUsers: [] });
-    await expect(
-      (getSystemHealth as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, {}),
-    ).rejects.toThrow("Unauthorized");
-  });
-
-  it("throws when session is expired", async () => {
-    const { getSystemHealth } = await import("../../convex/admin");
-    const ctx = makeCtx({
-      authSessions: [makeSessionRow({ token: ADMIN_SESSION_TOKEN, userId: "user_admin", expiresAt: Date.now() - 1000 })],
-      authUsers: [makeUserRow()],
+  it("rejects removing an env-managed admin through the API", async () => {
+    const state = makeState({
+      profiles: [
+        { _id: "p1", userId: "admin_1", email: "admin@example.com", role: "admin", status: "active", createdAt: 1, updatedAt: 1 },
+      ],
     });
+    const { setUserAdmin } = await loadAdmin();
+    const ctx = makeCtx(state);
     await expect(
-      (getSystemHealth as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { sessionToken: ADMIN_SESSION_TOKEN }),
-    ).rejects.toThrow("Unauthorized");
+      setUserAdmin.handler(ctx as never, { userId: "admin_1", isAdmin: false }),
+    ).rejects.toThrow("managed by ADMIN_EMAILS");
   });
 
-  it("throws when user is not admin", async () => {
-    const { getSystemHealth } = await import("../../convex/admin");
-    const ctx = makeCtx({
-      authSessions: [makeSessionRow({ token: ADMIN_SESSION_TOKEN, userId: "user_nonadmin" })],
-      authUsers: [makeUserRow({ _id: "user_nonadmin", isAdmin: false })],
+  it("does not count disabled admins as usable admins for the last-admin guard", async () => {
+    vi.stubEnv("ADMIN_EMAILS", "");
+    const state = makeState({
+      users: [
+        { _id: "admin_1", email: "admin@example.com", name: "Active Admin", emailVerified: true, twoFactorEnabled: true, createdAt: 1 },
+        { _id: "admin_2", email: "disabled@example.com", name: "Disabled Admin", emailVerified: true, twoFactorEnabled: true, createdAt: 2 },
+      ],
+      profiles: [
+        { _id: "p1", userId: "admin_1", email: "admin@example.com", role: "admin", status: "active", createdAt: 1, updatedAt: 1 },
+        { _id: "p2", userId: "admin_2", email: "disabled@example.com", role: "admin", status: "disabled", createdAt: 1, updatedAt: 1 },
+      ],
     });
+    const { setUserAdmin } = await loadAdmin();
+    const ctx = makeCtx(state);
     await expect(
-      (getSystemHealth as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { sessionToken: ADMIN_SESSION_TOKEN }),
-    ).rejects.toThrow("admin access required");
+      setUserAdmin.handler(ctx as never, { userId: "admin_1", isAdmin: false }),
+    ).rejects.toThrow("last admin");
+  });
+
+  it("rejects stale or revoked sessions on admin queries", async () => {
+    const state = makeState();
+    const adminSession = state.sessions.find((session) => session._id === "admin_session_1")!;
+    adminSession.expiresAt = Date.now() - 1;
+    const { listUsers } = await loadAdmin();
+    await expect(
+      listUsers.handler(makeCtx(state) as never, {}),
+    ).rejects.toThrow("Admin session is no longer valid");
+  });
+});
+
+describe("admin action audit outcome", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com");
+    signUpEmailMock.mockRejectedValue(new Error("provider down"));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("marks the pending audit row failed when createUser fails and surfaces the error", async () => {
+    const state = makeState();
+    const ctx = makeCtx(state);
+    const actionCtx = { auth: ctx.auth, runQuery: ctx.runQuery, runMutation: ctx.runMutation };
+    const { createUser } = await loadAdmin();
+    await expect(
+      createUser.handler(actionCtx as never, {
+        email: "new@example.com",
+        password: "StrongPass1!",
+        name: "New Person",
+      }),
+    ).rejects.toThrow("provider down");
+    expect(state.adminAuditLog[0]).toMatchObject({
+      action: "createUser",
+      outcome: "failed",
+    });
+    expect(state.adminAuditLog[0].summary).toContain("Failed to create test user");
   });
 });

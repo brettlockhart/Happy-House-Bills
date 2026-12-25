@@ -134,9 +134,11 @@ Single-project layout (not a monorepo):
 
 - **`convex/functions/expenses.ts`** — Expense queries/mutations (create, list, approve, reject, balance)
 - **`convex/functions/settlements.ts`** — Settlement queries/mutations
-- **`convex/functions/orgs.ts`** — Organization onboarding
-- **`convex/auth.ts`** — Clerk auth configuration for Convex
-- **`convex/schema.ts`** — Database schema (expenses, settlements)
+- **`convex/functions/orgs.ts`** — Organization onboarding, Better Auth-aware invites (`invite`/`acceptInvite`), preferences and legacy migration
+- **`convex/auth.ts`** — Better Auth-first authentication helpers (`requireAuthenticatedUser`, `requireAuthenticatedOrg`, `requireAuthenticatedOrgFor`) with email-verification and status enforcement
+- **`convex/authIdentity.ts`** — Better Auth component user lookup, `userProfiles` metadata and legacy fallback helpers
+- **`convex/admin.ts`** — Better Auth-native admin user/session management gated by `ADMIN_EMAILS`/`userProfiles.role`
+- **`convex/schema.ts`** — Database schema (expenses, settlements, `userProfiles`, legacy auth tables)
 
 ### Frontend Modules
 

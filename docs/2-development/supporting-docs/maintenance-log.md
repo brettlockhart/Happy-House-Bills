@@ -2,13 +2,187 @@
 description: Maintenance log for cross-cutting fixes, dead code removal, and standardisation work
 status: Active
 created: 13-December-2026
-updated: 23-December-2026
+updated: 25-December-2026
 tags: [maintenance, test-fixes, dead-code-removal, standardisation]
 ---
 
 # Maintenance Log
 
 Records cross-cutting maintenance work that does not belong to a single implementation slice.
+
+---
+
+## 25-December-2026 — Admin console hardening: audit trail, 2FA and `/int/aa`
+
+### Summary
+
+Moved the app-admin console to `/int/aa` with a dedicated sign-in/2FA gate, enabled Better Auth
+two-factor authentication, required app admins to enrol 2FA, added fresh-session checks for
+destructive actions, and added an immutable admin audit log with an Audit tab.
+
+### Key changes
+
+- **Route and gate:** admin page is now `app/pages/int/aa.vue` (old `/internal/admin` removed, no
+  redirect). `/int/aa` is skipped by onboarding redirects and treated as a public shell so the page
+  can render its own sign-in form. Signed-out visitors see an admin-only sign-in form; signed-in
+  non-admins see a generic access-denied state; admins without 2FA see an enrolment gate before the
+  console loads.
+- **2FA:** enabled Better Auth's `twoFactor` plugin (TOTP + backup codes) in `convex/betterAuth.ts`
+  and `twoFactorClient()` in the Nuxt client. `requireAdmin` now requires
+  `twoFactorEnabled === true`. `/int/aa` handles the sign-in 2FA challenge (TOTP or backup code) and
+  first-time enrolment; `AuthForm` handles the 2FA challenge for normal sign-in; Settings has a
+  Two-factor authentication section (`useTwoFactorSettings` composable) to enable/disable TOTP and
+  view backup codes. `has2FA` reads Better Auth `twoFactorEnabled`.
+- **Fresh sessions:** destructive admin actions (delete/purge/archive/disable, session revocation,
+  admin demotion) require the Better Auth session to have been created within the last 15 minutes;
+  otherwise the admin must sign out and back in. Missing/stale sessions are rejected.
+- **Audit trail:** new `adminAuditLog` table; every admin mutation and `admin.createUser` writes an
+  actor/target/action/summary/before-after entry (no passwords or tokens). Added
+  `admin.listAuditLog` (admin-only, filterable) and the Audit tab in `/int/aa`.
+- **Status query:** added `admin.getAdminStatus` so the `/int/aa` gate can show sign-in, access
+  denied or 2FA enrolment guidance without exposing admin data.
+- **Separate Admins tab:** app-level admins are no longer mixed into the Users list. `/int/aa` has
+  a dedicated **Admins** tab (search, 2FA status, promote/demote via action menu, last-admin guard),
+  while **Users** lists non-admin app users only; sessions are shown for whichever of those two
+  tabs is active. Promoting a user moves them into Admins and demoting moves them back to Users.
+- **Wave 1 admin tools (not yet deployed):**
+  - **User details modal** from both lists: account/subscription/status, 2FA/admin source,
+    household memberships + roles, sessions, OCR usage, recent admin actions and security events
+    (`admin.getUserDetail`).
+  - **Support actions:** resend verification email, send password reset email (Better Auth email
+    APIs, audited) and revoke all sessions per user (`admin.resendVerificationEmail`,
+    `admin.sendPasswordResetEmail`, `admin.revokeAllUserSessions`).
+  - **Admin source + per-admin audit:** `listUsers` exposes `adminSource` (`env`/`role`/`both`);
+    the Admins tab shows it and blocks env-allowlist admins from being removed in the UI. Admins
+    have **View audit** which filters the Audit tab by that admin with a clear-filter chip.
+  - **Admin 2FA recovery:** `admin.resetUserTwoFactor` resets another user's 2FA (fresh-session
+    required, revokes their sessions, clears legacy TOTP) with self-reset blocked and audited; the
+    Admins tab also has **Revoke other admin sessions** (`admin.revokeAllAdminSessions`).
+  - **Filters + CSV export:** Users and Admins tabs filter by status, email verification, 2FA and
+    subscription; Export CSV builds client-side CSV from filtered rows (`app/utils/adminCsv.ts`).
+  - **Support view / impersonation design decision:** no full account takeover. Planned later
+    wave is a read-only Support view: masked diagnostic snapshot by default (no consent) and
+    time-limited, scoped, audited consent-based reveal for expenses/receipts when needed.
+  - **Review follow-ups + notifications:** admin resend/password-reset emails are rate limited
+    per admin (5/hour via `consumeAdminEmailRateLimit`) and return friendly errors; Better Auth
+    user/session listing paginates up to 1,000 rows so audit/revoke counts are accurate; Audit tab
+    exports CSV and loads up to 500 entries; filter empty-state copy handles active filters.
+    Added `convex/functions/adminNotifications.ts`: admin alert emails on high-impact admin actions
+    (promote/demote, delete, purge, 2FA reset, revoke-all-admin-sessions, invite mismatch), a
+    weekly admin report cron (Mondays 08:00 UTC) plus **Send admin report now** in Overview, and
+    weekly audit-log retention pruning (365 days). Admin alert/report delivery is best-effort and
+    never blocks the admin action. SMS/other channels are intentionally deferred.
+  - **Big Three follow-up fixes:** OCR quota now uses the same 500/month model plus
+    `ocrQuotaOverrides` in `processReceipt` enforcement; live invites also create
+    `inviteManagement` rows, cancellation deletes the live invite and acceptance rejects cancelled
+    invites/mismatch alerts fire on real invites; Better Auth password-reset requests are logged to
+    `authSecurityEvents` (string user IDs); explicit tighter Better Auth rate-limit rules for
+    sign-in and 2FA verification; env-allowlisted admins are protected from disable/archive/delete/
+    purge via the console as well as demotion; admin profile lookups fail closed on query errors;
+    per-user session view queries by user; security-event user detail uses the `by_email` index;
+    CSV escaping also neutralises tab/CR-leading cells; vacuous admin page tests were fixed.
+    Further hardening: Better Auth rate limiting now uses the component database `rateLimit` table
+    (`storage: "database"`) with trusted IP headers (`cf-connecting-ip`, `x-forwarded-for`) so limits
+    survive isolates; admin actions (`createUser`, resend verification/reset, send report) record a
+    pending audit row before the side effect and complete it as completed/failed after (pending rows
+    survive crashes); `ADMIN_AUDIT_RETENTION_DAYS` configures retention (default 365) and each prune
+    writes a system audit entry; audit rows expose an outcome badge in the Audit tab. Expired audit
+    rows are now archived as a CSV in Convex file storage (`adminAuditArchives` table plus
+    `admin.listAuditArchives` with download URLs) before pruning, with formula-safe CSV escaping
+    and a system audit entry linking the archive storage ID; test coverage added for the prune and
+    archive path. `npx convex codegen` bindings refreshed for the new archive table/query. Remaining
+    test coverage gaps from the Big Three report (several destructive/notification internals and
+    pagination loops) are still open and should be filled before production sign-off; changes are
+    not yet deployed.
+- **Session/app mapping:** `AppSession`/`useAuth` now expose `twoFactorEnabled`; `/int/aa` is in
+  `NO_REDIRECT_PATHS` and public pages.
+
+### Not yet deployed
+
+These changes are implemented and tested locally but not yet pushed to `marvelous-sparrow-497` or
+Cloudflare Pages. Deploy backend and frontend together before relying on `/int/aa` in production;
+`ADMIN_EMAILS` is already configured on the deployment and existing admins will be prompted to
+enrol 2FA at `/int/aa`.
+
+### Verification
+
+| Check | Result |
+|-------|--------|
+| `npm test` | 119 files / 1,695 tests passed (targeted admin/notification/CSV suites re-run after review follow-ups) |
+| `npm run test:e2e` | 14 tests passed |
+| `npm run lint` | 0 errors / 0 warnings |
+| `npx tsc --noEmit` | clean |
+| `npx tsc --noEmit -p convex` | clean |
+| `npm run docs:lint` | passed |
+| `npm run build` | passed with production-shaped validation env |
+
+---
+
+## 25-December-2026 — Better Auth hardening, admin migration and bypass removal preparation
+
+### Summary
+
+Completed the Better Auth migration for admin, invites, preferences, data export and email
+verification; removed legacy invite endpoints and the Clerk webhook route; hardened Better Auth
+configuration and the production preflight; and made the legacy org migration bounded and
+resumable. Admin access and all migrated flows now work from Better Auth identity alone.
+
+### Key changes
+
+- **Better Auth identity and status:** added `convex/authIdentity.ts` (component user lookup by id
+  and email, `userProfiles` metadata, legacy fallback) and enforced verified email plus active
+  status in `requireAuthenticatedUser`/`requireAuthenticatedOrg`/`requireAuthenticatedOrgFor` and
+  `createOrg`. `betterAuth.ts` now fails fast when `SITE_URL`, `BETTER_AUTH_SECRET` or
+  `CONVEX_SITE_URL` are missing, sets `requireEmailVerification: true`, only adds localhost to
+  trusted origins for local `SITE_URL` values, and HTML-escapes names in verification/reset emails.
+- **Admin migration:** `convex/admin.ts` now authorises from Better Auth identity via the
+  `ADMIN_EMAILS` allowlist and/or `userProfiles.role === "admin"` (never the dev bypass), lists
+  users/sessions from the Better Auth component, manages disable/archive/delete/purge, session
+  revocation, subscription metadata and profile roles, and adds `admin.createUser` (Better Auth
+  `signUpEmail`) for test users. `app/pages/internal/admin.vue` dropped legacy session tokens,
+  added an Add test user form, and uses query error state for access denial.
+- **Invites:** removed legacy `teams.createInvite`/`teams.acceptTeamInvite`; `orgs.invite` rate
+  limits per caller `userId`, validates/caps org name and prefers the stored org name;
+  `orgs.acceptInviteDb` re-validates expiry/consumption/verified email/email binding atomically;
+  `orgs.listPendingInvites` requires `invite:create` and returns no tokens. `NotificationToast`
+  now calls the public `orgs.acceptInvite` action. `findMemberByEmail` and preference defaults
+  resolve Better Auth users with legacy fallback.
+- **Export and 2FA:** `requestExportCode`, `verifyExportCode` and `exportData` use Better Auth
+  identity (no `sessionToken`), and `authExportCodes`/`authExportUnlocks` accept string user IDs.
+  Settings uses `app/utils/exportFlow.ts` guards. There is no 2FA/backup-code UI flow to migrate;
+  admin `has2FA` now reads Better Auth `twoFactorEnabled`.
+- **Email verification UX:** `app/app.vue` gates unverified sessions with a resend/sign-out
+  screen; invite, verify-email and reset-password pages remain public. Verification links preserve
+  pending invite tokens (`app/utils/pendingInvite.ts`) and `verify-email` redirects back to the
+  invite. AuthForm shows resend guidance and reset/verify copy.
+- **Deployment hardening:** preflight validates `BETTER_AUTH_SECRET`, production `SITE_URL`,
+  `CONVEX_SITE_URL`/`NUXT_PUBLIC_CONVEX_SITE_URL`, the built bundle's `.convex.site` URL and
+  bypass/dev markers, and remote Better Auth env names; CI deploy env drops stale Clerk/bypass
+  secrets; `.env.example` updated. Legacy org migration now runs in bounded batches (25 rows per
+  table) with a pending flag and scheduled continuation (`continueOrgMigration`).
+- **Dev bypass:** cloud opt-in (`HHB_DEV_BYPASS_ALLOW_CLOUD`) is no longer supported; the bypass
+  only works on localhost `CONVEX_CLOUD_URL`. Deployed to the live data backend
+  (`marvelous-sparrow-497`) with `npx convex dev --once` and deployed the frontend to Cloudflare
+  Pages (`tallyduo`, branch `master`). `ADMIN_EMAILS` was configured with the bootstrap admin
+  email, and `HHB_DEV_BYPASS`, `HHB_DEV_BYPASS_ALLOW_CLOUD`, `HHB_DEV_BYPASS_USER_ID`,
+  `HHB_DEV_BYPASS_ORG_ID` plus the stale `CLERK_SECRET_KEY` were removed from the Convex
+  deployment. `CONVEX_SITE_URL` is a built-in Convex env var, so the remote preflight check now
+  requires `BETTER_AUTH_SECRET` and `SITE_URL` in `convex env list --names-only` while validating
+  `CONVEX_SITE_URL` locally.
+
+### Verification
+
+| Check | Result |
+|-------|--------|
+| `npm test` | 117 files / 1,657 tests passed |
+| `npm run test:e2e` | passed |
+| `npm run lint` | 0 errors / 0 warnings |
+| `npx tsc --noEmit` | clean |
+| `npx tsc --noEmit -p convex` | clean (after `npx convex codegen` refreshed `_generated/api.d.ts`) |
+| `npm run docs:lint` | passed |
+| `npm run build` | passed with production-shaped validation env |
+| `npm run deploy:preflight` | passed all local, bundle and remote checks after bypass removal |
+| Deployment | Convex `marvelous-sparrow-497` updated (`npx convex dev --once`); Cloudflare Pages `tallyduo` deployed (`https://ee7d7564.tallyduo.pages.dev`, branch `master`); `ADMIN_EMAILS` set; bypass and stale Clerk env vars removed |
 
 ---
 

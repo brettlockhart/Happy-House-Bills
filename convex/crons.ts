@@ -33,4 +33,16 @@ crons.daily(
   internal.functions.expenses.autoApprovePending,
 );
 
+crons.weekly(
+  "weekly-admin-report",
+  { dayOfWeek: "monday", hourUTC: 8, minuteUTC: 0 },
+  internal.functions.adminNotifications.sendAdminReport,
+);
+
+crons.daily(
+  "prune-admin-audit-log",
+  { hourUTC: 4, minuteUTC: 30 },
+  internal.functions.adminNotifications.pruneAdminAuditLog,
+);
+
 export default crons;

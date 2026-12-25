@@ -1,30 +1,115 @@
 import { createClient, type GenericCtx } from "@convex-dev/better-auth";
 import { convex, crossDomain } from "@convex-dev/better-auth/plugins";
 import { betterAuth } from "better-auth/minimal";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import authConfig from "./auth.config";
-import { components } from "./_generated/api";
+import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import { sendResendEmail } from "./lib/resend";
+import { escapeHtml } from "./lib/html";
 
-const siteUrl = process.env.SITE_URL || "https://tallyduo.com";
+function requireEnv(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) {
+    throw new Error(`${name} is not configured`);
+  }
+  return value;
+}
+
+function isLocalHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+}
+
+function requireHttpUrl(name: string, value: string): string {
+  const trimmed = value.trim().replace(/\/+$/, "");
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`${name} must be a valid absolute URL`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error(`${name} must not include credentials`);
+  }
+  const isLocalHttp = parsed.protocol === "http:" && isLocalHostname(parsed.hostname);
+  if (parsed.protocol !== "https:" && !isLocalHttp) {
+    throw new Error(`${name} must use HTTPS`);
+  }
+  return trimmed;
+}
+
+export function resolveTrustedOrigins(siteUrl: string): string[] {
+  const origins = [siteUrl];
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\/?$/i.test(siteUrl)) {
+    if (siteUrl !== "http://localhost:3000") {
+      origins.push("http://localhost:3000");
+    }
+  }
+  return origins;
+}
 
 export const authComponent = createClient<DataModel>(components.betterAuth);
 
+type MutationRunner = {
+  runMutation?: (ref: unknown, args: unknown) => Promise<unknown>;
+};
+
+async function logBetterAuthSecurityEvent(
+  ctx: unknown,
+  args: { type: string; email: string; userId?: string },
+): Promise<void> {
+  const runMutation = (ctx as MutationRunner).runMutation;
+  if (typeof runMutation !== "function") return;
+  try {
+    await runMutation(internal.authMutations.logSecurityEvent, args);
+  } catch {
+    // Security-event logging must not block password reset emails.
+  }
+}
+
 export const createAuth = (ctx: GenericCtx<DataModel>) => {
+  const siteUrl = requireHttpUrl("SITE_URL", requireEnv("SITE_URL"));
+  const secret = requireEnv("BETTER_AUTH_SECRET");
+  const baseURL = requireHttpUrl("CONVEX_SITE_URL", requireEnv("CONVEX_SITE_URL"));
+
   return betterAuth({
-    baseURL: process.env.CONVEX_SITE_URL,
-    secret: process.env.BETTER_AUTH_SECRET,
-    trustedOrigins: [siteUrl, "http://localhost:3000"],
+    baseURL,
+    secret,
+    trustedOrigins: resolveTrustedOrigins(siteUrl),
+    advanced: {
+      ipAddress: {
+        ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
+      },
+    },
+    rateLimit: {
+      enabled: true,
+      storage: "database",
+      window: 60,
+      max: 100,
+      customRules: {
+        "/sign-in/email": { window: 60, max: 5 },
+        "/two-factor/verify-totp": { window: 60, max: 5 },
+        "/two-factor/verify-backup-code": { window: 60, max: 5 },
+      },
+    },
     database: authComponent.adapter(ctx),
     emailAndPassword: {
       enabled: true,
-      requireEmailVerification: false,
+      requireEmailVerification: true,
       sendResetPassword: async ({ user, token }) => {
+        await logBetterAuthSecurityEvent(ctx, {
+          type: "password_reset_request",
+          email: user.email,
+          userId: user.id,
+        });
         const resetUrl = `${siteUrl}/reset-password?token=${encodeURIComponent(token)}`;
+        const safeResetUrl = escapeHtml(resetUrl);
+        const name = escapeHtml(user.name || "there");
         await sendResendEmail({
           to: user.email,
           subject: "Reset your TallyDuo password",
-          html: `<p>Hi ${user.name || "there"},</p><p>Reset your TallyDuo password using the link below:</p><p><a href="${resetUrl}">${resetUrl}</a></p><p>If you did not request this, you can ignore this email.</p>`,
+          html: `<p>Hi ${name},</p><p>Reset your TallyDuo password using the link below:</p><p><a href="${safeResetUrl}">${safeResetUrl}</a></p><p>If you did not request this, you can ignore this email.</p>`,
         });
       },
     },
@@ -33,14 +118,17 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
       autoSignInAfterVerification: true,
       sendVerificationEmail: async ({ user, token }) => {
         const verifyUrl = `${siteUrl}/verify-email?token=${encodeURIComponent(token)}`;
+        const safeVerifyUrl = escapeHtml(verifyUrl);
+        const name = escapeHtml(user.name || "there");
         await sendResendEmail({
           to: user.email,
           subject: "Verify your TallyDuo email",
-          html: `<p>Hi ${user.name || "there"},</p><p>Please verify your TallyDuo email address:</p><p><a href="${verifyUrl}">${verifyUrl}</a></p>`,
+          html: `<p>Hi ${name},</p><p>Please verify your TallyDuo email address:</p><p><a href="${safeVerifyUrl}">${safeVerifyUrl}</a></p>`,
         });
       },
     },
     plugins: [
+      twoFactor({ issuer: "TallyDuo" }),
       crossDomain({ siteUrl }),
       convex({ authConfig }),
     ],

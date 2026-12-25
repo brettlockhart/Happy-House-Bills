@@ -12,7 +12,7 @@ The app uses `convex-vue` which provides two patterns for reading data:
 **Goal:** Convert all `convexClient.query()` calls in `admin.vue` to `useConvexQuery()` subscriptions so the admin page auto-refreshes when data changes in the DB. Remove the manual "Refresh" buttons. Then do the same for `billing.vue`.
 
 **Key files to read first:**
-- `app/pages/internal/admin.vue` — 12 one-shot queries in `loadData()` function (lines ~302-318), with manual Refresh buttons on each tab
+- `app/pages/int/aa.vue` — 12 one-shot queries in `loadData()` function (lines ~302-318), with manual Refresh buttons on each tab
 - `app/pages/billing.vue` — 1 one-shot query in `loadStorage()` (line ~107)
 - `app/pages/index.vue` — example of `useConvexQuery` usage pattern (line 51)
 - `app/pages/settings.vue` — example of multiple `useConvexQuery` calls (lines 87, 452, 463)
@@ -20,7 +20,7 @@ The app uses `convex-vue` which provides two patterns for reading data:
 
 **Implementation details:**
 
-1. **Admin page (`app/pages/internal/admin.vue`):**
+1. **Admin page (`app/pages/int/aa.vue`):**
    - Replace the `loadData()` function's 12 `convexClient.query()` calls with `useConvexQuery()` subscriptions at the top of the `<script setup>`.
    - Each `useConvexQuery` takes the API ref and a function returning the args object: `useConvexQuery(api.admin.listUsers, () => ({ sessionToken: sessionToken.value ?? "" }))`.
    - The return value is `{ data: Ref<T | null>, isLoading: Ref<boolean>, error: Ref<Error | null> }`.

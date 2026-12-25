@@ -2,11 +2,17 @@
 
 **Project:** TallyDuo
 **Status:** Active — Phase 1 complete; Phases 3–5 expansion complete; D28/D29 implemented; HearthGrid expanded widget catalog, hybrid layout, dashboard follow-up and proper List presentation deployed live
-**Last updated:** 23-December-2026
+**Last updated:** 25-December-2026
 
 Phases are sequential and build on one another. Each phase ends with a concrete milestone
 before the next begins. All work follows the doc lifecycle (`01-draft` → `02-in-progress` →
 `03-ready-for-review` → `04-implemented`).
+
+---
+
+## Before Full Production — Open Decisions / Checkpoints
+
+- [ ] **Check with the maintainer whether full impersonation ("login as user") should be removed before full production.** Current decision (25-December-2026): no full account takeover; the planned support tooling is a read-only **Support view** (masked diagnostic snapshot by default, plus optional time-limited, scoped, audited consent-based reveal for expenses/receipts). The maintainer may decide later to drop full impersonation entirely — confirm this explicitly before production sign-off.
 
 ---
 
@@ -314,7 +320,7 @@ tests passing.
   receives household/account context safely. Consider a contact form or ticketing integration,
   optional email/chat integration, error-triggered reporting, privacy/consent, plan-based support
   expectations and how support links from the help tool and error states.
-- **Production deployment configuration hardening:** Direct-deployment path hardened: `npm run deploy:preflight` validates the current Convex data backend (`marvelous-sparrow-497`), strict canonical URL, local/remote dev-bypass flags, non-placeholder Stripe price and built-bundle backend/auth-bypass/markers; Convex `HHB_DEV_BYPASS` is now gated to local `CONVEX_CLOUD_URL` backends and the remote current deployment env is checked via `convex env list --names-only`. Nuxt runtime config no longer ships a test Clerk key or unused server secrets; stack/deployment notes are in root `AGENTS.md`. Remaining: set a real `NUXT_PUBLIC_STRIPE_PRO_PRICE_ID` before enabling paid upgrades (the billing page now degrades safely when unset), clean up legacy Clerk fallback references in Convex when safe, and revisit CI/CD hardening separately if it becomes the deployment path. Also consider bounding or summarising `listReceipts` server-side for dashboard use so large households do not collect and resolve all receipt data just to show 3–6 rows.
+- **Production deployment configuration hardening:** Direct-deployment path hardened: `npm run deploy:preflight` validates the current Convex data backend (`marvelous-sparrow-497`), strict canonical URL, Better Auth env (`BETTER_AUTH_SECRET`, production `SITE_URL`, `CONVEX_SITE_URL`/`NUXT_PUBLIC_CONVEX_SITE_URL`), built-bundle `.convex.site` URL and bypass/dev markers, plus non-placeholder Stripe price. Better Auth hardening (25-December-2026) completed the admin migration (Better Auth identity + `ADMIN_EMAILS`/`userProfiles.role`), removed legacy invite endpoints and the Clerk webhook, migrated export/preferences/invites to Better Auth, enforced email verification, and made legacy org migration bounded/resumable. Cloud dev bypass opt-in is no longer supported; localhost-only bypass remains. Remaining: set a real `NUXT_PUBLIC_STRIPE_PRO_PRICE_ID` before enabling paid upgrades; continue cleaning up legacy `authUsers`/`authSessions` rows once no old sessions remain. Also consider bounding or summarising `listReceipts` server-side for dashboard use so large households do not collect and resolve all receipt data just to show 3–6 rows.
 - **Expense exemptions and responsibility scoping (out of scope for the dashboard task):**
   Explore a feature that allows the creator of a spending/planning feature and general expenses to
   exempt one or more individuals from specific expenses so they do not owe money for those

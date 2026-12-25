@@ -13,14 +13,6 @@ export function useTeams() {
       client.mutation(api.functions.teams.removeMember, args),
     listAuditLogs: (args: { limit?: number }) =>
       client.query(api.functions.teams.listAuditLogs, args),
-    createInvite: (args: {
-      email: string;
-      orgId: string;
-      orgName?: string;
-      role: "admin" | "member" | "viewer";
-    }) => client.mutation(api.functions.teams.createInvite, args),
-    acceptTeamInvite: (args: { token: string }) =>
-      client.mutation(api.functions.teams.acceptTeamInvite, args),
   };
 }
 

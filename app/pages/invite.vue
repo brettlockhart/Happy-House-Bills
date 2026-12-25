@@ -15,6 +15,21 @@
         <AuthForm @authenticated="handleAuthenticated" />
       </div>
 
+      <div v-else-if="!emailVerified" class="invite-auth">
+        <h1 class="invite-title">Verify your email to continue</h1>
+        <p class="invite-subtitle">
+          We sent a verification link to <strong>{{ userEmail }}</strong>.
+          Verify your email address, then open this invitation link again to join your group.
+        </p>
+        <p v-if="resendError" class="invite-resend-error" role="alert">{{ resendError }}</p>
+        <p v-else-if="resendSent" class="invite-resend-status" role="status">
+          Verification email sent. Please check your inbox.
+        </p>
+        <button type="button" class="invite-btn" :disabled="resending" @click="handleResendVerification">
+          {{ resending ? "Sending..." : "Resend verification email" }}
+        </button>
+      </div>
+
       <div v-else-if="loading" class="invite-loading">
         <h1 class="invite-title">Accepting invitation&hellip;</h1>
         <p class="invite-subtitle">Please wait while we add you to your shared group.</p>
@@ -48,6 +63,8 @@ import { ref, computed, watch } from "vue";
 import { useOrgs } from "~/composables/useOrgs";
 import { useSeedPreferences } from "~/composables/useSeedPreferences";
 import { useAuth } from "~/composables/useAuth";
+import { useAuthClient } from "~/composables/useAuthClient";
+import { clearPendingInviteToken, rememberPendingInviteToken } from "~/utils/pendingInvite";
 import AuthForm from "~/components/AuthForm.vue";
 
 const route = useRoute();
@@ -57,15 +74,55 @@ const token = computed(() => {
 });
 const { acceptInvite } = useOrgs();
 const { seedPreferencesForNewMembership } = useSeedPreferences();
-const { isSignedIn, userId } = useAuth();
+const { isSignedIn, userId, emailVerified, user } = useAuth();
+const authClient = useAuthClient();
 
 const loading = ref(false);
 const errorMessage = ref("");
 const accepted = ref(false);
 const orgName = ref("");
+const resending = ref(false);
+const resendSent = ref(false);
+const resendError = ref<string | null>(null);
+const userEmail = computed(() => user.value?.email ?? "");
+
+watch(
+  token,
+  (value) => {
+    if (value) rememberPendingInviteToken(value);
+  },
+  { immediate: true },
+);
+
+async function handleResendVerification() {
+  if (!userEmail.value || resending.value) return;
+  resending.value = true;
+  resendError.value = null;
+  resendSent.value = false;
+  try {
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://tallyduo.com";
+    const result = await authClient.sendVerificationEmail({
+      email: userEmail.value,
+      callbackURL: `${origin}/verify-email`,
+    });
+    if (result.error) throw new Error(result.error.message);
+    resendSent.value = true;
+  } catch (error: unknown) {
+    resendError.value =
+      error instanceof Error ? error.message : "Could not send verification email. Please try again.";
+  } finally {
+    resending.value = false;
+  }
+}
 
 async function handleAccept() {
-  if (!token.value || !isSignedIn.value || loading.value || accepted.value) return;
+  if (
+    !token.value ||
+    !isSignedIn.value ||
+    !emailVerified.value ||
+    loading.value ||
+    accepted.value
+  ) return;
   loading.value = true;
   errorMessage.value = "";
 
@@ -73,6 +130,7 @@ async function handleAccept() {
     const result = await acceptInvite({ token: token.value });
     accepted.value = true;
     orgName.value = result.orgName ?? "your group";
+    clearPendingInviteToken();
     await seedPreferencesForNewMembership(result.orgId);
   } catch (e: unknown) {
     errorMessage.value =
@@ -91,9 +149,15 @@ function goToDashboard() {
 }
 
 watch(
-  [isSignedIn, userId, token],
-  ([signedIn]) => {
-    if (signedIn && token.value && !accepted.value && !errorMessage.value) {
+  [isSignedIn, emailVerified, userId, token],
+  ([signedIn, verified]) => {
+    if (
+      signedIn &&
+      verified &&
+      token.value &&
+      !accepted.value &&
+      !errorMessage.value
+    ) {
       void handleAccept();
     }
   },
@@ -165,5 +229,17 @@ watch(
 
 .invite-btn:hover {
   background: var(--hhb-color-primary-dark);
+}
+
+.invite-resend-error {
+  color: var(--hhb-color-error);
+  font-size: var(--hhb-text-sm);
+  margin-bottom: var(--hhb-space-2);
+}
+
+.invite-resend-status {
+  color: var(--hhb-color-success);
+  font-size: var(--hhb-text-sm);
+  margin-bottom: var(--hhb-space-2);
 }
 </style>

@@ -1,5 +1,6 @@
 import { internalQuery } from "./_generated/server";
 import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 
 export const findByEmail = internalQuery({
   args: { email: v.string() },
@@ -10,11 +11,22 @@ export const findByEmail = internalQuery({
       .first();
   },
 });
-
 export const getUserById = internalQuery({
-  args: { userId: v.id("authUsers") },
-  handler: async (ctx, args) => {
-    return await ctx.db.get(args.userId);
+  args: { userId: v.string() },
+  handler: async (ctx, args): Promise<Doc<"authUsers"> | null> => {
+    const normalize = (ctx.db as unknown as {
+      normalizeId?: (table: string, value: string) => Id<"authUsers"> | null;
+    }).normalizeId;
+    if (typeof normalize === "function") {
+      const id = normalize("authUsers", args.userId);
+      if (!id) return null;
+      return await ctx.db.get(id);
+    }
+    try {
+      return await ctx.db.get(args.userId as Id<"authUsers">);
+    } catch {
+      return null;
+    }
   },
 });
 
@@ -45,7 +57,7 @@ export const checkAccountLock = internalQuery({
 });
 
 export const countRecentExportCodes = internalQuery({
-  args: { userId: v.id("authUsers") },
+  args: { userId: v.string() },
   handler: async (ctx, args) => {
     const oneHourAgo = Date.now() - 60 * 60 * 1000;
     const recent = await ctx.db

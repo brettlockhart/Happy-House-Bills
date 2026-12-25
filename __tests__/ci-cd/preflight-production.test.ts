@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  CURRENT_CONVEX_SITE_URL,
   CURRENT_CONVEX_URL,
   PLACEHOLDER_STRIPE_PRICE_ID,
   validateBundleContents,
@@ -20,14 +21,18 @@ function makeTempDir(): string {
   return directory;
 }
 
-function cleanRuntimeBundle(overrides: { convexUrl?: string; authBypass?: string; userId?: string; orgId?: string } = {}) {
-  return `public:{convexUrl:"${overrides.convexUrl ?? CURRENT_CONVEX_URL}",authBypass:"${overrides.authBypass ?? "false"}",authBypassUserId:"${overrides.userId ?? ""}",authBypassOrgId:"${overrides.orgId ?? ""}",stripeProPriceId:""}`;
+function cleanRuntimeBundle(overrides: { convexUrl?: string; convexSiteUrl?: string; authBypass?: string; userId?: string; orgId?: string } = {}) {
+  return `public:{convexUrl:"${overrides.convexUrl ?? CURRENT_CONVEX_URL}",convexSiteUrl:"${overrides.convexSiteUrl ?? CURRENT_CONVEX_SITE_URL}",authBypass:"${overrides.authBypass ?? "false"}",authBypassUserId:"${overrides.userId ?? ""}",authBypassOrgId:"${overrides.orgId ?? ""}",stripeProPriceId:""}`;
 }
 
 function validEnv(overrides: Record<string, string | undefined> = {}) {
   return {
     NUXT_PUBLIC_CONVEX_URL: CURRENT_CONVEX_URL,
     CONVEX_URL: CURRENT_CONVEX_URL,
+    NUXT_PUBLIC_CONVEX_SITE_URL: CURRENT_CONVEX_SITE_URL,
+    CONVEX_SITE_URL: CURRENT_CONVEX_SITE_URL,
+    SITE_URL: "https://tallyduo.com",
+    BETTER_AUTH_SECRET: "a-production-grade-secret-value-at-least-32-chars",
     NUXT_PUBLIC_AUTH_BYPASS: "false",
     ...overrides,
   };
@@ -129,8 +134,51 @@ describe("direct production preflight environment", () => {
     ).toContain("Convex URL values agree");
   });
 
+  it("rejects missing or placeholder Better Auth env, non-production SITE_URL and wrong Convex site URLs", () => {
+    expect(failedNames(validEnv({ BETTER_AUTH_SECRET: undefined }))).toContain(
+      "Better Auth secret configured",
+    );
+    expect(failedNames(validEnv({ BETTER_AUTH_SECRET: "short" }))).toContain(
+      "Better Auth secret configured",
+    );
+    expect(
+      failedNames(validEnv({ BETTER_AUTH_SECRET: "changeme".repeat(8) })),
+    ).toContain("Better Auth secret configured");
+    expect(failedNames(validEnv({ SITE_URL: undefined }))).toContain(
+      "Production site URL configured",
+    );
+    expect(failedNames(validEnv({ SITE_URL: "http://localhost:3000" }))).toContain(
+      "Production site URL configured",
+    );
+    expect(
+      failedNames(validEnv({ NUXT_PUBLIC_CONVEX_SITE_URL: "https://charming-malamute-876.convex.site" })),
+    ).toContain("Convex site URL configured");
+    expect(
+      failedNames(validEnv({ CONVEX_SITE_URL: "https://charming-malamute-876.convex.site" })),
+    ).toContain("Convex site URL configured");
+    expect(
+      failedNames(
+        validEnv({
+          NUXT_PUBLIC_CONVEX_SITE_URL: "https://marvelous-sparrow-497.convex.site",
+          CONVEX_SITE_URL: "https://charming-malamute-876.convex.site",
+        }),
+      ),
+    ).toContain("Convex site URL values agree");
+  });
+
   it("rejects enabled dev bypass flags and padded placeholder Stripe prices", () => {
-    expect(failedNames(validEnv({ HHB_DEV_BYPASS: "1" }))).toContain("Local dev bypasses disabled");
+    expect(failedNames(validEnv({ HHB_DEV_BYPASS: "1" }))).toContain(
+      "Local dev bypasses disabled",
+    );
+    expect(failedNames(validEnv({ HHB_DEV_BYPASS_ALLOW_CLOUD: "1" }))).toContain(
+      "Local dev bypasses disabled",
+    );
+    expect(failedNames(validEnv({ HHB_DEV_BYPASS_USER_ID: "dev-user" }))).toContain(
+      "Local dev bypasses disabled",
+    );
+    expect(failedNames(validEnv({ HHB_DEV_BYPASS_ORG_ID: "dev-org" }))).toContain(
+      "Local dev bypasses disabled",
+    );
     expect(failedNames(validEnv({ NUXT_PUBLIC_AUTH_BYPASS: " TRUE " }))).toContain(
       "Local dev bypasses disabled",
     );
@@ -196,6 +244,27 @@ describe("bundle marker and content validation", () => {
         ?.passed,
     ).toBe(false);
 
+    const wrongSite = validateBundleContents([
+      {
+        label: "_worker.js/nitro.mjs",
+        text: cleanRuntimeBundle({
+          convexSiteUrl: "https://charming-malamute-876.convex.site",
+        }),
+      },
+    ]);
+    expect(
+      wrongSite.find((check) => check.name === "Production bundle targets current Convex site")
+        ?.passed,
+    ).toBe(false);
+
+    const missingSite = validateBundleContents([
+      { label: "_nuxt/app.js", text: cleanRuntimeBundle().replace(CURRENT_CONVEX_SITE_URL, "") },
+    ]);
+    expect(
+      missingSite.find((check) => check.name === "Production bundle targets current Convex site")
+        ?.passed,
+    ).toBe(false);
+
     const bypassed = validateBundleContents([
       {
         label: "_worker.js/nitro.mjs",
@@ -204,6 +273,16 @@ describe("bundle marker and content validation", () => {
     ]);
     expect(
       bypassed.find((check) => check.name === "Production bundle auth bypass disabled")?.passed,
+    ).toBe(false);
+    expect(
+      bypassed.find((check) => check.name === "Production bundle markers clean")?.passed,
+    ).toBe(false);
+
+    const devMarker = validateBundleContents([
+      { label: "_nuxt/app.js", text: "const x = 'HHB_DEV_BYPASS';" },
+    ]);
+    expect(
+      devMarker.find((check) => check.name === "Production bundle markers clean")?.passed,
     ).toBe(false);
 
     const marker = validateBundleContents([
@@ -253,16 +332,30 @@ describe("validateProductionBundle directory scanning", () => {
     });
   });
 });
-
 describe("remote Convex env check", () => {
-  it("detects HHB_DEV_BYPASS names without reading values", () => {
-    expect(validateRemoteConvexDevBypass("RESEND_API_KEY\nHHB_DEV_BYPASS\n").passed).toBe(false);
-    expect(validateRemoteConvexDevBypass("RESEND_API_KEY\nSTRIPE_SECRET_KEY\n").passed).toBe(true);
-    expect(validateRemoteConvexDevBypass("").passed).toBe(true);
+  const baseRemoteAuthEnv = "BETTER_AUTH_SECRET\nSITE_URL\nCONVEX_SITE_URL\nRESEND_API_KEY\n";
+
+  it("detects any HHB_DEV_BYPASS names without reading values", () => {
     expect(
-      validateRemoteConvexDevBypass(
-        "HHB_DEV_BYPASS\nHHB_DEV_BYPASS_ALLOW_CLOUD\n",
-      ).passed,
-    ).toBe(true);
+      validateRemoteConvexDevBypass(`${baseRemoteAuthEnv}HHB_DEV_BYPASS\n`).passed,
+    ).toBe(false);
+    expect(
+      validateRemoteConvexDevBypass(`${baseRemoteAuthEnv}HHB_DEV_BYPASS_ALLOW_CLOUD\n`).passed,
+    ).toBe(false);
+    expect(
+      validateRemoteConvexDevBypass(`${baseRemoteAuthEnv}HHB_DEV_BYPASS_USER_ID\n`).passed,
+    ).toBe(false);
+    expect(
+      validateRemoteConvexDevBypass(`${baseRemoteAuthEnv}HHB_DEV_BYPASS_ORG_ID\n`).passed,
+    ).toBe(false);
+    expect(validateRemoteConvexDevBypass(baseRemoteAuthEnv).passed).toBe(true);
+  });
+
+  it("requires Better Auth env names on the remote deployment", () => {
+    expect(validateRemoteConvexDevBypass("RESEND_API_KEY\nSTRIPE_SECRET_KEY\n").passed).toBe(false);
+    expect(validateRemoteConvexDevBypass("BETTER_AUTH_SECRET\n").passed).toBe(false);
+    expect(validateRemoteConvexDevBypass("SITE_URL\n").passed).toBe(false);
+    expect(validateRemoteConvexDevBypass("BETTER_AUTH_SECRET\nSITE_URL\n").passed).toBe(true);
+    expect(validateRemoteConvexDevBypass("").passed).toBe(false);
   });
 });

@@ -106,6 +106,9 @@ All reviews are complete for D1–D16. The following slices have been promoted t
 | Proper List presentation and list sizes | Test Coverage | test-engineer | Pass (re-review: all prior findings closed; additional coverage added) | 22-December-2026 |
 | Proper List presentation and list sizes | Deployment | maintainer | Deployed live (`f188ac5`) to Convex production and Cloudflare Pages (`d60c1a64`) | 22-December-2026 |
 | Direct production configuration and stack note | Deployment | maintainer | Direct Cloudflare Pages (`edefe844`, source `cc6ef17`) and current Convex backend deployed; preflight passed including remote bypass check | 23-December-2026 |
+| Better Auth hardening, admin migration and bypass removal prep | Implementation / Security / Test Coverage | self-review (Big Three prompts) | See maintenance log 25-December-2026; deployed to Convex `marvelous-sparrow-497` and Cloudflare Pages; `HHB_DEV_BYPASS*` removed and preflight passed | 25-December-2026 |
+| Admin console hardening: audit trail, 2FA and `/int/aa` | Implementation / Security / Test Coverage | self-review + tests | See maintenance log 25-December-2026; implemented and validated locally, not yet deployed | 25-December-2026 |
+| Wave 1 admin tools code review | Implementation / Security / Test Coverage | Big Three (implementation, security, test) | Blocking fixes applied: usable-admin last-admin count, console error banner instead of unmounting, valid-session check for all admin calls + fresh session for sensitive actions, CSV formula injection, usable admin alert recipients, env-managed demotion guard. Remaining: test coverage gaps (vacuous page tests, untested destructive/notification handlers/pagination) and minor items (OCR quota disconnect, stale security events, cancel-invite real invite mismatch) | 25-December-2026 |
 
 ## Review Process
 

@@ -108,18 +108,17 @@ jobs:
           CONVEX_SITE_URL: ${{ secrets.CONVEX_SITE_URL }}
           NUXT_PUBLIC_CONVEX_URL: ${{ secrets.NUXT_PUBLIC_CONVEX_URL }}
           NUXT_PUBLIC_CONVEX_SITE_URL: ${{ secrets.NUXT_PUBLIC_CONVEX_SITE_URL }}
+          SITE_URL: ${{ secrets.SITE_URL }}
           NUXT_PUBLIC_STRIPE_PRO_PRICE_ID: ${{ secrets.NUXT_PUBLIC_STRIPE_PRO_PRICE_ID }}
-          NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
       - run: npm run deploy:preflight
         env:
           CONVEX_URL: ${{ secrets.CONVEX_URL }}
           CONVEX_SITE_URL: ${{ secrets.CONVEX_SITE_URL }}
           NUXT_PUBLIC_CONVEX_URL: ${{ secrets.NUXT_PUBLIC_CONVEX_URL }}
           NUXT_PUBLIC_CONVEX_SITE_URL: ${{ secrets.NUXT_PUBLIC_CONVEX_SITE_URL }}
-          NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
-          NUXT_PUBLIC_AUTH_BYPASS: ${{ secrets.NUXT_PUBLIC_AUTH_BYPASS }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+          SITE_URL: ${{ secrets.SITE_URL }}
           NUXT_PUBLIC_STRIPE_PRO_PRICE_ID: ${{ secrets.NUXT_PUBLIC_STRIPE_PRO_PRICE_ID }}
-          HHB_DEV_BYPASS: ${{ secrets.HHB_DEV_BYPASS }}
       - run: npx wrangler pages deploy dist --project-name tallyduo --branch master
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -132,9 +131,6 @@ jobs:
           STRIPE_UPGRADE_PRICE_ID: ${{ secrets.STRIPE_UPGRADE_PRICE_ID }}
           STRIPE_LOCAL_MOCK: ${{ secrets.STRIPE_LOCAL_MOCK }}
           NUXT_PUBLIC_STRIPE_PRO_PRICE_ID: ${{ secrets.NUXT_PUBLIC_STRIPE_PRO_PRICE_ID }}
-          NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
-          NUXT_CLERK_SECRET_KEY: ${{ secrets.NUXT_CLERK_SECRET_KEY }}
-          CLERK_WEBHOOK_SECRET: ${{ secrets.CLERK_WEBHOOK_SECRET }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -142,9 +138,6 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
           RECEIPT_SIGNED_URL_TTL: ${{ secrets.RECEIPT_SIGNED_URL_TTL }}
-          NUXT_PUBLIC_AUTH_BYPASS: ${{ secrets.NUXT_PUBLIC_AUTH_BYPASS }}
-          NUXT_PUBLIC_AUTH_BYPASS_USER_ID: ${{ secrets.NUXT_PUBLIC_AUTH_BYPASS_USER_ID }}
-          NUXT_PUBLIC_AUTH_BYPASS_ORG_ID: ${{ secrets.NUXT_PUBLIC_AUTH_BYPASS_ORG_ID }}
           GOOGLE_CLOUD_PROJECT: ${{ secrets.GOOGLE_CLOUD_PROJECT }}
           GOOGLE_CLOUD_LOCATION: ${{ secrets.GOOGLE_CLOUD_LOCATION }}
           GOOGLE_DOCUMENT_AI_PROCESSOR_ID: ${{ secrets.GOOGLE_DOCUMENT_AI_PROCESSOR_ID }}

@@ -5,6 +5,8 @@ import { internal, api } from "./_generated/api";
 import { promisify } from "node:util";
 import { randomBytes, scrypt as _scrypt, timingSafeEqual, createHash } from "node:crypto";
 import { logResendFailure, sendResendEmail } from "./lib/resend";
+import { requireAuthenticatedUser } from "./auth";
+import { getBetterAuthUserById } from "./authIdentity";
 
 const scrypt = promisify(_scrypt) as (
   password: string,
@@ -605,25 +607,33 @@ function hashExportCode(code: string): string {
   return createHash("sha256").update(code).digest("hex");
 }
 
-export const requestExportCode = action({
-  args: {
-    sessionToken: v.string(),
-  },
-  handler: async (ctx, args): Promise<{ success: boolean }> => {
-    const session = await ctx.runQuery(internal.authQueries.findSession, {
-      token: args.sessionToken,
-    });
-    if (!session || session.expiresAt < Date.now()) {
-      throw new Error("Session expired. Please sign in again.");
-    }
+async function resolveExportUserEmail(
+  ctx: unknown,
+  userId: string,
+): Promise<{ email: string } | null> {
+  const betterAuthUser = await getBetterAuthUserById(ctx, userId);
+  if (betterAuthUser?.email) {
+    return { email: betterAuthUser.email };
+  }
+  const runQuery = (ctx as {
+    runQuery: (ref: unknown, args: unknown) => Promise<unknown>;
+  }).runQuery;
+  const legacy = (await runQuery(internal.authQueries.getUserById, {
+    userId,
+  })) as { email?: string } | null;
+  return legacy?.email ? { email: legacy.email } : null;
+}
 
-    const user = await ctx.runQuery(internal.authQueries.getUserById, {
-      userId: session.userId as never,
-    });
+export const requestExportCode = action({
+  args: {},
+  handler: async (ctx): Promise<{ success: boolean }> => {
+    const { userId } = await requireAuthenticatedUser(ctx);
+
+    const user = await resolveExportUserEmail(ctx, userId);
     if (!user) throw new Error("User not found");
 
     const recentCount = await ctx.runQuery(internal.authQueries.countRecentExportCodes, {
-      userId: session.userId as never,
+      userId,
     });
     if (recentCount >= EXPORT_CODE_RATE_LIMIT) {
       throw new Error("Too many export code requests. Please try again later.");
@@ -632,7 +642,7 @@ export const requestExportCode = action({
     const code = generateExportCode();
     const codeHash = hashExportCode(code);
     await ctx.runMutation(internal.authMutations.createExportCode, {
-      userId: session.userId as never,
+      userId,
       codeHash,
     });
 
@@ -643,7 +653,7 @@ export const requestExportCode = action({
     });
     if (!emailResult.ok) {
       logResendFailure("export_verification_code", emailResult, {
-        userId: user._id as string,
+        userId,
         email: user.email,
       });
       throw new Error("Could not send export verification code. Please try again.");
@@ -655,20 +665,14 @@ export const requestExportCode = action({
 
 export const verifyExportCode = action({
   args: {
-    sessionToken: v.string(),
     code: v.string(),
   },
   handler: async (ctx, args): Promise<{ success: boolean }> => {
-    const session = await ctx.runQuery(internal.authQueries.findSession, {
-      token: args.sessionToken,
-    });
-    if (!session || session.expiresAt < Date.now()) {
-      throw new Error("Session expired. Please sign in again.");
-    }
+    const { userId } = await requireAuthenticatedUser(ctx);
 
     const codeHash = hashExportCode(args.code);
     const verified = await ctx.runMutation(internal.authMutations.verifyExportCode, {
-      userId: session.userId as never,
+      userId,
       codeHash,
     });
 
@@ -677,7 +681,7 @@ export const verifyExportCode = action({
     }
 
     await ctx.runMutation(internal.authMutations.createExportUnlock, {
-      userId: session.userId as never,
+      userId,
     });
 
     return { success: true };
@@ -685,32 +689,23 @@ export const verifyExportCode = action({
 });
 
 export const exportData = action({
-  args: {
-    sessionToken: v.string(),
-  },
-  handler: async (ctx, args): Promise<{ expenses: unknown[]; settlements: unknown[] }> => {
-    const session = await ctx.runQuery(internal.authQueries.findSession, {
-      token: args.sessionToken,
-    });
-    if (!session || session.expiresAt < Date.now()) {
-      throw new Error("Session expired. Please sign in again.");
-    }
+  args: {},
+  handler: async (ctx): Promise<{ expenses: unknown[]; settlements: unknown[] }> => {
+    const { userId } = await requireAuthenticatedUser(ctx);
 
     const unlocked = await ctx.runQuery(internal.authMutations.checkExportUnlock, {
-      userId: session.userId as never,
+      userId,
     });
     if (!unlocked) {
       throw new Error("Export not unlocked. Please verify your email first.");
     }
 
     const { requireAuthenticatedOrg } = await import("./auth");
-    const { userId, orgId } = await requireAuthenticatedOrg(ctx);
+    const { orgId } = await requireAuthenticatedOrg(ctx);
+    void orgId;
 
     const expenses = await ctx.runQuery(api.functions.expenses.list, {});
     const settlements = await ctx.runQuery(api.functions.settlements.list, {});
-
-    void userId;
-    void orgId;
 
     return { expenses, settlements };
   },

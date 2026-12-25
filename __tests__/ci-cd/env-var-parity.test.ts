@@ -57,9 +57,17 @@ describe("env var parity — nuxt.config.ts → .env.example", () => {
   });
 });
 
+const devOnlyRuntimeVars = new Set([
+  "NUXT_PUBLIC_AUTH_BYPASS",
+  "NUXT_PUBLIC_AUTH_BYPASS_USER_ID",
+  "NUXT_PUBLIC_AUTH_BYPASS_ORG_ID",
+]);
+
 describe("env var parity — nuxt.config.ts → CI deploy-nuxt", () => {
   it("every runtime env var in nuxt.config.ts is passed to wrangler deploy", () => {
-    const runtimeVars = configEnvVars.filter((v) => !toolSecrets.has(v));
+    const runtimeVars = configEnvVars.filter(
+      (v) => !toolSecrets.has(v) && !devOnlyRuntimeVars.has(v),
+    );
     const missing = runtimeVars.filter((v) => !ciDeployNuxtEnvVars.includes(v));
     expect(missing, `Missing from CI deploy-nuxt: ${missing.join(", ")}`).toEqual([]);
   });
@@ -68,7 +76,12 @@ describe("env var parity — nuxt.config.ts → CI deploy-nuxt", () => {
 describe("env var parity — .env.example → CI workflow", () => {
   it("every runtime env var in .env.example is present in CI deploy-nuxt", () => {
     const runtimeVars = exampleEnvVars.filter((v) => !toolSecrets.has(v));
-    const knownNotInCI = new Set(["NEXT_PUBLIC_APP_URL"]);
+    const knownNotInCI = new Set([
+      "NEXT_PUBLIC_APP_URL",
+      "NUXT_PUBLIC_AUTH_BYPASS",
+      "NUXT_PUBLIC_AUTH_BYPASS_USER_ID",
+      "NUXT_PUBLIC_AUTH_BYPASS_ORG_ID",
+    ]);
     const missing = runtimeVars.filter(
       (v) => !ciDeployNuxtEnvVars.includes(v) && !knownNotInCI.has(v),
     );
@@ -93,8 +106,7 @@ describe("env var usage — D8 additions", () => {
 describe("env var usage — no stale .env.example entries", () => {
   it("every env var in .env.example is referenced in code, CI, or known tooling", () => {
     const nuxtConfig = nuxtConfigContent;
-    const combinedKnown = new Set([...configEnvVars, ...ciDeployNuxtEnvVars, ...ciDeployConvexEnvVars, ...toolSecrets, "NEXT_PUBLIC_APP_URL"]);
-    for (const v of exampleEnvVars) {
+    const combinedKnown = new Set([...configEnvVars, ...ciDeployNuxtEnvVars, ...ciDeployConvexEnvVars, ...toolSecrets, "NEXT_PUBLIC_APP_URL"]);    for (const v of exampleEnvVars) {
       const inCode = nuxtConfig.includes(`process.env.${v}`);
       const inCI = combinedKnown.has(v);
       expect(inCI || inCode, `${v} is in .env.example but not used in code or CI`).toBe(true);

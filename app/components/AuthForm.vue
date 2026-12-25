@@ -2,6 +2,7 @@
 import { reactive, ref, computed } from "vue";
 import Icon from "~/components/Icon.vue";
 import { useAuthClient } from "~/composables/useAuthClient";
+import { rememberPendingInviteToken } from "~/utils/pendingInvite";
 
 interface AuthSessionResult {
   userId: string;
@@ -16,6 +17,8 @@ const emit = defineEmits<{
 }>();
 
 const authClient = useAuthClient();
+const route = useRoute();
+const lastResult = ref<AuthSessionResult | null>(null);
 const mode = ref<"signin" | "signup">("signup");
 const loading = ref(false);
 const error = ref<string | null>(null);
@@ -30,6 +33,12 @@ let forgotCountdownTimer: ReturnType<typeof setInterval> | null = null;
 let forgotExpiryTimer: ReturnType<typeof setInterval> | null = null;
 const showVerify = ref(false);
 const currentSession = ref<{ sessionToken: string; email: string } | null>(null);
+const showTwoFactor = ref(false);
+const twoFactorCode = ref("");
+const twoFactorUseBackup = ref(false);
+const twoFactorLoading = ref(false);
+const twoFactorError = ref<string | null>(null);
+const pendingSignInEmail = ref("");
 const showPassword = ref(false);
 const passwordScore = ref(0);
 const passwordErrors = ref<string[]>([]);
@@ -103,7 +112,10 @@ async function handleSubmit() {
       if (response.error) {
         throw new Error(response.error.message || "Sign up failed");
       }
-      const user = response.data?.user;
+      const data = response.data as {
+        user?: { id?: string; email?: string; name?: string; emailVerified?: boolean };
+      } | null;
+      const user = data?.user;
       result = {
         userId: user?.id ?? "",
         email: user?.email ?? email,
@@ -119,7 +131,20 @@ async function handleSubmit() {
       if (response.error) {
         throw new Error(response.error.message || "Sign in failed");
       }
-      const user = response.data?.user;
+      const data = response.data as {
+        user?: { id?: string; email?: string; name?: string; emailVerified?: boolean };
+        twoFactorRedirect?: boolean;
+      } | null;
+      if (data?.twoFactorRedirect) {
+        pendingSignInEmail.value = email;
+        twoFactorCode.value = "";
+        twoFactorError.value = null;
+        twoFactorUseBackup.value = false;
+        showTwoFactor.value = true;
+        error.value = null;
+        return;
+      }
+      const user = data?.user;
       result = {
         userId: user?.id ?? "",
         email: user?.email ?? email,
@@ -129,6 +154,11 @@ async function handleSubmit() {
       };
     }
 
+    if (route.path === "/invite" && typeof route.query.token === "string" && route.query.token) {
+      rememberPendingInviteToken(route.query.token);
+    }
+
+    lastResult.value = result;
     if (!result.emailVerified && !showVerify.value) {
       currentSession.value = { sessionToken: result.sessionToken, email: result.email };
       showVerify.value = true;
@@ -144,7 +174,51 @@ async function handleSubmit() {
 function toggleMode() {
   mode.value = mode.value === "signup" ? "signin" : "signup";
   error.value = null;
+  showTwoFactor.value = false;
+  twoFactorError.value = null;
   closeForgot();
+}
+
+async function handleVerifyTwoFactor() {
+  if (twoFactorLoading.value) return;
+  twoFactorError.value = null;
+  const code = twoFactorCode.value.trim();
+  if (!code) {
+    twoFactorError.value = "Enter your authentication code.";
+    return;
+  }
+  twoFactorLoading.value = true;
+  try {
+    const response = twoFactorUseBackup.value
+      ? await authClient.twoFactor.verifyBackupCode({ code })
+      : await authClient.twoFactor.verifyTotp({ code });
+    if (response.error) {
+      throw new Error(response.error.message || "Invalid authentication code");
+    }
+    const sessionResponse = await authClient.getSession();
+    const sessionData = sessionResponse?.data as {
+      user?: { id?: string; email?: string; name?: string; emailVerified?: boolean };
+      session?: { token?: string | null };
+    } | null | undefined;
+    const user = sessionData?.user;
+    const result: AuthSessionResult = {
+      userId: user?.id ?? "",
+      email: user?.email ?? pendingSignInEmail.value,
+      fullName: user?.name ?? null,
+      emailVerified: Boolean(user?.emailVerified ?? true),
+      sessionToken: sessionData?.session?.token ?? "",
+    };
+    if (route.path === "/invite" && typeof route.query.token === "string" && route.query.token) {
+      rememberPendingInviteToken(route.query.token);
+    }
+    showTwoFactor.value = false;
+    lastResult.value = result;
+    emit("authenticated", result);
+  } catch (e: unknown) {
+    twoFactorError.value = (e as Error)?.message || "Verification failed. Please try again.";
+  } finally {
+    twoFactorLoading.value = false;
+  }
 }
 
 async function sendPasswordReset(email: string) {
@@ -276,26 +350,67 @@ async function handleResendVerifyLink() {
 
       <template v-else>
       <h2 class="auth-form__title">
-        {{ showVerify ? 'Check your email' : (mode === "signup" ? "Create your account" : "Welcome back") }}
+        {{ showVerify ? 'Check your email' : (showTwoFactor ? 'Two-factor authentication' : (mode === "signup" ? "Create your account" : "Welcome back")) }}
       </h2>
 
       <!-- Email verification — link based -->
       <div v-if="showVerify" class="auth-form__form">
         <div class="auth-form__verify-icon" aria-hidden="true"><Icon name="mail" :size="40" /></div>
         <p class="auth-form__verify-text">
-          We sent a verification link to <strong>{{ currentSession?.email }}</strong>.
+          We sent a verification link to <strong>{{ currentSession?.email || form.email }}</strong>.
         </p>
         <p class="auth-form__verify-subtext">
-          Click the link in your email to verify your account.
-          You can close this modal and continue using TallyDuo.
+          Please verify your email before continuing to TallyDuo.
         </p>
-        <button type="button" class="auth-form__submit" @click="showVerify = false">
-          Continue to TallyDuo
+        <button
+          v-if="lastResult"
+          type="button"
+          class="auth-form__submit"
+          @click="emit('authenticated', lastResult)"
+        >
+          I've verified my email
         </button>
         <button type="button" class="auth-form__forgot" @click="handleResendVerifyLink">
           Didn't receive an email? Resend link
         </button>
       </div>
+
+      <!-- Two-factor challenge -->
+      <form v-else-if="showTwoFactor" class="auth-form__form" @submit.prevent="handleVerifyTwoFactor">
+        <p class="auth-form__verify-subtext">
+          {{ twoFactorUseBackup
+            ? "Enter one of your backup codes to finish signing in."
+            : "Enter the 6-digit code from your authenticator app." }}
+        </p>
+        <p v-if="twoFactorError" class="auth-form__error" role="alert">{{ twoFactorError }}</p>
+        <div class="auth-form__field">
+          <label class="auth-form__label" for="auth-two-factor-code">
+            {{ twoFactorUseBackup ? "Backup code" : "Authentication code" }}
+          </label>
+          <input
+            id="auth-two-factor-code"
+            v-model="twoFactorCode"
+            type="text"
+            class="auth-form__input"
+            autocomplete="one-time-code"
+            :disabled="twoFactorLoading"
+            required
+          >
+        </div>
+        <button type="submit" class="auth-form__submit" :disabled="twoFactorLoading">
+          {{ twoFactorLoading ? "Verifying..." : "Verify" }}
+        </button>
+        <button
+          type="button"
+          class="auth-form__toggle-btn"
+          @click="twoFactorUseBackup = !twoFactorUseBackup; twoFactorCode = ''; twoFactorError = null"
+        >
+          {{ twoFactorUseBackup ? "Use authenticator code instead" : "Use a backup code" }}
+        </button>
+        <button type="button" class="auth-form__toggle-btn" @click="showTwoFactor = false; twoFactorError = null">
+          <Icon name="arrow-left" :size="14" /> Back to sign in
+        </button>
+      </form>
 
       <!-- Normal sign-up/sign-in -->
       <form v-else class="auth-form__form" @submit.prevent="handleSubmit">

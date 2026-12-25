@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { requireAuthenticatedUser, requireAuthenticatedOrg } = vi.hoisted(() => ({
+const { requireAuthenticatedUser, requireAuthenticatedOrg, requireAuthenticatedOrgFor } = vi.hoisted(() => ({
   requireAuthenticatedUser: vi.fn(),
   requireAuthenticatedOrg: vi.fn(),
+  requireAuthenticatedOrgFor: vi.fn(),
 }));
 
 vi.mock("../../convex/_generated/server", () => ({
@@ -54,6 +55,7 @@ vi.mock("convex/values", () => ({
 vi.mock("../../convex/auth", () => ({
   requireAuthenticatedUser,
   requireAuthenticatedOrg,
+  requireAuthenticatedOrgFor,
 }));
 
 vi.mock("../../convex/functions/permissions", () => ({
@@ -286,11 +288,7 @@ describe("orgs:acceptInvite", () => {
     expect(result.membershipId).toBe("membership_1");
     expect(ctx.runMutation).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({
-        orgId: "org_test",
-        userId: "user_test",
-        email: "newuser@example.com",
-      }),
+      { inviteId: "invite_123", userId: "user_test" },
     );
   });
 });
@@ -400,30 +398,85 @@ describe("orgs:listPendingInvites", () => {
     ).rejects.toThrow("Unauthenticated or no organisation");
   });
 
-  it("lists pending invites for current org", async () => {
+  it("lists pending invites without tokens for admins", async () => {
     requireAuthenticatedOrg.mockResolvedValue({ userId: "user_test", orgId: "org_test" });
 
     const ctx = makeCtx();
-    ctx.db.query.mockReturnValue({
-      withIndex: vi.fn().mockReturnValue({
-        filter: vi.fn().mockReturnValue({
-          order: vi.fn().mockReturnValue({
-            collect: vi.fn().mockResolvedValue([
-              { token: "token_1", email: "a@test.com", orgId: "org_test" },
-              { token: "token_2", email: "b@test.com", orgId: "org_test" },
-            ]),
+    ctx.db.query
+      .mockReturnValueOnce({
+        withIndex: vi.fn().mockReturnValue({
+          first: vi.fn().mockResolvedValue({
+            _id: "m1",
+            orgId: "org_test",
+            userId: "user_test",
+            role: "admin",
+            status: "active",
+            deletedAt: undefined,
           }),
+        }),
+      })
+      .mockReturnValue({
+        withIndex: vi.fn().mockReturnValue({
+          filter: vi.fn().mockReturnValue({
+            order: vi.fn().mockReturnValue({
+              collect: vi.fn().mockResolvedValue([
+                {
+                  _id: "invite_1",
+                  token: "token_1",
+                  email: "a@test.com",
+                  role: "member",
+                  orgName: "Home",
+                  orgId: "org_test",
+                  expiresAt: 123,
+                  createdAt: 1,
+                },
+                {
+                  _id: "invite_2",
+                  token: "token_2",
+                  email: "b@test.com",
+                  role: "viewer",
+                  orgName: "Home",
+                  orgId: "org_test",
+                  expiresAt: 456,
+                  createdAt: 2,
+                },
+              ]),
+            }),
+          }),
+        }),
+      });
+
+    const { listPendingInvites } = await import("../../convex/functions/orgs");
+    const result = await listPendingInvites.handler(ctx) as Array<Record<string, unknown>>;
+
+    expect(result).toEqual([
+      { _id: "invite_1", email: "a@test.com", role: "member", orgName: "Home", expiresAt: 123, createdAt: 1 },
+      { _id: "invite_2", email: "b@test.com", role: "viewer", orgName: "Home", expiresAt: 456, createdAt: 2 },
+    ]);
+    expect(result.some((invite) => "token" in invite)).toBe(false);
+  });
+
+  it("denies pending invites to members without invite:create permission", async () => {
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user_test", orgId: "org_test" });
+
+    const ctx = makeCtx();
+    ctx.db.query.mockReturnValueOnce({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({
+          _id: "m1",
+          orgId: "org_test",
+          userId: "user_test",
+          role: "member",
+          status: "active",
+          deletedAt: undefined,
         }),
       }),
     });
 
     const { listPendingInvites } = await import("../../convex/functions/orgs");
-    const result = await listPendingInvites.handler(ctx);
-
-    expect(result).toEqual([
-      { token: "token_1", email: "a@test.com", orgId: "org_test" },
-      { token: "token_2", email: "b@test.com", orgId: "org_test" },
-    ]);
+    await expect(listPendingInvites.handler(ctx)).rejects.toThrow(
+      "Insufficient permissions to view pending invites",
+    );
   });
 });
 
@@ -1069,5 +1122,406 @@ describe("orgs:getOrgDetails new fields", () => {
       budgetPeriodType: "rolling_30",
       budgetPeriodStartDay: 15,
     });
+  });
+});
+
+describe("orgs:invite hardening", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("RESEND_API_KEY", "test_resend_key");
+    vi.stubEnv("RESEND_FROM_EMAIL", "noreply@test.com");
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ id: "email_1" }) });
+  });
+
+  it("rate limits invites per caller and derives the stored org name and role", async () => {
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user_test", orgId: "org_test" });
+    const ctx = makeCtx();
+    ctx.runQuery
+      .mockResolvedValueOnce({ role: "admin" })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ name: "Stored Household" });
+
+    const { invite } = await import("../../convex/functions/orgs");
+    const result = await invite.handler(ctx, {
+      email: "new@example.com",
+      orgId: "org_test",
+      orgName: "Ignored Fallback",
+      role: "viewer",
+    });
+
+    expect(result).toHaveProperty("token");
+    expect(ctx.runMutation).toHaveBeenCalledWith(
+      expect.anything(),
+      { orgId: "org_test", userId: "user_test" },
+    );
+    const inviteInsertCall = ctx.runMutation.mock.calls.find(
+      (call: unknown[]) => {
+        const args = call[1] as Record<string, unknown> | undefined;
+        return args && "token" in args && "orgName" in args;
+      },
+    );
+    expect(inviteInsertCall?.[1]).toMatchObject({
+      orgName: "Stored Household",
+      role: "viewer",
+      email: "new@example.com",
+    });
+  });
+
+  it("rejects an overlong org name fallback", async () => {
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user_test", orgId: "org_test" });
+    const ctx = makeCtx();
+    ctx.runQuery
+      .mockResolvedValueOnce({ role: "admin" })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
+
+    const { invite } = await import("../../convex/functions/orgs");
+    await expect(
+      invite.handler(ctx, {
+        email: "new@example.com",
+        orgId: "org_test",
+        orgName: "x".repeat(101),
+      }),
+    ).rejects.toThrow("Group name must be 1-100 characters");
+  });
+
+  it("propagates the per-caller rate limit error without inserting an invite", async () => {
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user_test", orgId: "org_test" });
+    const ctx = makeCtx();
+    ctx.runQuery
+      .mockResolvedValueOnce({ role: "admin", status: "active" })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
+    ctx.runMutation.mockRejectedValueOnce(
+      new Error("Sensitive operation rate limit exceeded for user user_test in org org_test (5/hour)"),
+    );
+
+    const { invite } = await import("../../convex/functions/orgs");
+    await expect(
+      invite.handler(ctx, { email: "new@example.com", orgId: "org_test" }),
+    ).rejects.toThrow("Sensitive operation rate limit exceeded");
+    expect(ctx.runMutation).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("orgs:acceptInviteDb atomic acceptance", () => {
+  function inviteRow(overrides: Record<string, unknown> = {}) {
+    return {
+      _id: "invite_1",
+      token: "token_1",
+      orgId: "org_test",
+      orgName: "Home",
+      email: "invitee@example.com",
+      role: "member",
+      createdBy: "inviter_1",
+      expiresAt: Date.now() + 60000,
+      createdAt: 1,
+      updatedAt: 1,
+      inviteeUserId: undefined,
+      ...overrides,
+    };
+  }
+
+  function betterAuthUser(emailVerified: boolean, email = "invitee@example.com") {
+    return { _id: "user_ba", email, name: "Invitee", emailVerified };
+  }
+
+  function setupAcceptCtx(user: unknown, invite = inviteRow()) {
+    const ctx = makeCtx();
+    ctx.db.get = vi.fn().mockResolvedValueOnce(invite).mockResolvedValue(null);
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }),
+    });
+    ctx.runQuery.mockImplementation(async (_ref: unknown, args: Record<string, unknown>) => {
+      if (args?.model === "user") return user;
+      return null;
+    });
+    return ctx;
+  }
+
+  it("rejects unverified Better Auth accounts", async () => {
+    const ctx = setupAcceptCtx(betterAuthUser(false));
+    const { acceptInviteDb } = await import("../../convex/functions/orgs");
+    await expect(
+      acceptInviteDb.handler(ctx, { inviteId: "invite_1" as never, userId: "user_ba" }),
+    ).rejects.toThrow("Please verify your email address before accepting this invite");
+  });
+
+  it("rejects invites bound to a different email address", async () => {
+    const ctx = setupAcceptCtx(betterAuthUser(true, "someone-else@example.com"));
+    const { acceptInviteDb } = await import("../../convex/functions/orgs");
+    await expect(
+      acceptInviteDb.handler(ctx, { inviteId: "invite_1" as never, userId: "user_ba" }),
+    ).rejects.toThrow("Invite was sent to a different email address");
+  });
+
+  it("accepts atomically using the stored invite's org and role", async () => {
+    const ctx = setupAcceptCtx(betterAuthUser(true));
+    const { acceptInviteDb } = await import("../../convex/functions/orgs");
+    const result = await acceptInviteDb.handler(ctx, {
+      inviteId: "invite_1" as never,
+      userId: "user_ba",
+    });
+    expect(result).toEqual({ membershipId: "invite_id" });
+    expect(ctx.db.insert).toHaveBeenCalledWith(
+      "memberships",
+      expect.objectContaining({
+        orgId: "org_test",
+        userId: "user_ba",
+        role: "member",
+        status: "active",
+        invitedBy: "inviter_1",
+      }),
+    );
+    expect(ctx.db.patch).toHaveBeenCalledWith(
+      "invite_1",
+      expect.objectContaining({ inviteeUserId: "user_ba" }),
+    );
+  });
+
+  it("rejects already consumed or expired invites on the mutation path", async () => {
+    const { acceptInviteDb } = await import("../../convex/functions/orgs");
+    const consumed = setupAcceptCtx(betterAuthUser(true), inviteRow({ inviteeUserId: "other" }));
+    await expect(
+      acceptInviteDb.handler(consumed, { inviteId: "invite_1" as never, userId: "user_ba" }),
+    ).rejects.toThrow("Invite already consumed");
+    const expired = setupAcceptCtx(betterAuthUser(true), inviteRow({ expiresAt: Date.now() - 1 }));
+    await expect(
+      acceptInviteDb.handler(expired, { inviteId: "invite_1" as never, userId: "user_ba" }),
+    ).rejects.toThrow("Invite has expired");
+  });
+
+  it("rejects an invite when no Better Auth or legacy account resolves", async () => {
+    const ctx = setupAcceptCtx(null);
+    const { acceptInviteDb } = await import("../../convex/functions/orgs");
+    await expect(
+      acceptInviteDb.handler(ctx, { inviteId: "invite_1" as never, userId: "user_ba" }),
+    ).rejects.toThrow("Unable to verify the invited account");
+  });
+
+  it("reactivates an inactive membership using the stored invite role", async () => {
+    const ctx = setupAcceptCtx(betterAuthUser(true), inviteRow({ role: "viewer" }));
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({
+          _id: "membership_existing",
+          orgId: "org_test",
+          userId: "user_ba",
+          role: "member",
+          status: "removed",
+          deletedAt: 123,
+        }),
+      }),
+    });
+    const { acceptInviteDb } = await import("../../convex/functions/orgs");
+    const result = await acceptInviteDb.handler(ctx, {
+      inviteId: "invite_1" as never,
+      userId: "user_ba",
+    });
+    expect(result).toEqual({ membershipId: "membership_existing" });
+    expect(ctx.db.patch).toHaveBeenCalledWith(
+      "membership_existing",
+      expect.objectContaining({
+        role: "viewer",
+        status: "active",
+        invitedBy: "inviter_1",
+      }),
+    );
+  });
+});
+
+describe("orgs:findMemberByEmail Better Auth lookup", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("finds Better Auth users and checks active membership", async () => {
+    const ctx = makeCtx();
+    ctx.runQuery.mockImplementation(async (_ref: unknown, args: Record<string, unknown>) => {
+      if (args?.model === "user") {
+        return { _id: "user_ba", email: "member@example.com", name: "Member", emailVerified: true };
+      }
+      return null;
+    });
+    ctx.db.query.mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({
+          orgId: "org_test",
+          userId: "user_ba",
+          status: "active",
+          deletedAt: undefined,
+        }),
+      }),
+    });
+    const { findMemberByEmail } = await import("../../convex/functions/orgs");
+    await expect(
+      findMemberByEmail.handler(ctx, { email: "Member@Example.com", orgId: "org_test" }),
+    ).resolves.toBe("user_ba");
+  });
+
+  it("returns null when the Better Auth user has no active membership", async () => {
+    const ctx = makeCtx();
+    ctx.runQuery.mockImplementation(async (_ref: unknown, args: Record<string, unknown>) => {
+      if (args?.model === "user") {
+        return { _id: "user_ba", email: "member@example.com", name: "Member", emailVerified: true };
+      }
+      return null;
+    });
+    ctx.db.query.mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue(null),
+      }),
+    });
+    const { findMemberByEmail } = await import("../../convex/functions/orgs");
+    await expect(
+      findMemberByEmail.handler(ctx, { email: "member@example.com", orgId: "org_test" }),
+    ).resolves.toBeNull();
+  });
+});
+
+describe("orgs:Better Auth preference defaults", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("reads preference defaults from userProfiles for Better Auth users", async () => {
+    requireAuthenticatedUser.mockResolvedValue({ userId: "user_ba" });
+    const ctx = makeCtx();
+    ctx.runQuery.mockImplementation(async (_ref: unknown, args: Record<string, unknown>) => {
+      if (args?.model === "user") {
+        return { _id: "user_ba", email: "user@example.com", name: "User", emailVerified: true };
+      }
+      return null;
+    });
+    ctx.db.query.mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({
+          userId: "user_ba",
+          preferenceDefaults: { dateFormat: "dd/mm/yyyy", autoCategorise: true },
+        }),
+      }),
+    });
+    const { getMyPreferenceDefaults } = await import("../../convex/functions/orgs");
+    await expect(getMyPreferenceDefaults.handler(ctx, {})).resolves.toEqual({
+      dateFormat: "dd/mm/yyyy",
+      autoCategorise: true,
+    });
+  });
+
+  it("writes preference defaults to userProfiles for Better Auth users", async () => {
+    requireAuthenticatedUser.mockResolvedValue({ userId: "user_ba" });
+    const ctx = makeCtx();
+    ctx.runQuery.mockImplementation(async (_ref: unknown, args: Record<string, unknown>) => {
+      if (args?.model === "user") {
+        return { _id: "user_ba", email: "user@example.com", name: "User", emailVerified: true };
+      }
+      return null;
+    });
+    ctx.db.query.mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }),
+    });
+    const { updateMyPreferenceDefaults } = await import("../../convex/functions/orgs");
+    await expect(
+      updateMyPreferenceDefaults.handler(ctx, { dateFormat: "yyyy-mm-dd" }),
+    ).resolves.toEqual({ success: true });
+    expect(ctx.db.insert).toHaveBeenCalledWith(
+      "userProfiles",
+      expect.objectContaining({
+        userId: "user_ba",
+        email: "user@example.com",
+        preferenceDefaults: { dateFormat: "yyyy-mm-dd" },
+      }),
+    );
+  });
+
+  it("seeds membership preferences from Better Auth profile defaults", async () => {
+    requireAuthenticatedOrgFor.mockResolvedValue({ userId: "user_ba", orgId: "org_test" });
+    const ctx = makeCtx();
+    ctx.runQuery.mockImplementation(async (_ref: unknown, args: Record<string, unknown>) => {
+      if (args?.model === "user") {
+        return { _id: "user_ba", email: "user@example.com", name: "User", emailVerified: true };
+      }
+      return null;
+    });
+    ctx.db.query
+      .mockReturnValueOnce({
+        withIndex: vi.fn().mockReturnValue({
+          first: vi.fn().mockResolvedValue({
+            userId: "user_ba",
+            preferenceDefaults: { dateFormat: "dd/mm/yyyy", autoCategorise: true },
+          }),
+        }),
+      })
+      .mockReturnValueOnce({
+        withIndex: vi.fn().mockReturnValue({
+          first: vi.fn().mockResolvedValue({ _id: "membership_1", preferences: undefined }),
+        }),
+      });
+    const { seedMembershipPreferences } = await import("../../convex/functions/orgs");
+    await expect(
+      seedMembershipPreferences.handler(ctx, { orgId: "org_test" }),
+    ).resolves.toEqual({ seeded: true });
+    expect(ctx.db.patch).toHaveBeenCalledWith(
+      "membership_1",
+      expect.objectContaining({
+        preferences: { dateFormat: "dd/mm/yyyy", autoCategorise: true },
+      }),
+    );
+  });
+});
+
+describe("orgs:getOrgs invitee access", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("returns the inviter's org for an invited member", async () => {
+    requireAuthenticatedUser.mockResolvedValue({ userId: "invitee_1" });
+    const ctx = makeCtx();
+    const memberships = [
+      {
+        _id: "m1",
+        orgId: "inviter_org",
+        userId: "invitee_1",
+        role: "member",
+        status: "active",
+        createdAt: 1,
+      },
+    ];
+    const membershipChain = {
+      filter: vi.fn(),
+      collect: vi.fn().mockResolvedValue(memberships),
+    };
+    membershipChain.filter.mockReturnValue(membershipChain);
+    ctx.db.query = vi.fn().mockImplementation((table: string) => {
+      if (table === "memberships") return membershipChain;
+      if (table === "orgs") {
+        return {
+          withIndex: vi.fn().mockReturnValue({
+            first: vi.fn().mockResolvedValue({
+              _id: "org_doc_1",
+              slug: "inviter_org",
+              name: "Inviter Household",
+              householdType: "couples",
+              householdDescription: null,
+            }),
+          }),
+          filter: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }),
+        };
+      }
+      return { withIndex: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }) };
+    });
+
+    const { getOrgs } = await import("../../convex/functions/orgs");
+    const result = await getOrgs.handler(ctx, {});
+    expect(result).toEqual([
+      {
+        _id: "inviter_org",
+        name: "Inviter Household",
+        householdType: "couples",
+        householdDescription: null,
+        role: "member",
+      },
+    ]);
   });
 });

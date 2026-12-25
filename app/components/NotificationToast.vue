@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useNotifications } from "~/composables/useNotifications";
 import { useNotificationPreferences, isWithinQuietHours, isTypeEnabled } from "~/composables/useNotificationPreferences";
-import { useConvexMutation } from "convex-vue";
-import { api, internal } from "~~/convex/_generated/api";
+import { useConvexClient, useConvexMutation } from "convex-vue";
+import { api } from "~~/convex/_generated/api";
 import { watch, onMounted, ref, computed, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
 import type { Doc } from "~~/convex/_generated/dataModel";
@@ -24,10 +24,9 @@ const router = useRouter();
 const { notifications, markRead } = useNotifications();
 const { preferences } = useNotificationPreferences();
 
+const convexClient = useConvexClient();
 const approveExpense = useConvexMutation(api.functions.expenses.approve);
 const rejectExpense = useConvexMutation(api.functions.expenses.reject);
-// @ts-expect-error internal mutation reference used with public mutation hook — library type constraint
-const acceptInvite = useConvexMutation(internal.functions.orgs.acceptInviteDb);
 
 const toasts = ref<ToastItem[]>([]);
 let lastSeenCount = 0;
@@ -147,7 +146,7 @@ function handleView(toast: ToastItem) {
 
 async function handleAcceptInvite(toast: ToastItem) {
   if (!toast.data?.inviteToken) return;
-  await acceptInvite.mutate({ token: toast.data.inviteToken });
+  await convexClient.action(api.functions.orgs.acceptInvite, { token: toast.data.inviteToken });
   if (!toast.read) markRead(toast._id);
   dismiss(toast.id);
 }

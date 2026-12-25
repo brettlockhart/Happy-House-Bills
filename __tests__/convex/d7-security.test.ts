@@ -246,6 +246,47 @@ describe("D7 Security Tests", () => {
       ).rejects.toThrow("Rate limit: user cooldown active");
     });
 
+    it("REQUIRES sensitive op per-user/hour cap — throws when limit exceeded", async () => {
+      const { checkSensitiveOpRateLimit } = await import("../../convex/functions/email");
+
+      const ctx = {
+        db: {
+          query: vi.fn().mockReturnValue({
+            withIndex: vi.fn().mockReturnValue({
+              first: vi.fn().mockResolvedValue({ _id: "rl1", count: 5, lastActionAt: Date.now() }),
+            }),
+          }),
+          insert: vi.fn(),
+          patch: vi.fn(),
+        },
+      };
+
+      await expect(
+        checkSensitiveOpRateLimit(ctx as never, "org_1", "user_1"),
+      ).rejects.toThrow("Sensitive operation rate limit exceeded for user user_1 in org org_1");
+    });
+
+    it("allows sensitive ops below the hourly cap and increments the counter", async () => {
+      const { checkSensitiveOpRateLimit } = await import("../../convex/functions/email");
+
+      const ctx = {
+        db: {
+          query: vi.fn().mockReturnValue({
+            withIndex: vi.fn().mockReturnValue({
+              first: vi.fn().mockResolvedValue({ _id: "rl1", count: 2, lastActionAt: Date.now() }),
+            }),
+          }),
+          insert: vi.fn(),
+          patch: vi.fn(),
+        },
+      };
+
+      await expect(
+        checkSensitiveOpRateLimit(ctx as never, "org_1", "user_1"),
+      ).resolves.toBeUndefined();
+      expect(ctx.db.patch).toHaveBeenCalledWith("rl1", expect.objectContaining({ count: 3 }));
+    });
+
     it("REQUIRES rate limit allows sends below cap (SEC-D7-010)", async () => {
       const { checkAndIncrementRateLimit } = await import("../../convex/functions/email");
 

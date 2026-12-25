@@ -372,7 +372,7 @@ export const verifyEmailToken = internalMutation({
 
 export const createExportCode = internalMutation({
   args: {
-    userId: v.id("authUsers"),
+    userId: v.string(),
     codeHash: v.string(),
   },
   handler: async (ctx, args) => {
@@ -397,7 +397,7 @@ export const createExportCode = internalMutation({
 
 export const verifyExportCode = internalMutation({
   args: {
-    userId: v.id("authUsers"),
+    userId: v.string(),
     codeHash: v.string(),
   },
   handler: async (ctx, args) => {
@@ -430,7 +430,7 @@ export const verifyExportCode = internalMutation({
 
 export const createExportUnlock = internalMutation({
   args: {
-    userId: v.id("authUsers"),
+    userId: v.string(),
   },
   handler: async (ctx, args) => {
     await ctx.db.insert("authExportUnlocks", {
@@ -443,7 +443,7 @@ export const createExportUnlock = internalMutation({
 
 export const checkExportUnlock = internalQuery({
   args: {
-    userId: v.id("authUsers"),
+    userId: v.string(),
   },
   handler: async (ctx, args) => {
     const record = await ctx.db

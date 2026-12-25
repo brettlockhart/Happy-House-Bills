@@ -5,6 +5,7 @@ interface Session {
   email: string;
   fullName: string | null;
   emailVerified: boolean;
+  twoFactorEnabled?: boolean;
   sessionToken: string;
 }
 
@@ -46,6 +47,7 @@ export function useClerkAuthWrapper() {
     isFullyLoaded,
     sessionToken: computed(() => session?.value?.sessionToken ?? null),
     emailVerified: computed(() => session?.value?.emailVerified ?? false),
+    twoFactorEnabled: computed(() => session?.value?.twoFactorEnabled ?? false),
     signOut: signOutFn,
   };
 }

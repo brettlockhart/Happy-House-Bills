@@ -29,11 +29,23 @@ vi.mock("../../convex/_generated/api", () => ({
       createExportUnlock: "internal.authMutations.createExportUnlock",
       checkExportUnlock: "internal.authMutations.checkExportUnlock",
     },
+    profileQueries: {
+      getProfile: "internal.profileQueries.getProfile",
+    },
+    membershipQueries: {
+      getMembership: "internal.membershipQueries.getMembership",
+      listActiveMemberships: "internal.membershipQueries.listActiveMemberships",
+    },
   },
   api: {
     functions: {
       expenses: { list: "api.functions.expenses.list" },
       settlements: { list: "api.functions.settlements.list" },
+    },
+  },
+  components: {
+    betterAuth: {
+      adapter: { findOne: "components.betterAuth.adapter.findOne" },
     },
   },
 }));
@@ -56,13 +68,6 @@ function hashCode(code: string): string {
   return createHash("sha256").update(code).digest("hex");
 }
 
-interface MockSession {
-  _id: string;
-  userId: string;
-  token: string;
-  expiresAt: number;
-}
-
 interface MockUser {
   _id: string;
   email: string;
@@ -79,32 +84,72 @@ interface MockExportCode {
 }
 
 function createMockCtx(options?: {
-  session?: MockSession | null;
+  identity?: { subject: string } | null;
   user?: MockUser | null;
+  betterAuthUser?: MockUser | null;
   exportCode?: MockExportCode | null;
   recentCodeCount?: number;
   unlocked?: boolean;
+  membership?: Record<string, unknown> | null;
+  profile?: Record<string, unknown> | null;
 }) {
-  const defaultSession: MockSession = {
-    _id: "sess_1",
-    userId: "user_1",
-    token: "valid_token",
-    expiresAt: Date.now() + 3600000,
-  };
   const defaultUser: MockUser = {
     _id: "user_1",
     email: "test@example.com",
     emailVerified: true,
   };
-  const session = options && options.session !== undefined ? options.session : defaultSession;
+  const identity =
+    options && options.identity !== undefined
+      ? options.identity
+      : { subject: "user_1" };
   const user = options && options.user !== undefined ? options.user : defaultUser;
+  const betterAuthUser =
+    options && options.betterAuthUser !== undefined
+      ? options.betterAuthUser
+      : defaultUser;
   const exportCode = options && options.exportCode !== undefined ? options.exportCode : null;
   const recentCodeCount = options?.recentCodeCount ?? 0;
   const unlocked = options?.unlocked ?? false;
+  const defaultMembership = {
+    _id: "membership_1",
+    orgId: "user_1",
+    userId: "user_1",
+    role: "admin",
+    status: "active",
+    createdAt: 1,
+    deletedAt: undefined,
+  };
+  const membership =
+    options && options.membership !== undefined ? options.membership : defaultMembership;
 
   return {
-    runQuery: vi.fn(async (ref: string, _args: unknown) => {
-      if (ref === "internal.authQueries.findSession") return session;
+    auth: { getUserIdentity: async () => identity },
+    runQuery: vi.fn(async (ref: unknown, args: unknown) => {
+      if (ref === "components.betterAuth.adapter.findOne") {
+        const where = (args as { where?: Array<{ field: string; value: unknown }> })?.where;
+        if (where?.some((clause) => clause.field === "_id" && clause.value === "user_1")) {
+          return betterAuthUser;
+        }
+        return null;
+      }
+      if (ref === "internal.profileQueries.getProfile") {
+        return options?.profile ?? null;
+      }
+      if (ref === "internal.membershipQueries.getMembership") {
+        const query = args as { orgId?: string; userId?: string };
+        if (
+          membership &&
+          membership.orgId === query.orgId &&
+          membership.userId === query.userId
+        ) {
+          return membership;
+        }
+        return null;
+      }
+      if (ref === "internal.membershipQueries.listActiveMemberships") {
+        return membership ? [membership] : [];
+      }
+      if (ref === "internal.authQueries.findSession") return null;
       if (ref === "internal.authQueries.getUserById") return user;
       if (ref === "internal.authQueries.countRecentExportCodes") return recentCodeCount;
       if (ref === "internal.authMutations.checkExportUnlock") return unlocked;
@@ -138,42 +183,32 @@ describe("SEC-009: Export verification — requestExportCode", () => {
     delete process.env.RESEND_API_KEY;
   });
 
-  it("throws when session is expired", async () => {
+  it("rejects unauthenticated callers", async () => {
     const { requestExportCode } = await import("../../convex/authAuth");
-    const ctx = createMockCtx({
-      session: {
-        _id: "sess_1",
-        userId: "user_1",
-        token: "expired_token",
-        expiresAt: Date.now() - 1000,
-      },
-    });
-    await expect(
-      requestExportCode.handler(ctx as never, { sessionToken: "expired_token" }),
-    ).rejects.toThrow("Session expired");
+    const ctx = createMockCtx({ identity: null });
+    await expect(requestExportCode.handler(ctx as never, {})).rejects.toThrow("Unauthenticated");
   });
 
-  it("throws when session not found", async () => {
+  it("rejects unverified emails", async () => {
     const { requestExportCode } = await import("../../convex/authAuth");
-    const ctx = createMockCtx({ session: null });
-    await expect(
-      requestExportCode.handler(ctx as never, { sessionToken: "invalid_token" }),
-    ).rejects.toThrow("Session expired");
+    const unverified = { _id: "user_1", email: "test@example.com", emailVerified: false };
+    const ctx = createMockCtx({ user: unverified, betterAuthUser: unverified });
+    await expect(requestExportCode.handler(ctx as never, {})).rejects.toThrow(
+      "Please verify your email address",
+    );
   });
 
   it("throws when user not found", async () => {
     const { requestExportCode } = await import("../../convex/authAuth");
-    const ctx = createMockCtx({ user: null });
-    await expect(
-      requestExportCode.handler(ctx as never, { sessionToken: "valid_token" }),
-    ).rejects.toThrow("User not found");
+    const ctx = createMockCtx({ user: null, betterAuthUser: null });
+    await expect(requestExportCode.handler(ctx as never, {})).rejects.toThrow("User not found");
   });
 
   it("throws when rate limit exceeded", async () => {
     const { requestExportCode } = await import("../../convex/authAuth");
     const ctx = createMockCtx({ recentCodeCount: 5 });
     await expect(
-      requestExportCode.handler(ctx as never, { sessionToken: "valid_token" }),
+      requestExportCode.handler(ctx as never, {}),
     ).rejects.toThrow("Too many export code requests");
   });
 
@@ -186,7 +221,7 @@ describe("SEC-009: Export verification — requestExportCode", () => {
       json: async () => ({ id: "email_123" }),
     } as Response);
     const ctx = createMockCtx({ recentCodeCount: 4 });
-    const result = await requestExportCode.handler(ctx as never, { sessionToken: "valid_token" });
+    const result = await requestExportCode.handler(ctx as never, {});
     expect(result).toEqual({ success: true });
     fetchSpy.mockRestore();
   });
@@ -200,7 +235,7 @@ describe("SEC-009: Export verification — requestExportCode", () => {
       json: async () => ({ id: "email_123" }),
     } as Response);
     const ctx = createMockCtx();
-    const result = await requestExportCode.handler(ctx as never, { sessionToken: "valid_token" });
+    const result = await requestExportCode.handler(ctx as never, {});
     expect(result).toEqual({ success: true });
     expect(ctx.runMutation).toHaveBeenCalledWith(
       "internal.authMutations.createExportCode",
@@ -224,7 +259,7 @@ describe("SEC-009: Export verification — requestExportCode", () => {
       json: async () => ({ id: "email_123" }),
     } as Response);
     const ctx = createMockCtx();
-    await requestExportCode.handler(ctx as never, { sessionToken: "valid_token" });
+    await requestExportCode.handler(ctx as never, {});
     expect(fetchSpy).toHaveBeenCalledWith(
       "https://api.resend.com/emails",
       expect.objectContaining({
@@ -248,7 +283,7 @@ describe("SEC-009: Export verification — requestExportCode", () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const ctx = createMockCtx();
     await expect(
-      requestExportCode.handler(ctx as never, { sessionToken: "valid_token" }),
+      requestExportCode.handler(ctx as never, {}),
     ).rejects.toThrow("Could not send export verification code. Please try again.");
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
@@ -261,27 +296,21 @@ describe("SEC-009: Export verification — verifyExportCode", () => {
     vi.resetAllMocks();
   });
 
-  it("throws when session is expired", async () => {
+  it("rejects unauthenticated callers", async () => {
     const { verifyExportCode } = await import("../../convex/authAuth");
-    const ctx = createMockCtx({
-      session: {
-        _id: "sess_1",
-        userId: "user_1",
-        token: "expired_token",
-        expiresAt: Date.now() - 1000,
-      },
-    });
+    const ctx = createMockCtx({ identity: null });
     await expect(
-      verifyExportCode.handler(ctx as never, { sessionToken: "expired_token", code: "123456" }),
-    ).rejects.toThrow("Session expired");
+      verifyExportCode.handler(ctx as never, { code: "123456" }),
+    ).rejects.toThrow("Unauthenticated");
   });
 
-  it("throws when session not found", async () => {
+  it("rejects unverified emails", async () => {
     const { verifyExportCode } = await import("../../convex/authAuth");
-    const ctx = createMockCtx({ session: null });
+    const unverified = { _id: "user_1", email: "test@example.com", emailVerified: false };
+    const ctx = createMockCtx({ user: unverified, betterAuthUser: unverified });
     await expect(
-      verifyExportCode.handler(ctx as never, { sessionToken: "invalid", code: "123456" }),
-    ).rejects.toThrow("Session expired");
+      verifyExportCode.handler(ctx as never, { code: "123456" }),
+    ).rejects.toThrow("Please verify your email address");
   });
 
   it("returns success and creates unlock when code matches", async () => {
@@ -296,10 +325,7 @@ describe("SEC-009: Export verification — verifyExportCode", () => {
         expiresAt: Date.now() + 600000,
       },
     });
-    const result = await verifyExportCode.handler(ctx as never, {
-      sessionToken: "valid_token",
-      code: "123456",
-    });
+    const result = await verifyExportCode.handler(ctx as never, { code: "123456" });
     expect(result).toEqual({ success: true });
     expect(ctx.runMutation).toHaveBeenCalledWith(
       "internal.authMutations.createExportUnlock",
@@ -320,10 +346,7 @@ describe("SEC-009: Export verification — verifyExportCode", () => {
       },
     });
     await expect(
-      verifyExportCode.handler(ctx as never, {
-        sessionToken: "valid_token",
-        code: "999999",
-      }),
+      verifyExportCode.handler(ctx as never, { code: "999999" }),
     ).rejects.toThrow("Invalid or expired export code");
   });
 
@@ -340,10 +363,7 @@ describe("SEC-009: Export verification — verifyExportCode", () => {
       },
     });
     await expect(
-      verifyExportCode.handler(ctx as never, {
-        sessionToken: "valid_token",
-        code: "123456",
-      }),
+      verifyExportCode.handler(ctx as never, { code: "123456" }),
     ).rejects.toThrow("Invalid or expired export code");
   });
 
@@ -351,10 +371,7 @@ describe("SEC-009: Export verification — verifyExportCode", () => {
     const { verifyExportCode } = await import("../../convex/authAuth");
     const ctx = createMockCtx({ exportCode: null });
     await expect(
-      verifyExportCode.handler(ctx as never, {
-        sessionToken: "valid_token",
-        code: "123456",
-      }),
+      verifyExportCode.handler(ctx as never, { code: "123456" }),
     ).rejects.toThrow("Invalid or expired export code");
   });
 
@@ -362,10 +379,7 @@ describe("SEC-009: Export verification — verifyExportCode", () => {
     const { verifyExportCode } = await import("../../convex/authAuth");
     const ctx = createMockCtx({ exportCode: null });
     try {
-      await verifyExportCode.handler(ctx as never, {
-        sessionToken: "valid_token",
-        code: "123456",
-      });
+      await verifyExportCode.handler(ctx as never, { code: "123456" });
     } catch {
       /* expected */
     }
@@ -381,26 +395,36 @@ describe("SEC-009: Export verification — exportData action", () => {
     vi.resetAllMocks();
   });
 
-  it("throws when session is expired", async () => {
+  it("rejects unauthenticated callers", async () => {
     const { exportData } = await import("../../convex/authAuth");
-    const ctx = createMockCtx({
-      session: {
-        _id: "sess_1",
-        userId: "user_1",
-        token: "expired_token",
-        expiresAt: Date.now() - 1000,
-      },
-    });
+    const ctx = createMockCtx({ identity: null });
     await expect(
-      exportData.handler(ctx as never, { sessionToken: "expired_token" }),
-    ).rejects.toThrow("Session expired");
+      exportData.handler(ctx as never, {}),
+    ).rejects.toThrow("Unauthenticated");
+  });
+
+  it("rejects unverified Better Auth callers", async () => {
+    const { exportData } = await import("../../convex/authAuth");
+    const unverified = { _id: "user_1", email: "test@example.com", emailVerified: false };
+    const ctx = createMockCtx({ user: unverified, betterAuthUser: unverified, unlocked: true });
+    await expect(
+      exportData.handler(ctx as never, {}),
+    ).rejects.toThrow("Please verify your email address");
+  });
+
+  it("rejects verified users without an active membership", async () => {
+    const { exportData } = await import("../../convex/authAuth");
+    const ctx = createMockCtx({ unlocked: true, membership: null });
+    await expect(
+      exportData.handler(ctx as never, {}),
+    ).rejects.toThrow("Membership not active");
   });
 
   it("throws when not unlocked", async () => {
     const { exportData } = await import("../../convex/authAuth");
     const ctx = createMockCtx({ unlocked: false });
     await expect(
-      exportData.handler(ctx as never, { sessionToken: "valid_token" }),
+      exportData.handler(ctx as never, {}),
     ).rejects.toThrow("Export not unlocked");
   });
 
@@ -410,7 +434,7 @@ describe("SEC-009: Export verification — exportData action", () => {
     (ctx as unknown as { auth: unknown }).auth = {
       getUserIdentity: async () => ({ subject: "user_1", org_id: "user_1" }),
     };
-    const result = await exportData.handler(ctx as never, { sessionToken: "valid_token" });
+    const result = await exportData.handler(ctx as never, {});
     expect(result).toEqual({ expenses: [], settlements: [] });
   });
 });

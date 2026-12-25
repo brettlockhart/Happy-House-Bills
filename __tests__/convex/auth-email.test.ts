@@ -85,6 +85,7 @@ function createMockCtx(options: {
   const accountLock = options.accountLock ?? { locked: false };
 
   return {
+    auth: { getUserIdentity: async () => ({ subject: user._id }) },
     runQuery: vi.fn(async (ref: string) => {
       if (ref === "internal.authQueries.findByEmail") return findByEmail;
       if (ref === "internal.authQueries.getUserById") return user;
@@ -312,11 +313,11 @@ describe("auth email Resend handling", () => {
 
   it("requestExportCode logs and throws a generic error when Resend fails", async () => {
     mockFetch.mockResolvedValueOnce(errorResponse(422));
-    const ctx = createMockCtx();
+    const ctx = createMockCtx({ user: makeUser({ emailVerified: true }) });
     const { requestExportCode } = await import("../../convex/authAuth");
 
     await expect(
-      requestExportCode.handler(ctx as never, { sessionToken: "valid_token" }),
+      requestExportCode.handler(ctx as never, {}),
     ).rejects.toThrow("Could not send export verification code. Please try again.");
     expect(errorSpy).toHaveBeenCalledWith(
       "[email] Resend send failed",

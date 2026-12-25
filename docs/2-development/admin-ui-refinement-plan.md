@@ -247,7 +247,7 @@ After each phase:
 |---|---|
 | `app/assets/css/tokens.css` | Colour scheme refresh (light + dark) |
 | `app/assets/css/base.css` | Add `@keyframes pulse`, `--hhb-letter-wide` token |
-| `app/pages/internal/admin.vue` | Kebab menus, search, skeletons, toasts, consolidated buttons, shared Modal/Badge |
+| `app/pages/int/aa.vue` | Kebab menus, search, skeletons, toasts, consolidated buttons, shared Modal/Badge |
 | `app/pages/billing.vue` | Use shared Badge, Modal, button styles |
 | `app/components/ConfirmDialog.vue` | Refactor to use Modal internally |
 | `app/components/EntryList.vue` | Use shared Badge (stretch) |
