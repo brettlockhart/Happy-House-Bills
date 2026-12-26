@@ -930,6 +930,7 @@ describe("admin 2FA, fresh sessions and audit trail", () => {
       twoFactorSetupRequired: true,
       username: null,
       usernameSetupRequired: true,
+      passwordSetupRequired: false,
     });
 
     const nonAdmin = await getAdminStatus.handler(

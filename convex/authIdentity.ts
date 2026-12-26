@@ -51,6 +51,7 @@ export interface UserProfile {
   email: string;
   role?: "user" | "admin";
   status?: "active" | "disabled" | "archived";
+  mustChangePassword?: boolean;
   disabledAt?: number;
   disabledBy?: string;
   disabledReason?: string;
@@ -137,6 +138,24 @@ export async function getBetterAuthUserById(
   } catch {
     return null;
   }
+}
+
+export async function findBetterAuthUsersByUsername(
+  ctx: unknown,
+  username: string,
+): Promise<BetterAuthUser[]> {
+  const normalized = username.trim().toLowerCase();
+  if (!normalized) return [];
+  const runQuery = (ctx as RunQueryCtx).runQuery;
+  if (typeof runQuery !== "function") {
+    throw new Error("Unable to verify username availability");
+  }
+  const result = await runQuery(components.betterAuth.adapter.findMany, {
+    model: "user",
+    where: [{ field: "username", value: normalized }],
+    paginationOpts: { numItems: 10, cursor: null },
+  });
+  return asArrayPage(result).filter(isBetterAuthUser);
 }
 
 export async function getBetterAuthSessionById(

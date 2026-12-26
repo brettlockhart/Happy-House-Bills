@@ -507,6 +507,7 @@ export default defineSchema({
     email: v.string(),
     role: v.optional(v.union(v.literal("user"), v.literal("admin"))),
     status: v.optional(v.union(v.literal("active"), v.literal("disabled"), v.literal("archived"))),
+    mustChangePassword: v.optional(v.boolean()),
     disabledAt: v.optional(v.number()),
     disabledBy: v.optional(v.string()),
     disabledReason: v.optional(v.string()),
@@ -651,7 +652,7 @@ export default defineSchema({
     type: v.string(),          // "password_reset_request", "password_changed", "reset_blocked_locked", "reset_blocked_too_soon"
     email: v.string(),
     ip: v.optional(v.string()),
-    userId: v.optional(v.id("authUsers")),
+    userId: v.optional(v.string()),
     metadata: v.optional(v.string()),
     createdAt: v.number(),
   })

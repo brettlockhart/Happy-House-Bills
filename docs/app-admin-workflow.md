@@ -22,27 +22,28 @@ in root `AGENTS.md` and the maintenance log.
   `ADMIN_EMAILS` allowlisting and transactional/security notifications — not for routine admin
   sign-in once a username exists.
 
-## Enabling the bootstrap admin
+## Enabling the bootstrap admin (terminal-first)
 
-1. On the Convex deployment (`marvelous-sparrow-497`), ensure `ADMIN_EMAILS` contains the bootstrap
-   admin email (comma-separated for multiple bootstrap addresses), e.g.:
+App admins are never created through the main app or `/int/aa` forms. Public sign-up is blocked
+for admin emails and usernames can only be set by an administrator. `ADMIN_EMAILS` is optional
+break-glass allowlisting; terminal bootstrap grants the admin role directly via `userProfiles.role`.
+
+1. Ensure `BETTER_AUTH_SECRET`, `SITE_URL` and `CONVEX_SITE_URL` (built-in) are configured on the
+   Convex deployment; `npm run deploy:preflight` checks these. Remove any existing normal account
+   for the admin email first.
+2. From an authenticated operator terminal run:
    ```bash
-   npx convex env set ADMIN_EMAILS "be-services@tallyduo.com"
+   npx convex run admin:bootstrapAdmin --args '{"email":"be-services@tallyduo.com","username":"ops7f3k9"}'
    ```
-   `BETTER_AUTH_SECRET`, `SITE_URL` and `CONVEX_SITE_URL` (built-in on Convex) must also be
-   configured; `npm run deploy:preflight` checks these.
-2. There is no pre-created password. The bootstrap admin creates the account from the main
-   sign-up form at `https://tallyduo.com` using the allowlisted email and a long unique password.
-3. Click the verification link sent to that inbox (delivered via Resend). The email must be
-   verified before admin access is granted.
-4. Go to `https://tallyduo.com/int/aa` and sign in with the bootstrap **email + password**. This
-   email sign-in works only while the admin account has no username.
-5. The gate prompts for an **admin username** (6–24 letters/numbers, unique), then **2FA
-   enrolment**: add the TOTP URI/secret to an authenticator app, store the backup codes and verify
-   a 6-digit code.
-6. The console loads. From then on, `/sign-in/email` is rejected for that account
-   (“Use your username to sign in.”); admins sign in at `/int/aa` with **username + password +
-   TOTP** (or a backup code).
+   It validates email/username, creates the Better Auth identity with an unusable random password,
+   sets the username and `userProfiles` `{ role: "admin", status: "active", mustChangePassword: true }`,
+   sends a one-time setup (password reset) email plus verification email via Resend, and audits it.
+3. Click the setup link and set your own password. The password-change hook marks the email
+   verified and clears `mustChangePassword`.
+4. Sign in at `https://tallyduo.com/int/aa` with **username + your new password**.
+5. The gate enforces **2FA enrolment** (TOTP URI/secret + backup codes).
+6. The console loads. Email sign-in is rejected for admin accounts with a username (generic
+   “Invalid email or password”); admins sign in with **username + password + TOTP**.
 
 ## Admin sign-in and gate states (`/int/aa`)
 

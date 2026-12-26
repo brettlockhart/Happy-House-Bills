@@ -1,4 +1,4 @@
-import { query, mutation, action, internalMutation, internalQuery } from "./_generated/server";
+import { query, mutation, action, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -16,6 +16,8 @@ import {
   updateBetterAuthUser,
   upsertUserProfile,
   findLegacyAuthUserByEmail,
+  findBetterAuthUserByEmail,
+  findBetterAuthUsersByUsername,
   resetBetterAuthTwoFactor,
   type BetterAuthUser,
   type LegacyAuthUser,
@@ -159,19 +161,17 @@ export const consumeAdminUsernameRateLimit = internalMutation({
 export const claimAdminUsername = mutation({
   args: { username: v.string() },
   handler: async (ctx, args) => {
-    const caller = await requireAdmin(ctx, { require2fa: false });
+    const caller = await requireAdmin(ctx, { require2fa: false, destructive: true });
+    if ((caller.user.username ?? "").trim()) {
+      throw new Error("Username is already set");
+    }
     const raw = args.username.trim();
     if (!/^[a-zA-Z0-9]{6,24}$/.test(raw)) {
       throw new Error("Username must be 6-24 letters or numbers");
     }
     const normalized = raw.toLowerCase();
-    const users = await listBetterAuthUsers(ctx);
-    const taken = users.some(
-      (user) =>
-        user._id !== caller.userId &&
-        typeof user.username === "string" &&
-        user.username.toLowerCase() === normalized,
-    );
+    const matches = await findBetterAuthUsersByUsername(ctx, normalized);
+    const taken = matches.some((user) => user._id !== caller.userId);
     if (taken) {
       throw new Error("Username is already taken");
     }
@@ -273,6 +273,9 @@ async function requireAdmin(
   if (profile?.status === "disabled" || profile?.status === "archived") {
     throw new Error("Unauthorized — admin account is disabled");
   }
+  if (profile?.mustChangePassword === true) {
+    throw new Error("Unauthorized — admin password setup is not complete");
+  }
 
   const isAdmin =
     isAdminEmailInAllowlist(user.email) || profile?.role === "admin";
@@ -342,6 +345,7 @@ export const getAdminStatus = query({
       twoFactorSetupRequired: isAdmin && !twoFactorEnabled,
       username: user.username ?? null,
       usernameSetupRequired: isAdmin && !(user.username ?? "").trim(),
+      passwordSetupRequired: isAdmin && profile?.mustChangePassword === true,
     };
   },
 });
@@ -607,6 +611,124 @@ export const getInternalProfile = internalQuery({
 export const listInternalProfiles = internalQuery({
   args: {},
   handler: async (ctx) => ctx.db.query("userProfiles").collect(),
+});
+
+// --- Terminal-only admin bootstrap ---
+
+function generateBootstrapPassword(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return `${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}Aa1!`;
+}
+
+export const findUserByEmailInternal = internalQuery({
+  args: { email: v.string() },
+  handler: async (ctx, args) => findBetterAuthUserByEmail(ctx, args.email),
+});
+
+export const isUsernameTakenInternal = internalQuery({
+  args: { username: v.string() },
+  handler: async (ctx, args) => {
+    const matches = await findBetterAuthUsersByUsername(ctx, args.username);
+    return matches.length > 0;
+  },
+});
+
+export const finalizeBootstrapAdminInternal = internalMutation({
+  args: { userId: v.string(), email: v.string() },
+  handler: async (ctx, args) => {
+    await upsertUserProfile(ctx, args.userId, args.email, {
+      role: "admin",
+      status: "active",
+      mustChangePassword: true,
+    });
+  },
+});
+
+export const completeAdminSetupInternal = internalMutation({
+  args: { userId: v.string() },
+  handler: async (ctx, args) => {
+    const profile = await getUserProfile(ctx, args.userId);
+    if (profile?.role === "admin" && profile.mustChangePassword === true) {
+      await ctx.db.patch(profile._id, { mustChangePassword: false, updatedAt: Date.now() });
+    }
+    await updateBetterAuthUser(ctx, args.userId, { emailVerified: true });
+    if (profile?.email) {
+      await ctx.db.insert("authSecurityEvents", {
+        type: "password_changed",
+        email: profile.email,
+        userId: args.userId,
+        createdAt: Date.now(),
+      });
+    }
+  },
+});
+
+export const bootstrapAdmin = internalAction({
+  args: { email: v.string(), username: v.string() },
+  handler: async (ctx, args) => {
+    const email = args.email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      throw new Error("Invalid email address");
+    }
+    const rawUsername = args.username.trim();
+    if (!/^[a-zA-Z0-9]{6,24}$/.test(rawUsername)) {
+      throw new Error("Username must be 6-24 letters or numbers");
+    }
+    const normalizedUsername = rawUsername.toLowerCase();
+    const existingUser = await ctx.runQuery(internal.admin.findUserByEmailInternal, { email });
+    if (existingUser) {
+      throw new Error("A user with this email already exists");
+    }
+    const usernameTaken = await ctx.runQuery(internal.admin.isUsernameTakenInternal, {
+      username: normalizedUsername,
+    });
+    if (usernameTaken) {
+      throw new Error("Username is already taken");
+    }
+
+    const { auth } = await authComponent.getAuth(createAuth, ctx);
+    const result = await auth.api.signUpEmail({
+      body: { email, password: generateBootstrapPassword(), name: "App Admin" },
+    });
+    const created = result as { user?: { id?: string } } | null;
+    const userId = created?.user?.id ?? null;
+    if (!userId) {
+      throw new Error("Could not create admin account");
+    }
+    await updateBetterAuthUser(ctx, userId, {
+      username: normalizedUsername,
+      displayUsername: rawUsername,
+    });
+    await ctx.runMutation(internal.admin.finalizeBootstrapAdminInternal, { userId, email });
+    try {
+      await auth.api.requestPasswordReset({
+        body: { email, redirectTo: `${adminSiteUrl()}/reset-password` },
+      });
+    } catch {
+      await ctx.runMutation(internal.admin.recordAdminAuditInternal, {
+        adminUserId: "system",
+        adminEmail: "system",
+        action: "bootstrapAdmin",
+        targetUserId: userId,
+        targetEmail: email,
+        summary: `Created admin ${email} but setup email failed`,
+        outcome: "failed",
+      });
+      throw new Error("Admin created but the setup email could not be sent. Use the password-reset link flow for this account.");
+    }
+    await ctx.runMutation(internal.admin.recordAdminAuditInternal, {
+      adminUserId: "system",
+      adminEmail: "system",
+      action: "bootstrapAdmin",
+      targetUserId: userId,
+      targetEmail: email,
+      summary: `Bootstrapped admin ${email} (username ${normalizedUsername})`,
+      afterState: JSON.stringify({ username: normalizedUsername, email }),
+      outcome: "completed",
+    });
+    return { success: true, userId, email, username: normalizedUsername };
+  },
 });
 
 // --- Admin user creation (test users / invitations) ---

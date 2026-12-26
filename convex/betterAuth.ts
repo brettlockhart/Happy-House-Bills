@@ -9,6 +9,7 @@ import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import { sendResendEmail } from "./lib/resend";
 import { escapeHtml } from "./lib/html";
+import { isAdminEmailInAllowlist } from "./authIdentity";
 
 function requireEnv(name: string): string {
   const value = process.env[name]?.trim();
@@ -107,6 +108,27 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
       },
     },
     database: authComponent.adapter(ctx),
+    databaseHooks: {
+      account: {
+        update: {
+          after: async (account) => {
+            const updated = account as { userId?: string; password?: string | null };
+            if (!updated.userId || !updated.password) return;
+            const runMutation = (ctxWithDb as {
+              runMutation?: (ref: unknown, args: unknown) => Promise<unknown>;
+            }).runMutation;
+            if (typeof runMutation !== "function") return;
+            try {
+              await runMutation(internal.admin.completeAdminSetupInternal, {
+                userId: updated.userId,
+              });
+            } catch {
+              // Best effort; setup completion will be retried on next password change.
+            }
+          },
+        },
+      },
+    },
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: true,
@@ -142,7 +164,23 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        const updateBody = ctx.body as { username?: unknown } | undefined;
+        const updateBody = ctx.body as { username?: unknown; displayUsername?: unknown; email?: unknown } | undefined;
+        if (ctx.path === "/sign-up/email") {
+          if (updateBody?.username !== undefined || updateBody?.displayUsername !== undefined) {
+            throw new APIError("BAD_REQUEST", {
+              message: "Usernames can only be set by an administrator",
+            });
+          }
+          const signupEmail = typeof updateBody?.email === "string"
+            ? updateBody.email.trim().toLowerCase()
+            : "";
+          if (signupEmail && isAdminEmailInAllowlist(signupEmail)) {
+            throw new APIError("BAD_REQUEST", {
+              message: "Unable to create an account with this email",
+            });
+          }
+          return;
+        }
         if (ctx.path === "/update-user" && updateBody?.username !== undefined) {
           throw new APIError("BAD_REQUEST", {
             message: "Usernames can only be set by an administrator",
@@ -184,7 +222,7 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
           .then(Boolean)
           .catch(() => true);
         if (adminAccount) {
-          throw new APIError("BAD_REQUEST", {
+          throw new APIError("UNAUTHORIZED", {
             message: "Invalid email or password",
           });
         }
