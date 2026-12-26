@@ -33,7 +33,7 @@ break-glass allowlisting; terminal bootstrap grants the admin role directly via 
    for the admin email first.
 2. From an authenticated operator terminal run:
    ```bash
-   npx convex run admin:bootstrapAdmin --args '{"email":"be-services@tallyduo.com","username":"ops7f3k9"}'
+   npx convex run admin:bootstrapAdmin '{"email":"be-services@tallyduo.com","username":"ops7f3k9"}'
    ```
    It validates email/username, creates the Better Auth identity with an unusable random password,
    sets the username and `userProfiles` `{ role: "admin", status: "active", mustChangePassword: true }`,
