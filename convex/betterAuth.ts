@@ -82,9 +82,18 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
     trustedOrigins: resolveTrustedOrigins(siteUrl),
     advanced: {
       ipAddress: {
-        ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
+        ipAddressHeaders: ["cf-connecting-ip"],
+        trustedProxies: [
+          "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+          "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+          "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+          "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+          "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32",
+          "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
+        ],
       },
     },
+    disabledPaths: ["/is-username-available"],
     rateLimit: {
       enabled: true,
       storage: "database",
@@ -133,6 +142,30 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        const updateBody = ctx.body as { username?: unknown } | undefined;
+        if (ctx.path === "/update-user" && updateBody?.username !== undefined) {
+          throw new APIError("BAD_REQUEST", {
+            message: "Usernames can only be set by an administrator",
+          });
+        }
+        if (ctx.path === "/sign-in/username") {
+          const username = typeof updateBody?.username === "string"
+            ? updateBody.username.trim().toLowerCase()
+            : "";
+          if (!username) return;
+          const runMutation = (ctxWithDb as {
+            runMutation?: (ref: unknown, args: unknown) => Promise<unknown>;
+          }).runMutation;
+          if (typeof runMutation !== "function") return;
+          try {
+            await runMutation(internal.admin.consumeAdminUsernameRateLimit, { username });
+          } catch {
+            throw new APIError("TOO_MANY_REQUESTS", {
+              message: "Too many sign-in attempts. Please try again later.",
+            });
+          }
+          return;
+        }
         if (ctx.path !== "/sign-in/email") return;
         const body = ctx.body as { email?: unknown } | undefined;
         const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";

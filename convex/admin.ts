@@ -149,6 +149,46 @@ export const consumeAdminEmailRateLimit = internalMutation({
   },
 });
 
+export const consumeAdminUsernameRateLimit = internalMutation({
+  args: { username: v.string() },
+  handler: async (ctx, args) => {
+    await checkSensitiveOpRateLimit(ctx, "admin-username", args.username.trim().toLowerCase());
+  },
+});
+
+export const claimAdminUsername = mutation({
+  args: { username: v.string() },
+  handler: async (ctx, args) => {
+    const caller = await requireAdmin(ctx, { require2fa: false });
+    const raw = args.username.trim();
+    if (!/^[a-zA-Z0-9]{6,24}$/.test(raw)) {
+      throw new Error("Username must be 6-24 letters or numbers");
+    }
+    const normalized = raw.toLowerCase();
+    const users = await listBetterAuthUsers(ctx);
+    const taken = users.some(
+      (user) =>
+        user._id !== caller.userId &&
+        typeof user.username === "string" &&
+        user.username.toLowerCase() === normalized,
+    );
+    if (taken) {
+      throw new Error("Username is already taken");
+    }
+    await updateBetterAuthUser(ctx, caller.userId, {
+      username: normalized,
+      displayUsername: raw,
+    });
+    await writeAdminAudit(ctx, caller, {
+      action: "claimAdminUsername",
+      targetUserId: caller.userId,
+      targetEmail: caller.email,
+      summary: `Set admin username to ${normalized}`,
+    });
+    return { success: true, username: normalized };
+  },
+});
+
 function hasDb(ctx: AnyAdminCtx): ctx is QueryCtx | MutationCtx {
   return "db" in ctx && typeof (ctx as QueryCtx).db?.query === "function";
 }
@@ -213,7 +253,7 @@ async function requireFreshAdminSession(ctx: AnyAdminCtx, caller: AdminCaller): 
 
 async function requireAdmin(
   ctx: AnyAdminCtx,
-  options?: { destructive?: boolean },
+  options?: { destructive?: boolean; require2fa?: boolean },
 ): Promise<AdminCaller> {
   const identity = await ctx.auth.getUserIdentity();
   const subject = identity?.subject;
@@ -239,7 +279,7 @@ async function requireAdmin(
   if (!isAdmin) {
     throw new Error("Unauthorized — admin access required");
   }
-  if (user.twoFactorEnabled !== true) {
+  if (options?.require2fa !== false && user.twoFactorEnabled !== true) {
     throw new Error("Unauthorized — two-factor authentication is required for admin access");
   }
 
@@ -315,20 +355,45 @@ export const listAuditArchives = query({
       .withIndex("by_createdAt")
       .order("desc")
       .take(50);
-    const results = [];
-    for (const archive of archives) {
-      const url = await ctx.storage.getUrl(archive.storageId);
-      results.push({
-        _id: archive._id,
-        rowCount: archive.rowCount,
-        format: archive.format,
-        fromCreatedAt: archive.fromCreatedAt,
-        toCreatedAt: archive.toCreatedAt,
-        createdAt: archive.createdAt,
-        url,
-      });
-    }
-    return results;
+    return archives.map((archive) => ({
+      _id: archive._id,
+      rowCount: archive.rowCount,
+      format: archive.format,
+      fromCreatedAt: archive.fromCreatedAt,
+      toCreatedAt: archive.toCreatedAt,
+      createdAt: archive.createdAt,
+    }));
+  },
+});
+
+export const getAuditArchiveContent = action({
+  args: { archiveId: v.id("adminAuditArchives") },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const archive = (await ctx.runQuery(internal.admin.getAuditArchiveInternal, {
+      archiveId: args.archiveId,
+    })) as { storageId: Id<"_storage">; rowCount: number; createdAt: number } | null;
+    if (!archive) throw new Error("Audit archive not found");
+    const blob = await ctx.storage.get(archive.storageId);
+    if (!blob) throw new Error("Audit archive content is unavailable");
+    return {
+      content: await blob.text(),
+      rowCount: archive.rowCount,
+      createdAt: archive.createdAt,
+    };
+  },
+});
+
+export const getAuditArchiveInternal = internalQuery({
+  args: { archiveId: v.id("adminAuditArchives") },
+  handler: async (ctx, args) => {
+    const archive = await ctx.db.get(args.archiveId);
+    if (!archive) return null;
+    return {
+      storageId: archive.storageId,
+      rowCount: archive.rowCount,
+      createdAt: archive.createdAt,
+    };
   },
 });
 

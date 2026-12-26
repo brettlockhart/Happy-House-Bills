@@ -409,10 +409,7 @@ async function handleSaveAdminUsername() {
   }
   usernameSetupLoading.value = true;
   try {
-    const response = await authClient.updateUser({ username: value });
-    if (response.error) {
-      throw new Error(response.error.message || "Could not set username");
-    }
+    await convexClient.mutation(api.admin.claimAdminUsername, { username: value });
     await refreshAdminAuthState();
   } catch (e: unknown) {
     usernameSetupError.value = (e as Error)?.message || "Could not set username";

@@ -51,6 +51,7 @@ vi.mock("../../convex/_generated/api", () => ({
       recordAdminAuditInternal: "internal.admin.recordAdminAuditInternal",
       completeAdminAuditInternal: "internal.admin.completeAdminAuditInternal",
       consumeAdminEmailRateLimit: "internal.admin.consumeAdminEmailRateLimit",
+      consumeAdminUsernameRateLimit: "internal.admin.consumeAdminUsernameRateLimit",
     },
     functions: {
       adminNotifications: {

@@ -98,6 +98,7 @@ vi.mock("~~/convex/_generated/api", () => ({
       revokeAllAdminSessions: { _name: "admin/revokeAllAdminSessions" },
       getUserDetail: { _name: "admin/getUserDetail" },
       sendAdminReportNow: { _name: "admin/sendAdminReportNow" },
+      claimAdminUsername: { _name: "admin/claimAdminUsername" },
     },
   },
 }));
@@ -1240,7 +1241,10 @@ describe("admin.vue — username-based admin login", () => {
     input.element.dispatchEvent(new Event("input", { bubbles: true }));
     wrapper.find("form").element.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await flushPromises();
-    expect(mockAuthClient.updateUser).toHaveBeenCalledWith({ username: "ops7f3k9" });
+    expect(mockMutation).toHaveBeenCalledWith(
+      { _name: "admin/claimAdminUsername" },
+      { username: "ops7f3k9" },
+    );
   });
 
   it("signs in with username through the username endpoint when no email is entered", async () => {

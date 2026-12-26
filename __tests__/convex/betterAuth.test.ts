@@ -69,7 +69,9 @@ describe("Better Auth configuration", () => {
         "/two-factor/verify-backup-code": { window: 60, max: 5 },
       },
     });
-    expect(auth.options.advanced?.ipAddress?.ipAddressHeaders).toEqual(["cf-connecting-ip", "x-forwarded-for"]);
+    expect(auth.options.advanced?.ipAddress?.ipAddressHeaders).toEqual(["cf-connecting-ip"]);
+    expect((auth.options.advanced?.ipAddress as { trustedProxies?: string[] } | undefined)?.trustedProxies?.length).toBeGreaterThan(10);
+    expect(auth.options.disabledPaths).toContain("/is-username-available");
     expect(resolveTrustedOrigins("https://tallyduo.com")).toEqual(["https://tallyduo.com"]);
   });
 

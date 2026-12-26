@@ -73,7 +73,10 @@ export const sendAdminAlert = internalAction({
       internal.functions.adminNotifications.listAdminRecipients,
       {},
     )) as string[];
-    if (recipients.length === 0) return { sent: 0 };
+    if (recipients.length === 0) {
+      console.warn("Admin alert skipped: no eligible admin recipients", { type: args.type });
+      return { sent: 0 };
+    }
     const safeSubject = escapeHtml(args.subject);
     const safeSummary = escapeHtml(args.summary);
     const safeDetails = args.details ? escapeHtml(args.details) : null;
@@ -147,7 +150,10 @@ export const sendAdminReport = internalAction({
       internal.functions.adminNotifications.listAdminRecipients,
       {},
     )) as string[];
-    if (recipients.length === 0) return { sent: 0 };
+    if (recipients.length === 0) {
+      console.warn("Admin report skipped: no eligible admin recipients");
+      return { sent: 0 };
+    }
     const data = (await ctx.runQuery(
       internal.functions.adminNotifications.buildAdminReportData,
       {},

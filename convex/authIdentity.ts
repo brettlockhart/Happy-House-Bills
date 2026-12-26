@@ -182,7 +182,7 @@ export async function listBetterAuthUsers(ctx: unknown): Promise<BetterAuthUser[
   try {
     const all: BetterAuthUser[] = [];
     let cursor: string | null = null;
-    for (let page = 0; page < 10; page++) {
+    for (let page = 0; page < 100; page++) {
       const result = (await runQuery(components.betterAuth.adapter.findMany, {
         model: "user",
         paginationOpts: { numItems: 100, cursor },
@@ -209,7 +209,7 @@ export async function listBetterAuthSessions(
   try {
     const all: BetterAuthSession[] = [];
     let cursor: string | null = null;
-    for (let page = 0; page < 10; page++) {
+    for (let page = 0; page < 100; page++) {
       const result = (await runQuery(components.betterAuth.adapter.findMany, {
         model: "session",
         where: userId ? [{ field: "userId", value: userId }] : undefined,
@@ -531,11 +531,32 @@ export async function isAppAdminAccount(
   ctx: unknown,
   userId: string,
 ): Promise<boolean> {
-  const user = await getBetterAuthUserById(ctx, userId);
-  if (!user) return false;
-  if (isAdminEmailInAllowlist(user.email)) return true;
-  const profile = await getUserProfile(ctx, userId);
-  return profile?.role === "admin";
+  const runQuery = (ctx as RunQueryCtx).runQuery;
+  const user = typeof runQuery === "function"
+    ? await (async (): Promise<BetterAuthUser | null> => {
+        try {
+          const result = await runQuery(components.betterAuth.adapter.findOne, {
+            model: "user",
+            where: [{ field: "_id", value: userId }],
+          });
+          return isBetterAuthUser(result) ? result : null;
+        } catch {
+          throw new Error("Unable to verify account type");
+        }
+      })()
+    : await getBetterAuthUserById(ctx, userId);
+  if (user) {
+    if (isAdminEmailInAllowlist(user.email)) return true;
+    const profile = await getUserProfile(ctx, userId);
+    return profile?.role === "admin";
+  }
+  const legacy = await getLegacyAuthUserById(ctx, userId);
+  if (legacy) {
+    if (isAdminEmailInAllowlist(legacy.email) || legacy.isAdmin === true) return true;
+    const profile = await getUserProfile(ctx, userId);
+    return profile?.role === "admin";
+  }
+  return false;
 }
 
 export async function assertNotAppAdminAccount(

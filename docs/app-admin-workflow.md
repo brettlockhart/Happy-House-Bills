@@ -57,9 +57,10 @@ in root `AGENTS.md` and the maintenance log.
 Admin sessions also require a valid Better Auth session for every admin endpoint; destructive
 actions (delete, purge, archive, disable, session revoke, admin role change, 2FA reset, auth
 settings) require a session created within the **last 15 minutes**, otherwise the admin must sign
-out and back in. Seeded configuration is rate-limited: Better Auth limits sign-in and 2FA
-verification to 5 attempts per 60 seconds using the component database `rateLimit` table (durable
-across Convex isolates) and trusted `cf-connecting-ip`/`x-forwarded-for` headers.
+out and back in. Sign-in and 2FA verification are rate-limited to 5 attempts per 60 seconds using the component
+database `rateLimit` table (durable across Convex isolates) with `cf-connecting-ip` trusted behind
+Cloudflare `trustedProxies`; admin username sign-in also has a durable per-username throttle.
+`/is-username-available` is disabled to prevent username enumeration.
 
 ## Adding more app admins
 

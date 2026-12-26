@@ -12,6 +12,14 @@ Records cross-cutting maintenance work that does not belong to a single implemen
 
 ---
 
+## 26-December-2026 — Admin review follow-ups
+
+- Disabled `/is-username-available` (enumeration), restricted trusted IP headers to `cf-connecting-ip` behind Cloudflare CIDR `trustedProxies`, added durable per-username sign-in throttling, blocked username changes through `/update-user`, and added an atomic `admin.claimAdminUsername` mutation (check + component update + audit).
+- `isAppAdminAccount` now resolves legacy auth users and fails closed on component lookup errors; user/session listing paginates up to 10,000 rows; audit archive downloads now use an admin action returning content (no long-lived bearer URLs); admin alert/report skips log zero-recipient warnings; CSV neutralisation covers leading whitespace/formula characters.
+- Tests and docs updated; targeted suites pass (admin, notifications, orgs, auth/username/config).
+
+---
+
 ## 26-December-2026 — Dedicated app admin accounts and username login
 
 - Enabled Better Auth `username` plugin (`usernameClient` on the client): app admins choose a unique 6-24 alphanumeric username at `/int/aa` before 2FA enrolment; admin sign-in uses username + password + TOTP, while the sign-in field still accepts a bootstrap email only for an admin without a username.
