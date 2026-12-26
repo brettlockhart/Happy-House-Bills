@@ -28,7 +28,8 @@ vi.mock("convex-vue", () => ({
     mutation: mockMutation,
     action: mockAction,
   }),
-  useConvexQuery: (refArg: { _name: string }, _argsFn: () => unknown) => {
+  useConvexQuery: (refArg: { _name: string }, argsFn: () => unknown) => {
+    if (typeof argsFn === "function") argsFn();
     const data = ref(null);
     const isPending = ref(true);
     const error = ref(null);

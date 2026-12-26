@@ -197,6 +197,7 @@ const emptyArgs = () => ({});
 
 const auditAdminFilter = ref<string | null>(null);
 const detailUserId = ref<string | null>(null);
+const selectedUserId = ref<string | null>(null);
 
 const adminStatusQuery = useConvexQuery(api.admin.getAdminStatus, emptyArgs);
 const usersQuery = useConvexQuery(api.admin.listUsers, emptyArgs);
@@ -681,7 +682,6 @@ const loading = computed(() =>
   authSettingsQuery.isPending.value ||
   invitesQuery.isPending.value,
 );
-const selectedUserId = ref<string | null>(null);
 const confirmDialog = ref<{
   isOpen: boolean;
   title: string;
