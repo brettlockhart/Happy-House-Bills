@@ -7,6 +7,7 @@ export interface BetterAuthUser {
   name: string;
   emailVerified: boolean;
   twoFactorEnabled?: boolean | null;
+  username?: string | null;
   createdAt?: number;
   updatedAt?: number;
   [key: string]: unknown;
@@ -524,4 +525,24 @@ export function parseAdminEmails(raw?: string): Set<string> {
 export function isAdminEmailInAllowlist(email: string): boolean {
   if (!email) return false;
   return parseAdminEmails().has(email.trim().toLowerCase());
+}
+
+export async function isAppAdminAccount(
+  ctx: unknown,
+  userId: string,
+): Promise<boolean> {
+  const user = await getBetterAuthUserById(ctx, userId);
+  if (!user) return false;
+  if (isAdminEmailInAllowlist(user.email)) return true;
+  const profile = await getUserProfile(ctx, userId);
+  return profile?.role === "admin";
+}
+
+export async function assertNotAppAdminAccount(
+  ctx: unknown,
+  userId: string,
+): Promise<void> {
+  if (await isAppAdminAccount(ctx, userId)) {
+    throw new Error("App administrator accounts must use the admin console and cannot access household features");
+  }
 }

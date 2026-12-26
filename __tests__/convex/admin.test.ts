@@ -1227,3 +1227,27 @@ describe("admin action audit outcome", () => {
     expect(state.adminAuditLog[0].summary).toContain("Failed to create test user");
   });
 });
+
+describe("admin dedicated separation guard", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("refuses to promote a user who still has an active household membership", async () => {
+    const state = makeState({
+      memberships: [
+        { _id: "m1", orgId: "household_1", userId: "user_2", role: "member", status: "active", createdAt: 1 },
+      ],
+    });
+    const { setUserAdmin } = await loadAdmin();
+    const ctx = makeCtx(state);
+    await expect(
+      setUserAdmin.handler(ctx as never, { userId: "user_2", isAdmin: true }),
+    ).rejects.toThrow("App administrators must be dedicated accounts with no household memberships");
+  });
+});

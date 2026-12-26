@@ -1,6 +1,6 @@
 import type { DatabaseReader } from "./_generated/server";
 import { getBypassIdentity, isDevBypassEnabled } from "./devBypass";
-import { assertActiveAndVerifiedUser } from "./authIdentity";
+import { assertActiveAndVerifiedUser, assertNotAppAdminAccount } from "./authIdentity";
 import { internal } from "./_generated/api";
 
 interface MembershipRow {
@@ -122,6 +122,7 @@ export async function requireAuthenticatedUser(
     await assertActiveAndVerifiedUser(ctx, identity.subject, {
       requireResolved: hasProviderIdentity(identity),
     });
+    await assertNotAppAdminAccount(ctx, identity.subject);
     return { userId: identity.subject };
   }
 
@@ -134,6 +135,7 @@ export async function requireAuthenticatedUser(
       await assertActiveAndVerifiedUser(ctx, session.userId, {
         requireResolved: true,
       });
+      await assertNotAppAdminAccount(ctx, session.userId);
       return { userId: session.userId };
     }
   }
@@ -178,6 +180,7 @@ export async function requireAuthenticatedOrg(
   }
 
   await assertActiveAndVerifiedUser(ctx, userId, { requireResolved });
+  await assertNotAppAdminAccount(ctx, userId);
 
   let orgId = userId;
 

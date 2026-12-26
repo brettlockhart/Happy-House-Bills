@@ -191,6 +191,8 @@ interface AdminStatus {
   emailVerified: boolean;
   twoFactorEnabled: boolean;
   twoFactorSetupRequired: boolean;
+  username?: string | null;
+  usernameSetupRequired?: boolean;
 }
 
 const emptyArgs = () => ({});
@@ -323,6 +325,9 @@ const twoFactorSetupCode = ref("");
 const twoFactorSetupLoading = ref(false);
 const twoFactorSetupError = ref<string | null>(null);
 const twoFactorSetupComplete = ref(false);
+const usernameSetupValue = ref("");
+const usernameSetupLoading = ref(false);
+const usernameSetupError = ref<string | null>(null);
 const auditSearch = ref("");
 
 function reloadAdminPage() {
@@ -349,7 +354,9 @@ async function handleAdminSignIn() {
   }
   adminLoginLoading.value = true;
   try {
-    const response = await authClient.signIn.email({ email, password });
+    const response = email.includes("@")
+      ? await authClient.signIn.email({ email, password })
+      : await authClient.signIn.username({ username: email, password });
     if (response.error) {
       throw new Error(response.error.message || "Sign in failed");
     }
@@ -389,6 +396,27 @@ async function handleAdminTwoFactorChallenge() {
     twoFactorChallengeError.value = (e as Error)?.message || "Invalid authentication code";
   } finally {
     twoFactorChallengeLoading.value = false;
+  }
+}
+
+async function handleSaveAdminUsername() {
+  usernameSetupError.value = null;
+  const value = usernameSetupValue.value.trim();
+  if (!/^[a-zA-Z0-9]{6,24}$/.test(value)) {
+    usernameSetupError.value = "Username must be 6-24 letters or numbers.";
+    return;
+  }
+  usernameSetupLoading.value = true;
+  try {
+    const response = await authClient.updateUser({ username: value });
+    if (response.error) {
+      throw new Error(response.error.message || "Could not set username");
+    }
+    await refreshAdminAuthState();
+  } catch (e: unknown) {
+    usernameSetupError.value = (e as Error)?.message || "Could not set username";
+  } finally {
+    usernameSetupLoading.value = false;
   }
 }
 
@@ -453,16 +481,24 @@ const adminTwoFactorEnabled = computed(
 const showAdminNotAllowedGate = computed(
   () => adminStatusReady.value && adminStatus.value?.isAdmin !== true,
 );
+const showAdminUsernameSetupGate = computed(
+  () =>
+    adminStatusReady.value &&
+    adminStatus.value?.isAdmin === true &&
+    adminStatus.value?.usernameSetupRequired === true,
+);
 const showAdminTwoFactorSetupGate = computed(
   () =>
     adminStatusReady.value &&
     adminStatus.value?.isAdmin === true &&
+    !showAdminUsernameSetupGate.value &&
     !adminTwoFactorEnabled.value,
 );
 const adminConsoleReady = computed(
   () =>
     adminStatusReady.value &&
     adminStatus.value?.isAdmin === true &&
+    !showAdminUsernameSetupGate.value &&
     adminTwoFactorEnabled.value,
 );
 
@@ -653,7 +689,7 @@ function formatBytes(bytes: number): string {
 const mutationError = ref<string | null>(null);
 const accessDenied = computed(() => {
   if (!isSignedIn.value) return true;
-  if (showAdminTwoFactorSetupGate.value) return false;
+  if (showAdminTwoFactorSetupGate.value || showAdminUsernameSetupGate.value) return false;
   if (adminStatus.value && !adminStatus.value.isAdmin) return true;
   const messages = [
     usersQuery.error.value?.message,
@@ -1207,13 +1243,14 @@ const ocrAbuseAlertsEnriched = computed(() => {
         <p v-if="adminLoginError" class="admin-gate__error" role="alert">{{ adminLoginError }}</p>
         <form class="admin-gate__form" @submit.prevent="handleAdminSignIn">
           <div class="admin-gate__field">
-            <label class="hhb-label" for="admin-login-email">Email</label>
+            <label class="hhb-label" for="admin-login-email">Admin username or bootstrap email</label>
             <input
               id="admin-login-email"
               v-model="adminLoginForm.email"
-              type="email"
+              type="text"
               class="hhb-input"
-              autocomplete="email"
+              autocomplete="username"
+              placeholder="Username (or email for first-time setup)"
               required
             >
           </div>
@@ -1296,6 +1333,36 @@ const ocrAbuseAlertsEnriched = computed(() => {
           <span class="hhb-skeleton hhb-skeleton--sm" style="max-width: 4rem" />
           <span class="hhb-skeleton hhb-skeleton--sm" style="max-width: 6rem" />
         </div>
+      </div>
+    </div>
+
+    <!-- Admin must choose a username before entering the console -->
+    <div v-else-if="showAdminUsernameSetupGate" class="admin-gate">
+      <div class="admin-gate__card">
+        <h2 class="admin-gate__title">Choose your admin username</h2>
+        <p class="admin-gate__desc">
+          App admins sign in at /int/aa with a username, password and 2FA code. Your email will only be used for verification, recovery and notifications.
+        </p>
+        <p v-if="usernameSetupError" class="admin-gate__error" role="alert">{{ usernameSetupError }}</p>
+        <form class="admin-gate__form" @submit.prevent="handleSaveAdminUsername">
+          <div class="admin-gate__field">
+            <label class="hhb-label" for="admin-username-setup">Username</label>
+            <input
+              id="admin-username-setup"
+              v-model="usernameSetupValue"
+              type="text"
+              class="hhb-input"
+              autocomplete="username"
+              placeholder="6-24 letters or numbers"
+              minlength="6"
+              maxlength="24"
+              required
+            >
+          </div>
+          <button type="submit" class="hhb-btn hhb-btn--primary admin-gate__submit" :disabled="usernameSetupLoading">
+            {{ usernameSetupLoading ? "Saving..." : "Save username" }}
+          </button>
+        </form>
       </div>
     </div>
 

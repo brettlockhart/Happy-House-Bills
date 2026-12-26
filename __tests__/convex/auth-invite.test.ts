@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { requireAuthenticatedOrg, requireAuthenticatedOrgFor, requireAuthenticatedUser } from "../../convex/auth";
 
 type Row = Record<string, unknown>;
@@ -221,6 +221,37 @@ describe("Better Auth verification and status enforcement", () => {
     };
     await expect(requireAuthenticatedUser(actionCtx as never)).rejects.toThrow(
       "Account is disabled or archived",
+    );
+  });
+});
+
+describe("dedicated app admin separation", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("ADMIN_EMAILS", "admin@example.com");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("blocks app admin accounts from household authentication helpers", async () => {
+    const { requireAuthenticatedUser } = await import("../../convex/auth");
+    const user = { _id: "admin_1", email: "admin@example.com", name: "Admin", emailVerified: true };
+    const ctx = {
+      auth: { getUserIdentity: async () => ({ subject: "admin_1" }) },
+      runQuery: vi.fn(async (_ref: unknown, args: { model?: string }) => {
+        if (args?.model === "user") return user;
+        return null;
+      }),
+      db: {
+        query: () => ({
+          withIndex: () => ({ first: async () => null, collect: async () => [] }),
+        }),
+      },
+    };
+    await expect(requireAuthenticatedUser(ctx as never)).rejects.toThrow(
+      "App administrator accounts must use the admin console",
     );
   });
 });

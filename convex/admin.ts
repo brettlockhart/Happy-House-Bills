@@ -1070,6 +1070,16 @@ export const setUserAdmin = mutation({
     if (!args.isAdmin && isAdminEmailInAllowlist(target.email)) {
       throw new Error("This admin is managed by ADMIN_EMAILS. Remove the address from the Convex deployment env instead.");
     }
+    if (args.isAdmin) {
+      const memberships = await ctx.db
+        .query("memberships")
+        .withIndex("by_user", (q) => q.eq("userId", target._id))
+        .collect();
+      const hasHousehold = memberships.some((membership) => membership.deletedAt === undefined);
+      if (hasHousehold) {
+        throw new Error("App administrators must be dedicated accounts with no household memberships");
+      }
+    }
     if (!args.isAdmin) {
       await assertNotLastAdmin(
         ctx,

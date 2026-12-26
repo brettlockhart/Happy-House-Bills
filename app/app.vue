@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, provide, ref, watch } from "vue";
-import { useConvexClient } from "convex-vue";
+import { useConvexClient, useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import AuthForm from "~/components/AuthForm.vue";
 import NotificationToast from "~/components/NotificationToast.vue";
@@ -30,6 +30,11 @@ const isLoaded = computed(
   () => !(sessionState as { value?: { isPending?: boolean } }).value?.isPending,
 );
 const orgExists = ref<boolean | null>(null);
+const adminStatusQuery = useConvexQuery(api.admin.getAdminStatus, () => ({}));
+const isAppAdmin = computed(() => {
+  const status = adminStatusQuery.data.value as { isAdmin?: boolean } | undefined;
+  return Boolean(status?.isAdmin);
+});
 
 function configureConvexAuth() {
   configureConvexAuthClient({
@@ -86,6 +91,22 @@ watch(
       if (typeof window !== "undefined" && window.location.pathname !== "/onboard") {
         window.location.href = "/onboard";
       }
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  [isAppAdmin, () => route.path, isLoaded, session],
+  () => {
+    if (
+      typeof window === "undefined" ||
+      !isLoaded.value ||
+      !session.value?.emailVerified ||
+      !isAppAdmin.value
+    ) return;
+    if (route.path !== "/int/aa" && route.path !== "/verify-email") {
+      window.location.replace("/int/aa");
     }
   },
   { immediate: true },

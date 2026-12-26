@@ -2,6 +2,8 @@ import { createClient, type GenericCtx } from "@convex-dev/better-auth";
 import { convex, crossDomain } from "@convex-dev/better-auth/plugins";
 import { betterAuth } from "better-auth/minimal";
 import { twoFactor } from "better-auth/plugins/two-factor";
+import { username } from "better-auth/plugins/username";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import authConfig from "./auth.config";
 import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
@@ -127,8 +129,28 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
         });
       },
     },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-in/email") return;
+        const body = ctx.body as { email?: unknown } | undefined;
+        const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+        if (!email) return;
+        const found = await ctx.context.internalAdapter.findUserByEmail(email);
+        const accountUsername = (found?.user as { username?: string | null } | undefined)?.username;
+        if (accountUsername) {
+          throw new APIError("BAD_REQUEST", {
+            message: "Use your username to sign in.",
+          });
+        }
+      }),
+    },
     plugins: [
       twoFactor({ issuer: "TallyDuo" }),
+      username({
+        minUsernameLength: 6,
+        maxUsernameLength: 24,
+        usernameValidator: (value) => /^[a-zA-Z0-9]+$/.test(value),
+      }),
       crossDomain({ siteUrl }),
       convex({ authConfig }),
     ],

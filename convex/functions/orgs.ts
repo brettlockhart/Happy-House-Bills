@@ -6,6 +6,7 @@ import { renderInviteEmail, checkSensitiveOpRateLimit } from "./email";
 import { getBypassIdentity, isDevBypassEnabled } from "../devBypass";
 import {
   assertActiveAndVerifiedUser,
+  assertNotAppAdminAccount,
   findBetterAuthUserByEmail,
   findLegacyAuthUserByEmail,
   getBetterAuthUserById,
@@ -1078,6 +1079,7 @@ export const acceptInviteDb = internalMutation({
     if (!emailVerified) {
       throw new Error("Please verify your email address before accepting this invite");
     }
+    await assertNotAppAdminAccount(ctx, args.userId);
     if (email.trim().toLowerCase() !== invite.email.trim().toLowerCase()) {
       if (managedInvite) {
         await ctx.db.patch(managedInvite._id, {

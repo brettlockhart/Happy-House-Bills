@@ -4,6 +4,7 @@ const createAuthClientMock = vi.fn();
 const convexClientPlugin = vi.fn(() => ({ plugin: "convex" }));
 const crossDomainClientPlugin = vi.fn(() => ({ plugin: "cross-domain" }));
 const twoFactorClientPlugin = vi.fn(() => ({ plugin: "two-factor" }));
+const usernameClientPlugin = vi.fn(() => ({ plugin: "username" }));
 
 vi.mock("better-auth/vue", () => ({
   createAuthClient: createAuthClientMock,
@@ -16,6 +17,7 @@ vi.mock("@convex-dev/better-auth/client/plugins", () => ({
 
 vi.mock("better-auth/client/plugins", () => ({
   twoFactorClient: twoFactorClientPlugin,
+  usernameClient: usernameClientPlugin,
 }));
 
 describe("app auth client factory", () => {
@@ -31,9 +33,10 @@ describe("app auth client factory", () => {
     expect(convexClientPlugin).toHaveBeenCalledTimes(1);
     expect(crossDomainClientPlugin).toHaveBeenCalledTimes(1);
     expect(twoFactorClientPlugin).toHaveBeenCalledTimes(1);
+    expect(usernameClientPlugin).toHaveBeenCalledTimes(1);
     expect(createAuthClientMock).toHaveBeenCalledWith({
       baseURL: "https://marvelous-sparrow-497.convex.site",
-      plugins: [{ plugin: "convex" }, { plugin: "cross-domain" }, { plugin: "two-factor" }],
+      plugins: [{ plugin: "convex" }, { plugin: "cross-domain" }, { plugin: "two-factor" }, { plugin: "username" }],
     });
   });
 
@@ -55,7 +58,7 @@ describe("app auth client factory", () => {
     const result = plugin();
     expect(createAuthClientMock).toHaveBeenCalledWith({
       baseURL: "https://marvelous-sparrow-497.convex.site",
-      plugins: [{ plugin: "convex" }, { plugin: "cross-domain" }, { plugin: "two-factor" }],
+      plugins: [{ plugin: "convex" }, { plugin: "cross-domain" }, { plugin: "two-factor" }, { plugin: "username" }],
     });
     expect(result.provide.authClient).toEqual({ mockClient: "provided" });
   });

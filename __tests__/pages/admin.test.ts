@@ -10,7 +10,8 @@ import { mount, flushPromises } from "@vue/test-utils";
 const mockIsSignedIn = ref(true);
 const mockSignOut = vi.fn();
 const mockAuthClient = {
-  signIn: { email: vi.fn() },
+  signIn: { email: vi.fn(), username: vi.fn() },
+  updateUser: vi.fn(),
   twoFactor: {
     enable: vi.fn(),
     verifyTotp: vi.fn(),
@@ -133,7 +134,7 @@ function setupMockQuery(overrides?: {
     lockTimeMinutes: 15,
   };
   const abuseAlerts = overrides?.abuseAlerts ?? [];
-  const adminStatus = overrides?.adminStatus ?? { authenticated: true, isAdmin: true, email: "admin@example.com", emailVerified: true, twoFactorEnabled: true, twoFactorSetupRequired: false };
+  const adminStatus = overrides?.adminStatus ?? { authenticated: true, isAdmin: true, email: "admin@example.com", emailVerified: true, twoFactorEnabled: true, twoFactorSetupRequired: false, username: "adminops", usernameSetupRequired: false };
   const auditLogs = overrides?.auditLogs ?? [];
 
   mockQuery.mockImplementation((fnRef: { _name: string }) => {
@@ -699,7 +700,7 @@ describe("admin.vue — last admin guard", () => {
     mockQuery.mockImplementation((fnRef: { _name: string }) => {
       switch (fnRef._name) {
         case "admin/getStats": return Promise.resolve({ totalUsers: 2, verifiedUsers: 2, usersWith2FA: 1, totalSessions: 1, activeSessions: 1, adminCount: 1 });
-        case "admin/getAdminStatus": return Promise.resolve({ authenticated: true, isAdmin: true, email: "admin@example.com", emailVerified: true, twoFactorEnabled: true, twoFactorSetupRequired: false });
+        case "admin/getAdminStatus": return Promise.resolve({ authenticated: true, isAdmin: true, email: "admin@example.com", emailVerified: true, twoFactorEnabled: true, twoFactorSetupRequired: false, username: "adminops", usernameSetupRequired: false });
     case "admin/listAuditLog": return Promise.resolve([]);
     case "admin/getUserDetail": return Promise.resolve(null);
     case "admin/listUsers": return Promise.resolve([
@@ -889,7 +890,7 @@ describe("admin.vue — no Refresh buttons", () => {
 
 function defaultMockQuery(fnRef: { _name: string }) {
   switch (fnRef._name) {
-    case "admin/getAdminStatus": return Promise.resolve({ authenticated: true, isAdmin: true, email: "admin@example.com", emailVerified: true, twoFactorEnabled: true, twoFactorSetupRequired: false });
+    case "admin/getAdminStatus": return Promise.resolve({ authenticated: true, isAdmin: true, email: "admin@example.com", emailVerified: true, twoFactorEnabled: true, twoFactorSetupRequired: false, username: "adminops", usernameSetupRequired: false });
     case "admin/listAuditLog": return Promise.resolve([]);
     case "admin/getUserDetail": return Promise.resolve(null);
     case "admin/listUsers": return Promise.resolve([
@@ -1207,5 +1208,56 @@ describe("admin.vue — report and audit export", () => {
     const wrapper = await mountAdmin();
     await switchTab(wrapper, "Audit");
     expect(wrapper.findAll("button").some((button) => button.text().trim() === "Export CSV")).toBe(true);
+  });
+});
+
+describe("admin.vue — username-based admin login", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockIsSignedIn.value = true;
+    mockAuthClient.signIn.username.mockResolvedValue({ data: {}, error: null });
+    mockAuthClient.updateUser.mockResolvedValue({ data: {}, error: null });
+    setupMockQuery();
+  });
+
+  it("prompts a new admin to choose a username before 2FA enrolment", async () => {
+    setupMockQuery({
+      adminStatus: {
+        authenticated: true,
+        isAdmin: true,
+        email: "admin@example.com",
+        emailVerified: true,
+        twoFactorEnabled: false,
+        twoFactorSetupRequired: true,
+        username: null,
+        usernameSetupRequired: true,
+      },
+    });
+    const wrapper = await mountAdmin();
+    expect(wrapper.text()).toContain("Choose your admin username");
+    const input = wrapper.find("#admin-username-setup");
+    (input.element as HTMLInputElement).value = "ops7f3k9";
+    input.element.dispatchEvent(new Event("input", { bubbles: true }));
+    wrapper.find("form").element.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(mockAuthClient.updateUser).toHaveBeenCalledWith({ username: "ops7f3k9" });
+  });
+
+  it("signs in with username through the username endpoint when no email is entered", async () => {
+    mockIsSignedIn.value = false;
+    const wrapper = await mountAdmin();
+    const username = wrapper.find("#admin-login-email");
+    (username.element as HTMLInputElement).value = "adminops";
+    username.element.dispatchEvent(new Event("input", { bubbles: true }));
+    const password = wrapper.find("#admin-login-password");
+    (password.element as HTMLInputElement).value = "StrongPass1!";
+    password.element.dispatchEvent(new Event("input", { bubbles: true }));
+    wrapper.find("form").element.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(mockAuthClient.signIn.username).toHaveBeenCalledWith({
+      username: "adminops",
+      password: "StrongPass1!",
+    });
+    expect(mockAuthClient.signIn.email).not.toHaveBeenCalled();
   });
 });
