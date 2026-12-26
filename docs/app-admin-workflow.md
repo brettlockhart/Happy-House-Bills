@@ -37,8 +37,9 @@ break-glass allowlisting; terminal bootstrap grants the admin role directly via 
    ```
    It validates email/username, creates the Better Auth identity with an unusable random password,
    sets the username and `userProfiles` `{ role: "admin", status: "active", mustChangePassword: true }`,
-   sends a one-time setup (password reset) email plus verification email via Resend, and audits it.
-3. Click the setup link and set your own password. The password-change hook marks the email
+   sends a verification email via Resend (the random password is never shared), and audits it.
+3. Click the verification link first. Better Auth `afterEmailVerification` then sends the one-time
+   setup (password reset) email. Set your own password; the password-change hook marks the email
    verified and clears `mustChangePassword`.
 4. Sign in at `https://tallyduo.com/int/aa` with **username + your new password**.
 5. The gate enforces **2FA enrolment** (TOTP URI/secret + backup codes).

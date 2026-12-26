@@ -151,6 +151,20 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
     emailVerification: {
       sendOnSignUp: true,
       autoSignInAfterVerification: true,
+      afterEmailVerification: async (user) => {
+        const runAction = (ctxWithDb as {
+          runAction?: (ref: unknown, args: unknown) => Promise<unknown>;
+        }).runAction;
+        if (typeof runAction !== "function") return;
+        try {
+          await runAction(internal.admin.sendAdminSetupLinkInternal, {
+            userId: user.id,
+            email: user.email,
+          });
+        } catch {
+          // Setup link delivery can be retried by the admin via password reset.
+        }
+      },
       sendVerificationEmail: async ({ user, token }) => {
         const verifyUrl = `${siteUrl}/verify-email?token=${encodeURIComponent(token)}`;
         const safeVerifyUrl = escapeHtml(verifyUrl);

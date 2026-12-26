@@ -664,6 +664,23 @@ export const completeAdminSetupInternal = internalMutation({
   },
 });
 
+export const sendAdminSetupLinkInternal = internalAction({
+  args: { userId: v.string(), email: v.string() },
+  handler: async (ctx, args) => {
+    const profile = (await ctx.runQuery(internal.admin.getInternalProfile, {
+      userId: args.userId,
+    })) as UserProfile | null;
+    if (!profile || profile.role !== "admin" || profile.mustChangePassword !== true) {
+      return { sent: false };
+    }
+    const { auth } = await authComponent.getAuth(createAuth, ctx);
+    await auth.api.requestPasswordReset({
+      body: { email: args.email, redirectTo: `${adminSiteUrl()}/reset-password` },
+    });
+    return { sent: true };
+  },
+});
+
 export const bootstrapAdmin = internalAction({
   args: { email: v.string(), username: v.string() },
   handler: async (ctx, args) => {
@@ -701,29 +718,13 @@ export const bootstrapAdmin = internalAction({
       displayUsername: rawUsername,
     });
     await ctx.runMutation(internal.admin.finalizeBootstrapAdminInternal, { userId, email });
-    try {
-      await auth.api.requestPasswordReset({
-        body: { email, redirectTo: `${adminSiteUrl()}/reset-password` },
-      });
-    } catch {
-      await ctx.runMutation(internal.admin.recordAdminAuditInternal, {
-        adminUserId: "system",
-        adminEmail: "system",
-        action: "bootstrapAdmin",
-        targetUserId: userId,
-        targetEmail: email,
-        summary: `Created admin ${email} but setup email failed`,
-        outcome: "failed",
-      });
-      throw new Error("Admin created but the setup email could not be sent. Use the password-reset link flow for this account.");
-    }
     await ctx.runMutation(internal.admin.recordAdminAuditInternal, {
       adminUserId: "system",
       adminEmail: "system",
       action: "bootstrapAdmin",
       targetUserId: userId,
       targetEmail: email,
-      summary: `Bootstrapped admin ${email} (username ${normalizedUsername})`,
+      summary: `Bootstrapped admin ${email} (username ${normalizedUsername}); verification email sent, setup link follows verification`,
       afterState: JSON.stringify({ username: normalizedUsername, email }),
       outcome: "completed",
     });
