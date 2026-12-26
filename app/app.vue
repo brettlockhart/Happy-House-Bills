@@ -62,6 +62,10 @@ watch(
       orgExists.value = null;
       return;
     }
+    if (isAppAdmin.value) {
+      orgExists.value = false;
+      return;
+    }
 
     if (!ONBOARDING_ENABLED) {
       orgExists.value = true;
@@ -105,7 +109,7 @@ watch(
       !session.value?.emailVerified ||
       !isAppAdmin.value
     ) return;
-    if (route.path !== "/int/aa" && route.path !== "/verify-email") {
+    if (route.path !== "/int/aa" && route.path !== "/verify-email" && route.path !== "/reset-password") {
       window.location.replace("/int/aa");
     }
   },

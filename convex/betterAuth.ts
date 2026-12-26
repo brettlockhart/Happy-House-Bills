@@ -71,6 +71,7 @@ async function logBetterAuthSecurityEvent(
 }
 
 export const createAuth = (ctx: GenericCtx<DataModel>) => {
+  const ctxWithDb = ctx;
   const siteUrl = requireHttpUrl("SITE_URL", requireEnv("SITE_URL"));
   const secret = requireEnv("BETTER_AUTH_SECRET");
   const baseURL = requireHttpUrl("CONVEX_SITE_URL", requireEnv("CONVEX_SITE_URL"));
@@ -91,6 +92,7 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
       max: 100,
       customRules: {
         "/sign-in/email": { window: 60, max: 5 },
+        "/sign-in/username": { window: 60, max: 5 },
         "/two-factor/verify-totp": { window: 60, max: 5 },
         "/two-factor/verify-backup-code": { window: 60, max: 5 },
       },
@@ -137,9 +139,22 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
         if (!email) return;
         const found = await ctx.context.internalAdapter.findUserByEmail(email);
         const accountUsername = (found?.user as { username?: string | null } | undefined)?.username;
-        if (accountUsername) {
+        if (!accountUsername) return;
+        const runQuery = (ctxWithDb as {
+          runQuery?: (ref: unknown, args: unknown) => Promise<unknown>;
+        }).runQuery;
+        if (typeof runQuery !== "function") return;
+        let adminAccount = false;
+        try {
+          adminAccount = Boolean(
+            await runQuery(internal.profileQueries.isAppAdminEmail, { email }),
+          );
+        } catch {
+          adminAccount = false;
+        }
+        if (adminAccount) {
           throw new APIError("BAD_REQUEST", {
-            message: "Use your username to sign in.",
+            message: "Invalid email or password",
           });
         }
       }),
@@ -149,6 +164,7 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
       username({
         minUsernameLength: 6,
         maxUsernameLength: 24,
+        immutableUsername: true,
         usernameValidator: (value) => /^[a-zA-Z0-9]+$/.test(value),
       }),
       crossDomain({ siteUrl }),

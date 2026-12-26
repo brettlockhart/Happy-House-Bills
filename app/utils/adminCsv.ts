@@ -22,7 +22,7 @@ export function csvEscape(value: unknown): string {
       : value instanceof Date
         ? value.toISOString()
         : String(value);
-  if (/^[=+\-@\t\r]/.test(text)) {
+  if (/^[\s]*[=+\-@]/.test(text) || /^[\t\r\n]/.test(text)) {
     text = `'${text}`;
   }
   if (/[",\r\n\t]/.test(text)) {
@@ -76,11 +76,12 @@ export interface AuditCsvRow {
   summary: string;
   beforeState?: string | null;
   afterState?: string | null;
+  outcome?: string | null;
 }
 
 export function buildAuditCsv(rows: AuditCsvRow[]): string {
   const lines = [
-    "createdAt,adminEmail,action,targetEmail,targetUserId,summary,beforeState,afterState",
+    "createdAt,adminEmail,action,targetEmail,targetUserId,summary,beforeState,afterState,outcome",
   ];
   for (const row of rows) {
     lines.push(
@@ -93,6 +94,7 @@ export function buildAuditCsv(rows: AuditCsvRow[]): string {
         row.summary,
         row.beforeState ?? "",
         row.afterState ?? "",
+        row.outcome ?? "completed",
       ]
         .map(csvEscape)
         .join(","),

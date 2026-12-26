@@ -142,6 +142,7 @@ interface AuditLogRow {
   summary: string;
   beforeState: string | null;
   afterState: string | null;
+  outcome?: string;
   createdAt: number;
 }
 
@@ -1930,7 +1931,14 @@ const ocrAbuseAlertsEnriched = computed(() => {
               <tr v-for="entry in filteredAuditLogs" :key="entry._id">
                 <td class="admin-table__date">{{ formatDate(entry.createdAt) }}</td>
                 <td class="admin-table__email">{{ entry.adminEmail }}</td>
-                <td><Badge variant="muted" :label="entry.action" /></td>
+                <td>
+                  <Badge variant="muted" :label="entry.action" />
+                  <Badge
+                    v-if="entry.outcome && entry.outcome !== 'completed'"
+                    :variant="entry.outcome === 'failed' ? 'danger' : 'warn'"
+                    :label="entry.outcome"
+                  />
+                </td>
                 <td class="admin-table__email">
                   {{ entry.targetEmail || entry.targetUserId || "—" }}
                 </td>

@@ -74,7 +74,7 @@ describe("admin CSV export", () => {
     ]);
     const [header, row] = csv.trim().split("\r\n");
     expect(header).toBe(
-      "createdAt,adminEmail,action,targetEmail,targetUserId,summary,beforeState,afterState",
+      "createdAt,adminEmail,action,targetEmail,targetUserId,summary,beforeState,afterState,outcome",
     );
     expect(row).toContain("2026-01-02T10:00:00.000Z,admin@example.com,purgeUser,gone@example.com,u1,");
     expect(row).toContain('"{""status"":""archived""}"');

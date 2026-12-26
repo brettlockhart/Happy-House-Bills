@@ -15,7 +15,7 @@ Records cross-cutting maintenance work that does not belong to a single implemen
 ## 26-December-2026 — Dedicated app admin accounts and username login
 
 - Enabled Better Auth `username` plugin (`usernameClient` on the client): app admins choose a unique 6-24 alphanumeric username at `/int/aa` before 2FA enrolment; admin sign-in uses username + password + TOTP, while the sign-in field still accepts a bootstrap email only for an admin without a username.
-- Added a Better Auth `hooks.before` guard for `/sign-in/email`: once an account has a username, email/password sign-in is rejected with “Use your username to sign in.” Email remains for verification, recovery, `ADMIN_EMAILS` allowlisting and transactional/admin notifications.
+- Added a Better Auth `hooks.before` guard for `/sign-in/email`: once an account has a username, email/password sign-in is rejected with a generic invalid-credentials error Email remains for verification, recovery, `ADMIN_EMAILS` allowlisting and transactional/admin notifications.
 - Enforced dedicated-admin separation server-side: `requireAuthenticatedUser`, `requireAuthenticatedOrg`, `requireAuthenticatedOrgFor`, `createOrg` and invite acceptance reject app-admin accounts; `setUserAdmin` refuses to promote a user who still has an active household membership.
 - App.vue redirects signed-in app admins away from household pages to `/int/aa`; `getAdminStatus` now reports `username` and `usernameSetupRequired`.
 - Tests updated/added for username sign-in, username setup gate, client plugin wiring, admin household-feature denial and promotion guard. Targeted suites: 110 + 151 passed; lint/typechecks clean.

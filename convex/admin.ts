@@ -300,6 +300,8 @@ export const getAdminStatus = query({
       emailVerified: user.emailVerified === true,
       twoFactorEnabled,
       twoFactorSetupRequired: isAdmin && !twoFactorEnabled,
+      username: user.username ?? null,
+      usernameSetupRequired: isAdmin && !(user.username ?? "").trim(),
     };
   },
 });
@@ -689,6 +691,9 @@ export const createUser = action({
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
       throw new Error("Invalid email address");
     }
+    if (isAdminEmailInAllowlist(email)) {
+      throw new Error("Use the ADMIN_EMAILS allowlist rather than creating an allowlisted admin email as a test user");
+    }
     if (args.password.length < 8) {
       throw new Error("Password must be at least 8 characters");
     }
@@ -877,6 +882,7 @@ export const resetUserTwoFactor = mutation({
       throw new Error("Use account settings to change your own two-factor authentication");
     }
     const target = await getTargetUser(ctx, args.userId);
+    assertNotEnvManagedAdmin(target);
     if (target.twoFactorEnabled !== true) {
       throw new Error("Two-factor authentication is not enabled for this user");
     }
@@ -1075,7 +1081,9 @@ export const setUserAdmin = mutation({
         .query("memberships")
         .withIndex("by_user", (q) => q.eq("userId", target._id))
         .collect();
-      const hasHousehold = memberships.some((membership) => membership.deletedAt === undefined);
+      const hasHousehold = memberships.some(
+        (membership) => membership.status === "active" && membership.deletedAt === undefined,
+      );
       if (hasHousehold) {
         throw new Error("App administrators must be dedicated accounts with no household memberships");
       }

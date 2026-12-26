@@ -225,6 +225,7 @@ export const createOrg = mutation({
     const orgId = identity?.subject ?? bypassIdentity?.orgId ?? userId;
     if (!bypassIdentity) {
       await assertActiveAndVerifiedUser(ctx, userId);
+      await assertNotAppAdminAccount(ctx, userId);
     }
 
     const name = args.name?.trim() ?? "";
