@@ -144,14 +144,12 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
           runQuery?: (ref: unknown, args: unknown) => Promise<unknown>;
         }).runQuery;
         if (typeof runQuery !== "function") return;
-        let adminAccount = false;
-        try {
-          adminAccount = Boolean(
-            await runQuery(internal.profileQueries.isAppAdminEmail, { email }),
-          );
-        } catch {
-          adminAccount = false;
-        }
+        const adminAccount = await runQuery(
+          internal.profileQueries.isAppAdminEmail,
+          { email },
+        )
+          .then(Boolean)
+          .catch(() => true);
         if (adminAccount) {
           throw new APIError("BAD_REQUEST", {
             message: "Invalid email or password",
