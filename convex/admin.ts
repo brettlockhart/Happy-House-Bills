@@ -1,7 +1,7 @@
 import { query, mutation, action, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
+import { components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
   deleteBetterAuthSessionById,
@@ -729,6 +729,58 @@ export const bootstrapAdmin = internalAction({
       outcome: "completed",
     });
     return { success: true, userId, email, username: normalizedUsername };
+  },
+});
+
+// --- Terminal-only admin removal (reset bootstrap) ---
+
+export const removeAdminProfileAndLegacyInternal = internalMutation({
+  args: { userId: v.string(), email: v.string() },
+  handler: async (ctx, args) => {
+    await cleanupLegacyUserRows(ctx, args.email);
+    await deleteProfileRow(ctx, args.userId);
+  },
+});
+
+export const removeAdminAccount = internalAction({
+  args: { email: v.string() },
+  handler: async (ctx, args) => {
+    const email = args.email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      throw new Error("Invalid email address");
+    }
+    const user = (await ctx.runQuery(internal.admin.findUserByEmailInternal, {
+      email,
+    })) as BetterAuthUser | null;
+    if (!user) {
+      return { success: false, message: "No account found for this email" };
+    }
+    await deleteBetterAuthUser(ctx, user._id);
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const result = (await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
+        input: {
+          model: "verification",
+          where: [{ field: "identifier", value: email }],
+        },
+        paginationOpts: { numItems: 100, cursor: null },
+      })) as { count?: number } | undefined;
+      const removed = typeof result?.count === "number" ? result.count : 0;
+      if (removed === 0) break;
+    }
+    await ctx.runMutation(internal.admin.removeAdminProfileAndLegacyInternal, {
+      userId: user._id,
+      email,
+    });
+    await ctx.runMutation(internal.admin.recordAdminAuditInternal, {
+      adminUserId: "system",
+      adminEmail: "system",
+      action: "removeAdminAccount",
+      targetUserId: user._id,
+      targetEmail: email,
+      summary: `Removed admin account ${email} for clean bootstrap`,
+      outcome: "completed",
+    });
+    return { success: true, userId: user._id, email };
   },
 });
 

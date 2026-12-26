@@ -187,7 +187,7 @@ export async function findBetterAuthUserByEmail(
   try {
     const user = await runQuery(components.betterAuth.adapter.findOne, {
       model: "user",
-      where: [{ field: "email", value: normalized, mode: "insensitive" }],
+      where: [{ field: "email", value: normalized }],
     });
     return isBetterAuthUser(user) ? user : null;
   } catch {
