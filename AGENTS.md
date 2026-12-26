@@ -34,7 +34,11 @@ Workflow, review gates, documentation lifecycle and code conventions are defined
   bootstrap admins; admins can add test users via `admin.createUser` (Better Auth `signUpEmail`),
   list/revoke sessions, disable, delete or purge users, manage subscription metadata and view the
   Audit tab. The Admins tab lists app-level admins separately from the Users tab (non-admin
-  accounts). Never leave admin endpoints open under a bypass.
+  accounts). App admins choose a unique alphanumeric username at `/int/aa` and sign in with
+  username + password + TOTP; email sign-in is rejected once a username exists. App-admin accounts
+  are dedicated and blocked from household features/memberships. See
+  [`docs/APP_ADMIN_WORKFLOW.md`](docs/APP_ADMIN_WORKFLOW.md) for the full bootstrap, sign-in,
+  promotion, recovery and audit workflow. Never leave admin endpoints open under a bypass.
 - **Invites and legacy flows:** all invites use the Better Auth-aware `orgs.invite` /
   `orgs.acceptInvite` path with verified, email-bound atomic acceptance; legacy
   `teams.createInvite` / `teams.acceptTeamInvite` paths were removed. `orgs.listPendingInvites`
