@@ -159,9 +159,10 @@ async function handleSubmit() {
     }
 
     lastResult.value = result;
-    if (!result.emailVerified && !showVerify.value) {
+    if (!result.emailVerified) {
       currentSession.value = { sessionToken: result.sessionToken, email: result.email };
       showVerify.value = true;
+      return;
     }
     emit("authenticated", result);
   } catch (e: unknown) {

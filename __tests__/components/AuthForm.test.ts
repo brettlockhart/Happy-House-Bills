@@ -52,7 +52,7 @@ describe("AuthForm flows", () => {
     mockAuthClient.requestPasswordReset.mockResolvedValue({ data: {}, error: null });
   });
 
-  it("signs up with Better Auth, shows verification guidance and emits authenticated", async () => {
+  it("signs up with Better Auth and shows verification guidance without emitting authenticated until verified", async () => {
     mockAuthClient.signUp.email.mockResolvedValue({
       data: { user: { id: "u1", email: "new@example.com", name: "New User", emailVerified: false } },
       error: null,
@@ -70,10 +70,7 @@ describe("AuthForm flows", () => {
     });
     expect(wrapper.text()).toContain("Check your email");
     expect(wrapper.text()).toContain("new@example.com");
-    expect(wrapper.emitted("authenticated")?.[0]?.[0]).toMatchObject({
-      email: "new@example.com",
-      emailVerified: false,
-    });
+    expect(wrapper.emitted("authenticated")).toBeUndefined();
   });
 
   it("preserves an invite token through sign-up and verification resend", async () => {
