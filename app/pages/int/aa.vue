@@ -1106,6 +1106,7 @@ function userActionItems(user: UserRow) {
   }> = [];
 
   items.push({ label: "View details", action: () => openUserDetail(user) });
+  items.push({ label: "Edit subscription", action: () => handleEditSubscription(user) });
 
   if (!user.emailVerified) {
     items.push({ label: "Verify Email", action: () => handleVerifyEmail(user._id) });
@@ -1692,42 +1693,42 @@ const ocrAbuseAlertsEnriched = computed(() => {
             No app admins match {{ activeFilterSearchLabel(adminsSearch) }}.
             <span class="admin-empty__hint">Try a different search term or clear the filters.</span>
           </div>
-          <table v-else class="admin-table">
+          <table v-else class="admin-table admin-table--responsive">
             <thead>
               <tr>
                 <th>Email</th>
                 <th>Name</th>
-                <th>Verified</th>
-                <th>2FA</th>
+                <th class="admin-col-secondary">Verified</th>
+                <th class="admin-col-secondary">2FA</th>
                 <th>Access</th>
                 <th>Status</th>
-                <th>Created</th>
+                <th class="admin-col-secondary">Created</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="user in filteredAdmins" :key="user._id">
-                <td class="admin-table__email">{{ user.email }}</td>
-                <td>{{ user.fullName || user.firstName || '-' }}</td>
-                <td>
+                <td class="admin-table__email" data-label="Email">{{ user.email }}</td>
+                <td data-label="Name">{{ user.fullName || user.firstName || '-' }}</td>
+                <td class="admin-col-secondary" data-label="Verified">
                   <Badge :variant="user.emailVerified ? 'ok' : 'warn'" :label="user.emailVerified ? 'Yes' : 'No'" />
                 </td>
-                <td>
+                <td class="admin-col-secondary" data-label="2FA">
                   <Badge :variant="user.has2FA ? 'ok' : 'warn'" :label="user.has2FA ? 'On' : 'Off'" />
                 </td>
-                <td>
+                <td data-label="Access">
                   <Badge
                     :variant="user.adminSource === 'env' || user.adminSource === 'both' ? 'warn' : 'muted'"
                     :label="adminSourceLabel(user.adminSource)"
                   />
                 </td>
-                <td>
+                <td data-label="Status">
                   <Badge :variant="userStatusBadgeVariant(user.userStatus)" :label="userStatusText(user.userStatus)" />
                 </td>
-                <td class="admin-table__date">{{ formatDate(user.createdAt) }}</td>
+                <td class="admin-table__date admin-col-secondary" data-label="Created">{{ formatDate(user.createdAt) }}</td>
                 <td class="admin-table__actions">
                   <button
-                    class="hhb-btn hhb-btn--secondary hhb-btn--sm"
+                    class="hhb-btn hhb-btn--secondary hhb-btn--sm admin-action-subscription"
                     :aria-label="`Edit subscription for ${user.email}`"
                     @click="handleEditSubscription(user)"
                   >
@@ -1839,35 +1840,35 @@ const ocrAbuseAlertsEnriched = computed(() => {
             No app users match {{ activeFilterSearchLabel(usersSearch) }}.
             <span class="admin-empty__hint">Try a different search term or clear the filters.</span>
           </div>
-          <table v-else class="admin-table">
+          <table v-else class="admin-table admin-table--responsive">
             <thead>
               <tr>
                 <th>Email</th>
                 <th>Name</th>
-                <th>Verified</th>
-                <th>2FA</th>
+                <th class="admin-col-secondary">Verified</th>
+                <th class="admin-col-secondary">2FA</th>
                 <th>Status</th>
-                <th>Created</th>
+                <th class="admin-col-secondary">Created</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="user in filteredUsers" :key="user._id">
-                <td class="admin-table__email">{{ user.email }}</td>
-                <td>{{ user.fullName || user.firstName || '-' }}</td>
-                <td>
+                <td class="admin-table__email" data-label="Email">{{ user.email }}</td>
+                <td data-label="Name">{{ user.fullName || user.firstName || '-' }}</td>
+                <td class="admin-col-secondary" data-label="Verified">
                   <Badge :variant="user.emailVerified ? 'ok' : 'warn'" :label="user.emailVerified ? 'Yes' : 'No'" />
                 </td>
-                <td>
+                <td class="admin-col-secondary" data-label="2FA">
                   <Badge :variant="user.has2FA ? 'ok' : 'muted'" :label="user.has2FA ? 'On' : 'Off'" />
                 </td>
-                <td>
+                <td data-label="Status">
                   <Badge :variant="userStatusBadgeVariant(user.userStatus)" :label="userStatusText(user.userStatus)" />
                 </td>
-                <td class="admin-table__date">{{ formatDate(user.createdAt) }}</td>
+                <td class="admin-table__date admin-col-secondary" data-label="Created">{{ formatDate(user.createdAt) }}</td>
                 <td class="admin-table__actions">
                   <button
-                    class="hhb-btn hhb-btn--secondary hhb-btn--sm"
+                    class="hhb-btn hhb-btn--secondary hhb-btn--sm admin-action-subscription"
                     :aria-label="`Edit subscription for ${user.email}`"
                     @click="handleEditSubscription(user)"
                   >
@@ -2744,17 +2745,13 @@ const ocrAbuseAlertsEnriched = computed(() => {
 
 .admin-main__inner {
   width: 100%;
-  max-width: 1200px;
+  max-width: var(--hhb-content-width-wide, 1200px);
   margin: 0 auto;
 }
 
 .admin-page-header {
   padding: 0;
   margin: 0 0 var(--hhb-space-5);
-}
-
-.admin-tab-panel {
-  overflow-x: auto;
 }
 
 .admin-content {
@@ -3124,6 +3121,93 @@ const ocrAbuseAlertsEnriched = computed(() => {
   align-items: center;
   gap: var(--hhb-space-2);
   flex-wrap: wrap;
+}
+
+.admin-table__email {
+  overflow-wrap: anywhere;
+}
+
+.admin-table {
+  table-layout: auto;
+}
+
+.admin-table td,
+.admin-table th {
+  vertical-align: middle;
+}
+
+@media (max-width: 1000px) {
+  .admin-col-secondary {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-table--responsive thead {
+    display: none;
+  }
+
+  .admin-table--responsive,
+  .admin-table--responsive tbody,
+  .admin-table--responsive tr,
+  .admin-table--responsive td {
+    display: block;
+    width: 100%;
+  }
+
+  .admin-table--responsive tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--hhb-space-3);
+  }
+
+  .admin-table--responsive tr {
+    padding: var(--hhb-space-3);
+    border: 1px solid var(--hhb-color-border);
+    border-radius: var(--hhb-radius-lg);
+    background: var(--hhb-color-bg-elevated);
+    box-shadow: var(--hhb-shadow-sm);
+  }
+
+  .admin-table--responsive tr:hover {
+    background: var(--hhb-color-bg-elevated);
+  }
+
+  .admin-table--responsive td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--hhb-space-3);
+    padding: 0.35rem 0;
+    border-bottom: none;
+    text-align: right;
+  }
+
+  .admin-table--responsive td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    text-align: left;
+    font-size: var(--hhb-text-xs);
+    font-weight: var(--hhb-font-semibold);
+    color: var(--hhb-color-text-muted);
+  }
+
+  .admin-table--responsive td.admin-table__actions {
+    justify-content: flex-end;
+    padding-top: var(--hhb-space-2);
+    margin-top: var(--hhb-space-2);
+    border-top: 1px solid var(--hhb-color-border);
+    flex-wrap: wrap;
+  }
+
+  .admin-table--responsive td.admin-table__actions::before {
+    content: "Actions";
+    margin-right: auto;
+  }
+
+  .admin-action-subscription {
+    display: none;
+  }
 }
 
 .admin-empty {

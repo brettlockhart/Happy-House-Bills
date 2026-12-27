@@ -32,6 +32,7 @@ function handleItem(item: ActionMenuItem) {
     :offset="8"
     role="menu"
     :aria-label="props.label || 'Actions'"
+    teleport
     panel-class="action-menu__list hhb-flyout--menu"
   >
     <template #trigger="{ open: isOpen, panelId }">
