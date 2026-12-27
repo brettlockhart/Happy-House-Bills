@@ -14,6 +14,7 @@ import OcrGrantModal from "~/components/OcrGrantModal.vue";
 import Badge from "~/components/Badge.vue";
 import ToastContainer from "~/components/ToastContainer.vue";
 import Icon from "~/components/Icon.vue";
+import AppTabs from "~/components/AppTabs.vue";
 
 interface SystemHealth {
   status: "healthy" | "degraded";
@@ -690,10 +691,6 @@ const tabs = [
   { id: "health", label: "System Health", icon: "activity", description: "Database, storage and service diagnostics." },
 ] as const;
 
-const activeTabDefinition = computed(
-  () => tabs.find((tab) => tab.id === activeTab.value) ?? tabs[0],
-);
-
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -1250,10 +1247,14 @@ const ocrAbuseAlertsEnriched = computed(() => {
         <span class="admin-badge">Admin console</span>
       </div>
       <div class="admin-topbar__actions">
-        <span v-if="isSignedIn" class="admin-topbar__identity">
-          {{ adminStatus?.username || adminStatus?.email || "Restricted" }}
+        <span
+          v-if="isSignedIn"
+          class="admin-topbar__identity"
+          :title="`Signed in as ${adminStatus?.username || adminStatus?.email || 'admin'}`"
+        >
+          Signed in as <strong>{{ adminStatus?.username || adminStatus?.email || "admin" }}</strong>
         </span>
-        <NuxtLink to="/" class="admin-topbar__link">Public app</NuxtLink>
+        <NuxtLink v-if="!isSignedIn" to="/" class="admin-topbar__link">Public app</NuxtLink>
         <button
           v-if="isSignedIn"
           type="button"
@@ -1265,27 +1266,6 @@ const ocrAbuseAlertsEnriched = computed(() => {
       </div>
     </header>
     <div class="admin-body">
-      <aside v-if="adminConsoleReady" class="admin-sidebar" aria-label="Admin sections">
-        <div class="admin-sidebar__heading">Administration</div>
-        <nav class="admin-sidebar__nav">
-          <button
-            v-for="tab in tabs"
-            :key="tab.id"
-            type="button"
-            class="admin-nav__item"
-            :class="{ 'is-active': activeTab === tab.id }"
-            :aria-current="activeTab === tab.id ? 'page' : undefined"
-            @click="activeTab = tab.id"
-          >
-            <span class="admin-nav__icon" aria-hidden="true"><Icon :name="tab.icon" :size="18" /></span>
-            <span class="admin-nav__label">{{ tab.label }}</span>
-          </button>
-        </nav>
-        <div class="admin-sidebar__footer">
-          <span class="admin-sidebar__env">Internal operations</span>
-          <span class="admin-sidebar__hint">All actions are audited.</span>
-        </div>
-      </aside>
       <main class="admin-main">
         <div class="admin-main__inner">
 
@@ -1535,14 +1515,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
           Dismiss
         </button>
       </div>
-      <header class="hhb-page-header admin-page-header">
-        <div class="hhb-page-header__nav">
-          <div>
-            <h1>{{ activeTabDefinition.label }}</h1>
-            <p class="hhb-page-subtitle">{{ activeTabDefinition.description }}</p>
-          </div>
-        </div>
-      </header>
+      <AppTabs v-model="activeTab" :tabs="tabs" aria-label="Admin sections" />
 
       <!-- Overview tab -->
       <div v-if="activeTab === 'overview'" role="tabpanel" class="admin-tab-panel">
@@ -2771,7 +2744,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
 
 .admin-main__inner {
   width: 100%;
-  max-width: 900px;
+  max-width: 1200px;
   margin: 0 auto;
 }
 
