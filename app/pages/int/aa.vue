@@ -14,7 +14,6 @@ import OcrGrantModal from "~/components/OcrGrantModal.vue";
 import Badge from "~/components/Badge.vue";
 import ToastContainer from "~/components/ToastContainer.vue";
 import Icon from "~/components/Icon.vue";
-import AppTabs from "~/components/AppTabs.vue";
 
 interface SystemHealth {
   status: "healthy" | "degraded";
@@ -681,15 +680,19 @@ const filteredAuditLogs = computed(() => {
 });
 
 const tabs = [
-  { id: "overview", label: "Overview" },
-  { id: "admins", label: "Admins" },
-  { id: "users", label: "Users" },
-  { id: "audit", label: "Audit" },
-  { id: "security", label: "Security" },
-  { id: "ocr", label: "OCR" },
-  { id: "settings", label: "Settings" },
-  { id: "health", label: "System Health" },
+  { id: "overview", label: "Overview", icon: "layout-grid", description: "Platform health, key metrics and quick actions." },
+  { id: "admins", label: "Admins", icon: "users", description: "Dedicated app-level administrator accounts." },
+  { id: "users", label: "Users", icon: "user", description: "Household user accounts, subscriptions and support tools." },
+  { id: "audit", label: "Audit", icon: "list", description: "Immutable record of every app-admin action." },
+  { id: "security", label: "Security", icon: "shield", description: "Authentication activity, lockouts and resets." },
+  { id: "ocr", label: "OCR", icon: "camera", description: "Receipt OCR usage and monthly quota overrides." },
+  { id: "settings", label: "Settings", icon: "settings", description: "Password policy and admin console configuration." },
+  { id: "health", label: "System Health", icon: "activity", description: "Database, storage and service diagnostics." },
 ] as const;
+
+const activeTabDefinition = computed(
+  () => tabs.find((tab) => tab.id === activeTab.value) ?? tabs[0],
+);
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -1237,12 +1240,54 @@ const ocrAbuseAlertsEnriched = computed(() => {
 </script>
 
 <template>
-  <div class="hhb-page">
-    <header class="hhb-page-header">
-      <div class="hhb-page-header__nav">
-        <h1>Admin</h1>
+  <div class="admin-shell" :class="{ 'admin-shell--console': adminConsoleReady }">
+    <header class="admin-topbar">
+      <div class="admin-topbar__brand">
+        <NuxtLink to="/int/aa" class="admin-brand" aria-label="TallyDuo Admin home">
+          <span class="admin-brand__mark" aria-hidden="true"><Icon name="brand" :size="20" /></span>
+          <span class="admin-brand__name">TallyDuo</span>
+        </NuxtLink>
+        <span class="admin-badge">Admin console</span>
+      </div>
+      <div class="admin-topbar__actions">
+        <span v-if="isSignedIn" class="admin-topbar__identity">
+          {{ adminStatus?.username || adminStatus?.email || "Restricted" }}
+        </span>
+        <NuxtLink to="/" class="admin-topbar__link">Public app</NuxtLink>
+        <button
+          v-if="isSignedIn"
+          type="button"
+          class="admin-topbar__link"
+          @click="signOut()"
+        >
+          Sign out
+        </button>
       </div>
     </header>
+    <div class="admin-body">
+      <aside v-if="adminConsoleReady" class="admin-sidebar" aria-label="Admin sections">
+        <div class="admin-sidebar__heading">Administration</div>
+        <nav class="admin-sidebar__nav">
+          <button
+            v-for="tab in tabs"
+            :key="tab.id"
+            type="button"
+            class="admin-nav__item"
+            :class="{ 'is-active': activeTab === tab.id }"
+            :aria-current="activeTab === tab.id ? 'page' : undefined"
+            @click="activeTab = tab.id"
+          >
+            <span class="admin-nav__icon" aria-hidden="true"><Icon :name="tab.icon" :size="18" /></span>
+            <span class="admin-nav__label">{{ tab.label }}</span>
+          </button>
+        </nav>
+        <div class="admin-sidebar__footer">
+          <span class="admin-sidebar__env">Internal operations</span>
+          <span class="admin-sidebar__hint">All actions are audited.</span>
+        </div>
+      </aside>
+      <main class="admin-main">
+        <div class="admin-main__inner">
 
     <!-- Dedicated admin sign-in gate -->
     <div v-if="showAdminSignInGate" class="admin-gate">
@@ -1490,8 +1535,14 @@ const ocrAbuseAlertsEnriched = computed(() => {
           Dismiss
         </button>
       </div>
-      <!-- Tab navigation -->
-      <AppTabs v-model="activeTab" :tabs="tabs" aria-label="Admin sections" />
+      <header class="hhb-page-header admin-page-header">
+        <div class="hhb-page-header__nav">
+          <div>
+            <h1>{{ activeTabDefinition.label }}</h1>
+            <p class="hhb-page-subtitle">{{ activeTabDefinition.description }}</p>
+          </div>
+        </div>
+      </header>
 
       <!-- Overview tab -->
       <div v-if="activeTab === 'overview'" role="tabpanel" class="admin-tab-panel">
@@ -2496,10 +2547,306 @@ const ocrAbuseAlertsEnriched = computed(() => {
 
     <!-- Toast notifications -->
     <ToastContainer />
+        </div>
+      </main>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.admin-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--hhb-color-bg-alt);
+  color: var(--hhb-color-text);
+  font-family: var(--hhb-font-sans);
+}
+
+.admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--hhb-z-sticky);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hhb-space-4);
+  min-height: 3.75rem;
+  padding: 0 var(--hhb-space-5);
+  background: linear-gradient(90deg, #221c1b 0%, #2c2221 55%, #3a1d25 100%);
+  color: #fff;
+  border-bottom: 2px solid var(--hhb-color-primary);
+  box-shadow: var(--hhb-shadow-md);
+}
+
+.admin-topbar__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-3);
+  min-width: 0;
+}
+
+.admin-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  color: #fff;
+  text-decoration: none;
+  font-weight: var(--hhb-font-bold);
+  font-size: var(--hhb-text-lg);
+}
+
+.admin-brand:hover { text-decoration: none; }
+
+.admin-brand__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--hhb-radius);
+  background: linear-gradient(135deg, var(--hhb-color-primary-light), var(--hhb-color-primary-dark));
+  color: #fff;
+}
+
+.admin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.6rem;
+  border-radius: var(--hhb-radius-full);
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #FFD7DD;
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-semibold);
+  letter-spacing: var(--hhb-letter-wide);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.admin-topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-4);
+  min-width: 0;
+}
+
+.admin-topbar__identity {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--hhb-text-sm);
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.admin-topbar__link {
+  color: #fff;
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  text-decoration: none;
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--hhb-radius);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+}
+
+.admin-topbar__link:hover {
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.admin-topbar__link:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.admin-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: flex-start;
+}
+
+.admin-sidebar {
+  position: sticky;
+  top: 3.75rem;
+  flex: 0 0 15rem;
+  width: 15rem;
+  min-height: calc(100vh - 3.75rem);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-3);
+  padding: var(--hhb-space-4) var(--hhb-space-3);
+  background: var(--hhb-color-bg-elevated);
+  border-right: 1px solid var(--hhb-color-border);
+}
+
+.admin-sidebar__heading {
+  padding: 0 var(--hhb-space-2);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--hhb-letter-wide);
+  color: var(--hhb-color-text-muted);
+}
+
+.admin-sidebar__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.admin-nav__item {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  width: 100%;
+  padding: 0.55rem var(--hhb-space-3);
+  border: 1px solid transparent;
+  border-left: 3px solid transparent;
+  border-radius: var(--hhb-radius);
+  background: transparent;
+  color: var(--hhb-color-sidebar-text);
+  font-family: inherit;
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-medium);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--hhb-transition), color var(--hhb-transition);
+}
+
+.admin-nav__item:hover {
+  background: var(--hhb-color-bg-alt);
+  color: var(--hhb-color-text);
+}
+
+.admin-nav__item.is-active {
+  background: var(--hhb-color-primary-subtle);
+  border-left-color: var(--hhb-color-primary);
+  color: var(--hhb-color-primary-dark);
+  font-weight: var(--hhb-font-semibold);
+}
+
+.admin-nav__item:focus-visible {
+  outline: 2px solid var(--hhb-color-primary);
+  outline-offset: 2px;
+}
+
+.admin-nav__icon {
+  display: inline-flex;
+  color: var(--hhb-color-sidebar-icon);
+}
+
+.admin-nav__item.is-active .admin-nav__icon {
+  color: var(--hhb-color-primary);
+}
+
+.admin-sidebar__footer {
+  margin-top: auto;
+  padding: var(--hhb-space-3) var(--hhb-space-2) 0;
+  border-top: 1px solid var(--hhb-color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.admin-sidebar__env {
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-semibold);
+  color: var(--hhb-color-text-secondary);
+}
+
+.admin-sidebar__hint {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
+}
+
+.admin-main {
+  flex: 1;
+  min-width: 0;
+  padding: var(--hhb-space-6);
+}
+
+.admin-main__inner {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.admin-page-header {
+  padding: 0;
+  margin: 0 0 var(--hhb-space-5);
+}
+
+.admin-tab-panel {
+  overflow-x: auto;
+}
+
+.admin-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-5);
+}
+
+@media (max-width: 900px) {
+  .admin-topbar {
+    padding: 0 var(--hhb-space-3);
+    gap: var(--hhb-space-2);
+  }
+
+  .admin-topbar__identity,
+  .admin-badge {
+    display: none;
+  }
+
+  .admin-body {
+    flex-direction: column;
+  }
+
+  .admin-sidebar {
+    position: static;
+    width: 100%;
+    flex: 0 0 auto;
+    min-height: 0;
+    padding: var(--hhb-space-2) var(--hhb-space-3);
+    border-right: none;
+    border-bottom: 1px solid var(--hhb-color-border);
+    flex-direction: row;
+    align-items: center;
+    gap: var(--hhb-space-2);
+    overflow-x: auto;
+  }
+
+  .admin-sidebar__heading,
+  .admin-sidebar__footer {
+    display: none;
+  }
+
+  .admin-sidebar__nav {
+    flex-direction: row;
+    gap: var(--hhb-space-1);
+  }
+
+  .admin-nav__item {
+    width: auto;
+    white-space: nowrap;
+    border-left: none;
+    border-bottom: 3px solid transparent;
+    border-radius: var(--hhb-radius) var(--hhb-radius) 0 0;
+  }
+
+  .admin-nav__item.is-active {
+    border-left-color: transparent;
+    border-bottom-color: var(--hhb-color-primary);
+  }
+
+  .admin-main {
+    padding: var(--hhb-space-4) var(--hhb-space-3);
+  }
+}
+
 .admin-gate {
   display: flex;
   justify-content: center;
