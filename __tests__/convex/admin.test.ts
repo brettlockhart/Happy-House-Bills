@@ -52,6 +52,9 @@ vi.mock("../../convex/_generated/api", () => ({
       completeAdminAuditInternal: "internal.admin.completeAdminAuditInternal",
       consumeAdminEmailRateLimit: "internal.admin.consumeAdminEmailRateLimit",
       consumeAdminUsernameRateLimit: "internal.admin.consumeAdminUsernameRateLimit",
+      findUserByEmailInternal: "internal.admin.findUserByEmailInternal",
+      isUsernameTakenInternal: "internal.admin.isUsernameTakenInternal",
+      finalizeBootstrapAdminInternal: "internal.admin.finalizeBootstrapAdminInternal",
     },
     functions: {
       adminNotifications: {
@@ -258,6 +261,8 @@ function makeCtx(state: State, options?: { identity?: { subject: string; session
     if (ref === "internal.admin.getInternalProfile") {
       return state.profiles.find((profile) => profile.userId === args.userId) ?? null;
     }
+    if (ref === "internal.admin.findUserByEmailInternal") return null;
+    if (ref === "internal.admin.isUsernameTakenInternal") return false;
     if (ref === "internal.admin.listInternalProfiles") return state.profiles.slice();
     return null;
   });
@@ -268,6 +273,19 @@ function makeCtx(state: State, options?: { identity?: { subject: string; session
       const id = `audit_${state.adminAuditLog.length + 1}`;
       state.adminAuditLog.push({ _id: id, ...args });
       return id;
+    }
+    if (ref === "internal.admin.finalizeBootstrapAdminInternal") {
+      state.profiles.push({
+        _id: `profile_${state.profiles.length + 1}`,
+        userId: args.userId,
+        email: args.email,
+        role: "admin",
+        status: "active",
+        mustChangePassword: true,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      return {};
     }
     if (ref === "internal.admin.completeAdminAuditInternal") {
       const row = state.adminAuditLog.find((entry) => entry._id === args.auditId);
@@ -1253,5 +1271,78 @@ describe("admin dedicated separation guard", () => {
     await expect(
       setUserAdmin.handler(ctx as never, { userId: "user_2", isAdmin: true }),
     ).rejects.toThrow("App administrators must be dedicated accounts with no household memberships");
+  });
+});
+
+describe("terminal admin bootstrap", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("ADMIN_EMAILS", "");
+    signUpEmailMock.mockResolvedValue({ user: { id: "user_new" } });
+    requestPasswordResetMock.mockResolvedValue({});
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("creates the admin identity, profile and audit entry without sending a setup email yet", async () => {
+    const state = makeState();
+    const ctx = makeCtx(state);
+    const actionCtx = {
+      auth: ctx.auth,
+      runQuery: ctx.runQuery,
+      runMutation: ctx.runMutation,
+    };
+    const { bootstrapAdmin } = await loadAdmin();
+    const result = await bootstrapAdmin.handler(actionCtx as never, {
+      email: "New.Admin@Example.com",
+      username: "Ops7F3K9",
+    });
+    expect(result).toEqual({
+      success: true,
+      userId: "user_new",
+      email: "new.admin@example.com",
+      username: "ops7f3k9",
+    });
+    expect(signUpEmailMock).toHaveBeenCalledTimes(1);
+    expect(requestPasswordResetMock).not.toHaveBeenCalled();
+    expect(state.profiles[0]).toMatchObject({
+      userId: "user_new",
+      email: "new.admin@example.com",
+      role: "admin",
+      mustChangePassword: true,
+    });
+    expect(state.adminAuditLog[0]).toMatchObject({
+      action: "bootstrapAdmin",
+      targetEmail: "new.admin@example.com",
+      outcome: "completed",
+    });
+  });
+
+  it("rejects invalid usernames before creating an account", async () => {
+    const ctx = makeCtx(makeState());
+    const actionCtx = { auth: ctx.auth, runQuery: ctx.runQuery, runMutation: ctx.runMutation };
+    const { bootstrapAdmin } = await loadAdmin();
+    await expect(
+      bootstrapAdmin.handler(actionCtx as never, {
+        email: "new.admin@example.com",
+        username: "bad name!",
+      }),
+    ).rejects.toThrow("Username must be 6-24 letters or numbers");
+    expect(signUpEmailMock).not.toHaveBeenCalled();
+  });
+
+  it("clears the pending setup flag and verifies email once a password is set", async () => {
+    const state = makeState({
+      profiles: [
+        { _id: "p1", userId: "admin_1", email: "admin@example.com", role: "admin", status: "active", mustChangePassword: true, createdAt: 1, updatedAt: 1 },
+      ],
+    });
+    const ctx = makeCtx(state);
+    const { completeAdminSetupInternal } = await loadAdmin();
+    await completeAdminSetupInternal.handler(ctx as never, { userId: "admin_1" });
+    expect(state.profiles[0].mustChangePassword).toBe(false);
+    expect(state.users[0].emailVerified).toBe(true);
   });
 });

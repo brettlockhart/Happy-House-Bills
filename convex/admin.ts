@@ -103,6 +103,28 @@ function buildAuditDoc(
   return doc;
 }
 
+async function recordAdminAccessDenied(
+  ctx: AnyAdminCtx,
+  subject: string | undefined,
+  email: string | null | undefined,
+  reason: string,
+): Promise<void> {
+  const db = (ctx as { db?: { insert?: unknown } }).db;
+  if (!db || typeof db.insert !== "function") return;
+  try {
+    await (ctx as MutationCtx).db.insert("adminAuditLog", {
+      adminUserId: subject ?? "unknown",
+      adminEmail: email ?? "unknown",
+      action: "adminAccessDenied",
+      summary: reason,
+      outcome: "failed",
+      createdAt: Date.now(),
+    });
+  } catch {
+    // Never mask the original authorization error.
+  }
+}
+
 async function writeAdminAudit(
   ctx: MutationCtx,
   actor: { userId: string; email: string },
@@ -258,31 +280,38 @@ async function requireAdmin(
   const identity = await ctx.auth.getUserIdentity();
   const subject = identity?.subject;
   if (!subject) {
+    await recordAdminAccessDenied(ctx, subject, null, "Admin request without identity");
     throw new Error("Unauthorized — admin access required");
   }
 
   const user = await getBetterAuthUserById(ctx, subject);
   if (!user) {
+    await recordAdminAccessDenied(ctx, subject, null, "Admin access requires a Better Auth user");
     throw new Error("Unauthorized — admin access requires a Better Auth user");
   }
   if (user.emailVerified !== true) {
+    await recordAdminAccessDenied(ctx, subject, user.email, "Admin email must be verified");
     throw new Error("Unauthorized — admin email must be verified");
   }
 
   const profile = await readProfile(ctx, user._id);
   if (profile?.status === "disabled" || profile?.status === "archived") {
+    await recordAdminAccessDenied(ctx, subject, user.email, "Admin account is disabled");
     throw new Error("Unauthorized — admin account is disabled");
   }
   if (profile?.mustChangePassword === true) {
+    await recordAdminAccessDenied(ctx, subject, user.email, "Admin password setup is not complete");
     throw new Error("Unauthorized — admin password setup is not complete");
   }
 
   const isAdmin =
     isAdminEmailInAllowlist(user.email) || profile?.role === "admin";
   if (!isAdmin) {
+    await recordAdminAccessDenied(ctx, subject, user.email, "Non-admin tried to access admin endpoint");
     throw new Error("Unauthorized — admin access required");
   }
   if (options?.require2fa !== false && user.twoFactorEnabled !== true) {
+    await recordAdminAccessDenied(ctx, subject, user.email, "Admin 2FA is not enabled");
     throw new Error("Unauthorized — two-factor authentication is required for admin access");
   }
 
@@ -296,8 +325,13 @@ async function requireAdmin(
 
   await requireValidAdminSession(ctx, caller);
 
-  if (options?.destructive) {
-    await requireFreshAdminSession(ctx, caller);
+  try {
+    if (options?.destructive) {
+      await requireFreshAdminSession(ctx, caller);
+    }
+  } catch (error) {
+    await recordAdminAccessDenied(ctx, caller.userId, caller.email, (error as Error).message);
+    throw error;
   }
 
   return caller;

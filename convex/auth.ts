@@ -115,7 +115,6 @@ async function loadActiveMemberships(
 
 export async function requireAuthenticatedUser(
   ctx: AuthContextLike,
-  sessionToken?: string,
 ): Promise<{ userId: string }> {
   const identity = await ctx.auth.getUserIdentity();
   if (identity?.subject) {
@@ -124,20 +123,6 @@ export async function requireAuthenticatedUser(
     });
     await assertNotAppAdminAccount(ctx, identity.subject);
     return { userId: identity.subject };
-  }
-
-  if (sessionToken && ctx.db) {
-    const session = await ctx.db
-      .query("authSessions")
-      .withIndex("by_token", (q) => q.eq("token", sessionToken))
-      .first();
-    if (session && session.expiresAt > Date.now()) {
-      await assertActiveAndVerifiedUser(ctx, session.userId, {
-        requireResolved: true,
-      });
-      await assertNotAppAdminAccount(ctx, session.userId);
-      return { userId: session.userId };
-    }
   }
 
   const bypass = getBypassAuth();
@@ -149,7 +134,6 @@ export async function requireAuthenticatedUser(
 export async function requireAuthenticatedOrg(
   ctx: AuthContextLike,
   bypass?: boolean,
-  sessionToken?: string,
 ): Promise<{ userId: string; orgId: string }> {
   let userId: string | null = null;
   let requireResolved = false;
@@ -157,17 +141,6 @@ export async function requireAuthenticatedOrg(
   if (identity?.subject) {
     userId = identity.subject;
     requireResolved = hasProviderIdentity(identity);
-  }
-
-  if (!userId && sessionToken && ctx.db) {
-    const session = await ctx.db
-      .query("authSessions")
-      .withIndex("by_token", (q) => q.eq("token", sessionToken))
-      .first();
-    if (session && session.expiresAt > Date.now()) {
-      userId = session.userId;
-      requireResolved = true;
-    }
   }
 
   const envBypass = getBypassAuth();
