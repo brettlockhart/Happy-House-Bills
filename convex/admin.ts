@@ -687,14 +687,6 @@ export const completeAdminSetupInternal = internalMutation({
       await ctx.db.patch(profile._id, { mustChangePassword: false, updatedAt: Date.now() });
     }
     await updateBetterAuthUser(ctx, args.userId, { emailVerified: true });
-    if (profile?.email) {
-      await ctx.db.insert("authSecurityEvents", {
-        type: "password_changed",
-        email: profile.email,
-        userId: args.userId,
-        createdAt: Date.now(),
-      });
-    }
   },
 });
 

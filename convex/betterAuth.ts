@@ -132,6 +132,25 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: true,
+      onPasswordReset: async ({ user }) => {
+        await logBetterAuthSecurityEvent(ctxWithDb, {
+          type: "password_changed",
+          email: user.email,
+          userId: user.id,
+        });
+        const runMutation = (ctxWithDb as {
+          runMutation?: (ref: unknown, args: unknown) => Promise<unknown>;
+        }).runMutation;
+        if (typeof runMutation === "function") {
+          try {
+            await runMutation(internal.admin.completeAdminSetupInternal, {
+              userId: user.id,
+            });
+          } catch {
+            // Best effort; admin setup completion is retried on the next reset.
+          }
+        }
+      },
       sendResetPassword: async ({ user, token }) => {
         await logBetterAuthSecurityEvent(ctx, {
           type: "password_reset_request",

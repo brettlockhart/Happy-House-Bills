@@ -691,7 +691,7 @@ function formatBytes(bytes: number): string {
 const mutationError = ref<string | null>(null);
 const accessDenied = computed(() => {
   if (!isSignedIn.value) return true;
-  if (showAdminTwoFactorSetupGate.value || showAdminUsernameSetupGate.value) return false;
+  if (showAdminTwoFactorSetupGate.value || showAdminUsernameSetupGate.value || showAdminPasswordSetupGate.value) return false;
   if (adminStatus.value && !adminStatus.value.isAdmin) return true;
   const messages = [
     usersQuery.error.value?.message,
@@ -1335,6 +1335,18 @@ const ocrAbuseAlertsEnriched = computed(() => {
           <span class="hhb-skeleton hhb-skeleton--sm" style="max-width: 4rem" />
           <span class="hhb-skeleton hhb-skeleton--sm" style="max-width: 6rem" />
         </div>
+      </div>
+    </div>
+
+    <!-- Admin password setup incomplete -->
+    <div v-else-if="showAdminPasswordSetupGate" class="admin-gate">
+      <div class="admin-gate__card">
+        <h2 class="admin-gate__title">Finish your admin setup</h2>
+        <p class="admin-gate__desc">
+          Use the one-time setup link sent to your email to set your admin password, then sign in again.
+        </p>
+        <a href="/reset-password" class="hhb-btn hhb-btn--primary admin-gate__submit">Open setup page</a>
+        <button type="button" class="hhb-btn hhb-btn--secondary admin-gate__link" @click="signOut()">Sign out</button>
       </div>
     </div>
 
