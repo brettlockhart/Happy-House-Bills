@@ -195,6 +195,7 @@ interface AdminStatus {
   twoFactorSetupRequired: boolean;
   username?: string | null;
   usernameSetupRequired?: boolean;
+  passwordSetupRequired?: boolean;
 }
 
 const emptyArgs = () => ({});
@@ -489,11 +490,18 @@ const showAdminUsernameSetupGate = computed(
     adminStatus.value?.isAdmin === true &&
     adminStatus.value?.usernameSetupRequired === true,
 );
+const showAdminPasswordSetupGate = computed(
+  () =>
+    adminStatusReady.value &&
+    adminStatus.value?.isAdmin === true &&
+    adminStatus.value?.passwordSetupRequired === true,
+);
 const showAdminTwoFactorSetupGate = computed(
   () =>
     adminStatusReady.value &&
     adminStatus.value?.isAdmin === true &&
     !showAdminUsernameSetupGate.value &&
+    !showAdminPasswordSetupGate.value &&
     !adminTwoFactorEnabled.value,
 );
 const adminConsoleReady = computed(
@@ -501,6 +509,7 @@ const adminConsoleReady = computed(
     adminStatusReady.value &&
     adminStatus.value?.isAdmin === true &&
     !showAdminUsernameSetupGate.value &&
+    !showAdminPasswordSetupGate.value &&
     adminTwoFactorEnabled.value,
 );
 
