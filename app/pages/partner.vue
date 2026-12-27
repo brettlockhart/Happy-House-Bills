@@ -906,6 +906,20 @@ const myTotalAmount = computed(() => {
   .partner-invite-form .hhb-input {
     min-width: 0;
   }
+  .partner-card {
+    flex-wrap: wrap;
+  }
+  .partner-card__info {
+    min-width: 0;
+  }
+  .partner-card__name,
+  .member-row__name {
+    overflow-wrap: anywhere;
+  }
+  .member-row__info {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
   .summary-grid {
     grid-template-columns: 1fr;
   }
@@ -925,15 +939,30 @@ const myTotalAmount = computed(() => {
     flex-direction: column;
     align-items: stretch;
   }
+  .category-split-row__name {
+    min-width: 0;
+  }
+  .category-split-row__slider {
+    width: 100%;
+  }
   .category-split-row__value {
     text-align: left;
     min-width: 0;
+    white-space: normal;
   }
   .partner-invite-link__row {
     flex-direction: column;
   }
+  .partner-invite-link__row .hhb-btn {
+    width: 100%;
+  }
   .partner-pending__actions {
     flex-direction: column;
+    width: 100%;
+  }
+  .partner-pending__actions .hhb-input,
+  .partner-pending__actions .hhb-btn {
+    width: 100%;
   }
 }
 </style>

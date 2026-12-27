@@ -658,12 +658,20 @@ async function handleQuickCategorise(category: Category) {
 }
 @media (max-width: 640px) {
   .hhb-entry__row {
+    flex-wrap: wrap;
     padding: var(--hhb-space-3) var(--hhb-space-3);
     gap: var(--hhb-space-2);
   }
   .hhb-entry__avatar {
     width: 2rem;
     height: 2rem;
+  }
+  .hhb-entry__topline,
+  .hhb-entry__meta {
+    flex-wrap: wrap;
+  }
+  .hhb-entry-type {
+    white-space: normal;
   }
   .hhb-entries {
     font-size: var(--hhb-text-sm);

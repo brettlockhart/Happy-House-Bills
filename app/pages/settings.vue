@@ -1453,7 +1453,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
           No audit log entries yet.
         </div>
         <div v-else class="audit-table-wrap">
-          <table class="audit-table">
+          <table class="audit-table audit-table--responsive">
             <thead>
               <tr>
                 <th>Date</th>
@@ -1467,10 +1467,10 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
                 v-for="(log, idx) in (auditLogs as Array<Record<string, unknown>>)"
                 :key="idx"
               >
-                <td class="audit-table__date">{{ formatAuditTimestamp(log.createdAt) }}</td>
-                <td class="audit-table__action">{{ formatAuditAction(log.action) }}</td>
-                <td class="audit-table__user">{{ log.userId }}</td>
-                <td class="audit-table__resource">{{ log.resource ?? '—' }}</td>
+                <td class="audit-table__date" data-label="Date">{{ formatAuditTimestamp(log.createdAt) }}</td>
+                <td class="audit-table__action" data-label="Action">{{ formatAuditAction(log.action) }}</td>
+                <td class="audit-table__user" data-label="User">{{ log.userId }}</td>
+                <td class="audit-table__resource" data-label="Resource">{{ log.resource ?? '—' }}</td>
               </tr>
             </tbody>
           </table>
@@ -1973,6 +1973,70 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
   .settings-form,
   .delete-confirm {
     max-width: 100%;
+  }
+
+  .settings-row {
+    flex-wrap: wrap;
+  }
+
+  .settings-export-code-input {
+    width: 100%;
+  }
+
+  .settings-password-actions {
+    justify-content: flex-start;
+  }
+
+  .audit-table-wrap {
+    overflow-x: visible;
+  }
+
+  .audit-table--responsive thead {
+    display: none;
+  }
+
+  .audit-table--responsive,
+  .audit-table--responsive tbody,
+  .audit-table--responsive tr,
+  .audit-table--responsive td {
+    display: block;
+    width: 100%;
+  }
+
+  .audit-table--responsive tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--hhb-space-2);
+  }
+
+  .audit-table--responsive tr {
+    padding: var(--hhb-space-3);
+    border: 1px solid var(--hhb-color-border);
+    border-radius: var(--hhb-radius);
+    background: var(--hhb-color-bg-elevated);
+  }
+
+  .audit-table--responsive td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--hhb-space-3);
+    padding: 0.3rem 0;
+    border-bottom: none;
+    text-align: right;
+    word-break: break-word;
+  }
+
+  .audit-table--responsive td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    text-align: left;
+    font-size: var(--hhb-text-xs);
+    font-weight: var(--hhb-font-semibold);
+    color: var(--hhb-color-text-muted);
+  }
+
+  .audit-table__date {
+    white-space: normal;
   }
 }
 

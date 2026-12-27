@@ -268,8 +268,10 @@ async function handleCancel() {
 
 .billing-plan-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
+  gap: var(--hhb-space-2);
 }
 
 .billing-plan-name {
@@ -277,6 +279,7 @@ async function handleCancel() {
   font-weight: var(--hhb-font-bold);
   margin: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--hhb-space-3);
   color: var(--hhb-color-text);
@@ -432,16 +435,36 @@ async function handleCancel() {
   font-size: var(--hhb-text-sm);
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
+  .billing-plan-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .billing-storage-label {
+    flex-wrap: wrap;
+    gap: var(--hhb-space-1);
+  }
+
   .billing-upgrade-actions {
     flex-direction: column;
     align-items: stretch;
   }
+
   .billing-price {
     text-align: center;
   }
+
+  .billing-upgrade-actions .hhb-btn {
+    width: 100%;
+  }
+
   .billing-manage-actions {
     flex-direction: column;
+  }
+
+  .billing-manage-actions .hhb-btn {
+    width: 100%;
   }
 }
 </style>
