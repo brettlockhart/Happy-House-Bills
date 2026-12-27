@@ -6,6 +6,7 @@ import { useAuth } from "~/composables/useAuth";
 import { useAuthClient } from "~/composables/useAuthClient";
 import { useToast } from "~/composables/useToast";
 import { buildAuditCsv, buildUsersCsv, downloadCsv } from "~/utils/adminCsv";
+import { totpQrDataUri } from "~/utils/totpQr";
 import ConfirmDialog from "~/components/ConfirmDialog.vue";
 import Modal from "~/components/Modal.vue";
 import ActionMenu from "~/components/ActionMenu.vue";
@@ -326,6 +327,9 @@ const twoFactorSetupCode = ref("");
 const twoFactorSetupLoading = ref(false);
 const twoFactorSetupError = ref<string | null>(null);
 const twoFactorSetupComplete = ref(false);
+const twoFactorQrDataUri = computed(() =>
+  twoFactorSetupData.value ? totpQrDataUri(twoFactorSetupData.value.totpURI) : null,
+);
 const usernameSetupValue = ref("");
 const usernameSetupLoading = ref(false);
 const usernameSetupError = ref<string | null>(null);
@@ -1404,6 +1408,13 @@ const ocrAbuseAlertsEnriched = computed(() => {
           <p class="admin-gate__desc">
             Add this account to your authenticator app using the URI below, then confirm with a code.
           </p>
+          <div
+            v-if="twoFactorQrDataUri"
+            class="admin-gate__qr"
+            role="img"
+            aria-label="QR code for authenticator setup"
+            :style="{ backgroundImage: `url(${twoFactorQrDataUri})` }"
+          />
           <code class="admin-gate__uri">{{ twoFactorSetupData.totpURI }}</code>
           <div v-if="twoFactorSetupData.backupCodes.length" class="admin-gate__backup">
             <h3 class="admin-gate__subtitle">Backup codes</h3>
@@ -2540,6 +2551,19 @@ const ocrAbuseAlertsEnriched = computed(() => {
   display: flex;
   flex-direction: column;
   gap: var(--hhb-space-3);
+}
+
+.admin-gate__qr {
+  width: 12rem;
+  height: 12rem;
+  max-width: 100%;
+  margin: 0 auto;
+  background-color: #fff;
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
 }
 
 .admin-gate__uri {

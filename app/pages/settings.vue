@@ -453,6 +453,7 @@ const {
   isTwoFactorEnabled,
   showTwoFactorSetup,
   setupData: twoFactorSetupData,
+  qrDataUri: twoFactorQrDataUri,
   password: twoFactorPassword,
   code: twoFactorCode,
   setupLoading: twoFactorSetupLoading,
@@ -1266,6 +1267,13 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
                 <p class="hhb-setting-section__desc">
                   Add this account to your authenticator app using the URI below, then confirm with a code.
                 </p>
+                <div
+                  v-if="twoFactorQrDataUri"
+                  class="settings-2fa-qr"
+                  role="img"
+                  aria-label="QR code for authenticator setup"
+                  :style="{ backgroundImage: `url(${twoFactorQrDataUri})` }"
+                />
                 <code class="settings-2fa-uri">{{ twoFactorSetupData.totpURI }}</code>
                 <div v-if="twoFactorSetupData.backupCodes.length" class="settings-2fa-backup">
                   <h3 class="hhb-setting-section__subtitle">Backup codes</h3>
@@ -1972,6 +1980,18 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
   font-size: var(--hhb-text-sm);
   font-weight: var(--hhb-font-medium);
   color: var(--hhb-color-text-secondary);
+}
+
+.settings-2fa-qr {
+  width: 12rem;
+  height: 12rem;
+  max-width: 100%;
+  background-color: #fff;
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
 }
 
 .settings-2fa-uri {

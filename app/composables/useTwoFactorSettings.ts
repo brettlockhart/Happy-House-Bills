@@ -1,4 +1,5 @@
 import { computed, ref, type Ref } from "vue";
+import { totpQrDataUri } from "~/utils/totpQr";
 
 interface TwoFactorResult {
   data?: unknown;
@@ -23,6 +24,9 @@ export function useTwoFactorSettings(
   );
   const showTwoFactorSetup = ref(false);
   const setupData = ref<{ totpURI: string; backupCodes: string[] } | null>(null);
+  const qrDataUri = computed(() =>
+    setupData.value ? totpQrDataUri(setupData.value.totpURI) : null,
+  );
   const password = ref("");
   const code = ref("");
   const setupLoading = ref(false);
@@ -114,6 +118,7 @@ export function useTwoFactorSettings(
     isTwoFactorEnabled,
     showTwoFactorSetup,
     setupData,
+    qrDataUri,
     password,
     code,
     setupLoading,
