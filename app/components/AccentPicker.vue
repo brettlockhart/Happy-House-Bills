@@ -12,9 +12,11 @@ const props = withDefaults(defineProps<{
   modelValue: string | null;
   inheritLabel?: string;
   inheritHint?: string;
+  disabled?: boolean;
 }>(), {
   inheritLabel: "Use default",
   inheritHint: "Inherit the household accent.",
+  disabled: false,
 });
 
 const emit = defineEmits<{
@@ -71,6 +73,7 @@ function onColorInput(event: Event) {
         :class="{ 'is-selected': !selected }"
         :aria-pressed="!selected"
         :title="inheritHint"
+        :disabled="props.disabled"
         @click="selectInherit"
       >
         <span class="accent-picker__swatch accent-picker__swatch--inherit" aria-hidden="true" />
@@ -85,6 +88,7 @@ function onColorInput(event: Event) {
         :aria-pressed="selected === preset.hex"
         :aria-label="preset.name"
         :title="preset.name"
+        :disabled="props.disabled"
         @click="selectPreset(preset.hex)"
       >
         <span class="accent-picker__swatch" :style="{ backgroundColor: preset.hex }" aria-hidden="true" />
@@ -99,6 +103,7 @@ function onColorInput(event: Event) {
         type="color"
         class="accent-picker__color"
         :value="selected ?? '#C82F4B'"
+        :disabled="props.disabled"
         aria-label="Choose custom accent colour"
         @input="onColorInput"
       >
@@ -108,10 +113,11 @@ function onColorInput(event: Event) {
         class="hhb-input accent-picker__hex"
         placeholder="#C82F4B"
         maxlength="7"
+        :disabled="props.disabled"
         aria-label="Custom accent hex colour"
         @change="applyCustomHex"
       >
-      <button type="button" class="hhb-btn hhb-btn--secondary hhb-btn--sm" @click="applyCustomHex">
+      <button type="button" class="hhb-btn hhb-btn--secondary hhb-btn--sm" :disabled="props.disabled || customInvalid" @click="applyCustomHex">
         Apply
       </button>
     </div>

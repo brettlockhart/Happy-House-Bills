@@ -6,13 +6,13 @@ export interface AccentPreset {
 
 export const ACCENT_PRESETS: readonly AccentPreset[] = [
   { id: "watermelon", name: "Watermelon", hex: "#C82F4B" },
-  { id: "ocean", name: "Ocean", hex: "#1D4ED8" },
+  { id: "ocean", name: "Ocean", hex: "#2563EB" },
   { id: "forest", name: "Forest", hex: "#15803D" },
   { id: "amber", name: "Amber", hex: "#B45309" },
-  { id: "violet", name: "Violet", hex: "#6D28D9" },
+  { id: "violet", name: "Violet", hex: "#7C3AED" },
   { id: "teal", name: "Teal", hex: "#0F766E" },
   { id: "rose", name: "Rose", hex: "#BE123C" },
-  { id: "slate", name: "Slate", hex: "#475569" },
+  { id: "slate", name: "Slate", hex: "#64748B" },
 ];
 
 export const DEFAULT_ACCENT_HEX = "#C82F4B";
@@ -36,6 +36,12 @@ export function normalizeAccentColor(value: string | null | undefined): string |
   const trimmed = value.trim();
   if (!HEX_PATTERN.test(trimmed)) return null;
   return trimmed.toUpperCase();
+}
+
+export function accentPresetName(hex: string | null | undefined): string | null {
+  const normalized = normalizeAccentColor(hex);
+  if (!normalized) return null;
+  return ACCENT_PRESETS.find((preset) => preset.hex === normalized)?.name ?? null;
 }
 
 export function isValidAccentColor(value: string | null | undefined): boolean {
@@ -131,6 +137,7 @@ export interface AccentContrastCheck {
   foreground: string;
   foregroundRatio: number;
   surfaceRatio: number;
+  darkSurfaceRatio: number;
   accessible: boolean;
 }
 
@@ -142,11 +149,13 @@ export function checkAccentContrast(hex: string): AccentContrastCheck | null {
   const foreground = whiteRatio >= darkRatio ? "#FFFFFF" : "#1C1917";
   const foregroundRatio = Math.max(whiteRatio, darkRatio);
   const surfaceRatio = contrastRatio(normalized, "#FAFAF9");
+  const darkSurfaceRatio = contrastRatio(normalized, "#0F0F12");
   return {
     foreground,
     foregroundRatio: Math.round(foregroundRatio * 100) / 100,
     surfaceRatio: Math.round(surfaceRatio * 100) / 100,
-    accessible: foregroundRatio >= 4.5 && surfaceRatio >= 3,
+    darkSurfaceRatio: Math.round(darkSurfaceRatio * 100) / 100,
+    accessible: foregroundRatio >= 4.5 && surfaceRatio >= 3 && darkSurfaceRatio >= 3,
   };
 }
 

@@ -438,6 +438,15 @@ export const updateOrgAccent = mutation({
       accentColor: normalized ?? undefined,
       updatedAt: Date.now(),
     });
+    await ctx.db.insert("auditLogs", {
+      orgId,
+      userId,
+      action: "updateOrgAccent",
+      resource: "org",
+      resourceId: org._id as string,
+      metadata: { accentColor: normalized },
+      createdAt: Date.now(),
+    });
     return { accentColor: normalized };
   },
 });
@@ -445,9 +454,23 @@ export const updateOrgAccent = mutation({
 export const getActiveAccentTheme = query({
   args: { orgId: v.optional(v.string()), bypass: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
-    const { userId, orgId } = args.orgId
-      ? await requireAuthenticatedOrgFor(ctx, args.orgId, args.bypass)
-      : await requireAuthenticatedOrg(ctx, args.bypass);
+    let userId: string;
+    let orgId: string;
+    if (args.orgId) {
+      try {
+        const resolved = await requireAuthenticatedOrgFor(ctx, args.orgId, args.bypass);
+        userId = resolved.userId;
+        orgId = resolved.orgId;
+      } catch {
+        const resolved = await requireAuthenticatedOrg(ctx, args.bypass);
+        userId = resolved.userId;
+        orgId = resolved.orgId;
+      }
+    } else {
+      const resolved = await requireAuthenticatedOrg(ctx, args.bypass);
+      userId = resolved.userId;
+      orgId = resolved.orgId;
+    }
     let org = await ctx.db
       .query("orgs")
       .withIndex("by_slug", (q) => q.eq("slug", orgId))

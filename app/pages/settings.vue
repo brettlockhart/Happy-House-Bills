@@ -9,6 +9,7 @@ import { useAuth } from "~/composables/useAuth";
 import { useAuthClient } from "~/composables/useAuthClient";
 import { useTwoFactorSettings } from "~/composables/useTwoFactorSettings";
 import { useSpelling } from "~/utils/spelling";
+import { accentPresetName } from "~/utils/accent";
 import { fetchExportData, requestExportCode, verifyExportCode } from "~/utils/exportFlow";
 import { useMembers, useAuditLogs } from "~/composables/useTeams";
 import ImportModal from "~/components/ImportModal.vue";
@@ -588,6 +589,12 @@ const splitSettings = useConvexQuery(api.functions.orgs.getSplitSettings, () => 
 const updateSplitMutation = useConvexMutation(api.functions.orgs.updateSplit);
 
 const activeOrgId = ref(typeof localStorage !== "undefined" ? localStorage.getItem("tallyduo-active-household") : null);
+const effectiveOrgId = computed(() => activeOrgId.value || currentOrgId.value || "");
+const groupAccentLabel = computed(() => {
+  if (!groupAccentColor.value) return "Default watermelon";
+  const name = accentPresetName(groupAccentColor.value);
+  return name ? `${name} (${groupAccentColor.value})` : groupAccentColor.value;
+});
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e: StorageEvent) => {
     if (e.key === "tallyduo-active-household") {
@@ -597,7 +604,7 @@ if (typeof window !== "undefined") {
 }
 const membershipPrefs = useConvexQuery(
   api.functions.orgs.getMyMembershipPreferences,
-  () => ({ orgId: activeOrgId.value ?? "", bypass }),
+  () => ({ orgId: effectiveOrgId.value, bypass }),
 );
 const updateMembershipPrefsMutation = useConvexMutation(api.functions.orgs.updateMyMembershipPreferences);
 
@@ -647,6 +654,7 @@ watch(() => membershipPrefs.data.value, (val) => {
 }, { immediate: true });
 
 async function handleGroupAccentChange(value: string | null) {
+  const previous = groupAccentColor.value;
   groupAccentColor.value = value;
   groupAccentError.value = null;
   savingGroupAccent.value = true;
@@ -656,6 +664,7 @@ async function handleGroupAccentChange(value: string | null) {
       bypass,
     });
   } catch (e: unknown) {
+    groupAccentColor.value = previous;
     groupAccentError.value = (e as Error)?.message || spell("Failed to save group accent colour");
   } finally {
     savingGroupAccent.value = false;
@@ -663,10 +672,12 @@ async function handleGroupAccentChange(value: string | null) {
 }
 
 async function handlePersonalAccentChange(value: string | null) {
+  const previous = personalAccentColor.value;
   personalAccentColor.value = value;
   personalAccentError.value = null;
-  const orgId = activeOrgId.value || currentOrgId.value;
+  const orgId = effectiveOrgId.value;
   if (!orgId) {
+    personalAccentColor.value = previous;
     personalAccentError.value = spell("No active group selected");
     return;
   }
@@ -678,6 +689,7 @@ async function handlePersonalAccentChange(value: string | null) {
       bypass,
     });
   } catch (e: unknown) {
+    personalAccentColor.value = previous;
     personalAccentError.value = (e as Error)?.message || spell("Failed to save accent colour");
   } finally {
     savingPersonalAccent.value = false;
@@ -689,7 +701,7 @@ async function handleAutoCategorise(val: boolean) {
   if (typeof localStorage !== "undefined") {
     localStorage.setItem("hhb-auto-categorise", String(val));
   }
-  if (!activeOrgId.value) return;
+  if (!effectiveOrgId.value) return;
   savingAutoCategorise.value = true;
   autoCategoriseError.value = null;
   try {
@@ -818,10 +830,16 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
               :model-value="groupAccentColor"
               inherit-label="Default watermelon"
               inherit-hint="Use the app's default watermelon accent."
+              :disabled="savingGroupAccent"
               @update:model-value="handleGroupAccentChange"
             />
-            <span v-else class="settings-readonly">
-              {{ groupAccentColor || "Default watermelon" }}
+            <span v-else class="settings-readonly settings-accent-readonly">
+              <span
+                class="settings-accent-swatch"
+                :style="{ backgroundColor: groupAccentColor || '#C82F4B' }"
+                aria-hidden="true"
+              />
+              {{ groupAccentLabel }}
             </span>
             <p v-if="groupAccentError" class="settings-error" role="alert">{{ groupAccentError }}</p>
             <p v-else-if="!isHouseholdAdmin" class="hhb-setting-row__desc">Only the group admin can change the group accent colour.</p>
@@ -946,6 +964,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
               :model-value="personalAccentColor"
               inherit-label="Use group accent"
               inherit-hint="Use the group's accent colour, or the app default if none is set."
+              :disabled="savingPersonalAccent"
               @update:model-value="handlePersonalAccentChange"
             />
             <p v-if="personalAccentError" class="settings-error" role="alert">{{ personalAccentError }}</p>
@@ -1774,6 +1793,20 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
   width: 100%;
   accent-color: var(--hhb-color-primary);
   cursor: pointer;
+}
+
+.settings-accent-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+}
+
+.settings-accent-swatch {
+  width: 1rem;
+  height: 1rem;
+  border-radius: var(--hhb-radius-full);
+  border: 1px solid var(--hhb-color-border-strong);
+  flex: 0 0 auto;
 }
 
 .settings-readonly {

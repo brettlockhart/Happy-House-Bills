@@ -1525,3 +1525,75 @@ describe("orgs:getOrgs invitee access", () => {
     ]);
   });
 });
+
+describe("orgs:accent colours", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    requireAuthenticatedOrg.mockResolvedValue({ userId: "user_1", orgId: "org_1" });
+  });
+
+  it("updates the group accent colour with validation and an audit entry", async () => {
+    const { updateOrgAccent } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({ _id: "org_1", slug: "org_1", createdBy: "user_1" }),
+      }),
+      filter: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }),
+    });
+    const result = await updateOrgAccent.handler(ctx, { accentColor: "#1d4ed8" });
+    expect(result).toEqual({ accentColor: "#1D4ED8" });
+    expect(ctx.db.patch).toHaveBeenCalledWith("org_1", expect.objectContaining({ accentColor: "#1D4ED8" }));
+    const audit = (ctx.db.insert as ReturnType<typeof vi.fn>).mock.calls.find((call: unknown[]) => call[0] === "auditLogs");
+    expect(audit?.[1]).toMatchObject({ action: "updateOrgAccent", metadata: { accentColor: "#1D4ED8" } });
+    await expect(updateOrgAccent.handler(ctx, { accentColor: "blue" })).rejects.toThrow("Accent color must be a valid hex color");
+  });
+
+  it("resolves personal accent over group accent and falls back to group", async () => {
+    const { getActiveAccentTheme } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    const makeQuery = (org: Record<string, unknown> | null, membership: Record<string, unknown> | null) => ({
+      withIndex: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(membership ?? org) }),
+      filter: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue(org),
+        collect: vi.fn().mockResolvedValue(membership ? [membership] : []),
+      }),
+    });
+    ctx.db.query = vi.fn().mockImplementation((table: string) => {
+      if (table === "orgs") return makeQuery({ _id: "org_1", slug: "org_1", accentColor: "#15803D" }, null);
+      if (table === "memberships") {
+        return makeQuery(null, { preferences: { accentColor: "#7C3AED" } });
+      }
+      return makeQuery(null, null);
+    });
+    const personal = await getActiveAccentTheme.handler(ctx, {});
+    expect(personal).toMatchObject({
+      orgAccentColor: "#15803D",
+      personalAccentColor: "#7C3AED",
+      effectiveAccentColor: "#7C3AED",
+    });
+    ctx.db.query = vi.fn().mockImplementation((table: string) => {
+      if (table === "orgs") return makeQuery({ _id: "org_1", slug: "org_1", accentColor: "#15803D" }, null);
+      return makeQuery(null, { preferences: {} });
+    });
+    const groupOnly = await getActiveAccentTheme.handler(ctx, {});
+    expect(groupOnly.effectiveAccentColor).toBe("#15803D");
+    expect(groupOnly.personalAccentColor).toBeNull();
+  });
+
+  it("validates and clears personal accent in membership preferences", async () => {
+    requireAuthenticatedOrgFor.mockResolvedValue({ userId: "user_1", orgId: "org_1" });
+    const { updateMyMembershipPreferences } = await import("../../convex/functions/orgs");
+    const ctx = makeCtx();
+    ctx.db.query = vi.fn().mockReturnValue({
+      withIndex: vi.fn().mockReturnValue({
+        first: vi.fn().mockResolvedValue({ _id: "m1", preferences: { accentColor: "#2563EB" } }),
+      }),
+    });
+    await updateMyMembershipPreferences.handler(ctx, { orgId: "org_1", accentColor: null });
+    expect(ctx.db.patch).toHaveBeenCalledWith("m1", expect.objectContaining({ preferences: {} }));
+    await expect(
+      updateMyMembershipPreferences.handler(ctx, { orgId: "org_1", accentColor: "not-a-colour" }),
+    ).rejects.toThrow("Accent color must be a valid hex color");
+  });
+});
