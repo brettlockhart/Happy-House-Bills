@@ -624,8 +624,8 @@ function cancelCustomEdit() {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 0.82rem;
-  height: 0.82rem;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: 1px solid var(--hhb-color-border-strong);
   border-radius: var(--hhb-radius-full);
