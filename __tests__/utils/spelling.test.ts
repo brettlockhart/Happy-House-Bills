@@ -24,6 +24,14 @@ describe("locale-aware spelling", () => {
     expect(getSpellingVariant("en-US-POSIX")).toBe("us");
   });
 
+  it("derives the variant from the group currency when no explicit override is set", () => {
+    localStorage.setItem("hhb-org-currency", "USD");
+    expect(getSpellingVariant("en-GB")).toBe("us");
+    localStorage.setItem("hhb-org-currency", "CAD");
+    expect(getSpellingVariant("en-US")).toBe("gb");
+    localStorage.removeItem("hhb-org-currency");
+  });
+
   it("supports a stored variant override", () => {
     localStorage.setItem("hhb-spelling-variant", "us");
     expect(getSpellingVariant("en-GB")).toBe("us");

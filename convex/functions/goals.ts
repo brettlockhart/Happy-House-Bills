@@ -192,7 +192,7 @@ export const create = mutation({
     if (args.categoryId) {
       const cat = await ctx.db.get(args.categoryId);
       if (!cat || cat.orgId !== orgId) {
-        throw new Error("Category not found in this organisation");
+        throw new Error("Category not found in this group");
       }
     }
 
@@ -256,7 +256,7 @@ export const update = mutation({
 
     const goal = (await ctx.db.get(args.goalId)) as GoalDoc | null;
     if (!goal || goal.orgId !== orgId) {
-      throw new Error("Goal not found in this organisation");
+      throw new Error("Goal not found in this group");
     }
 
     if (args.name !== undefined && (args.name.trim().length === 0 || args.name.length > 200)) {
@@ -307,7 +307,7 @@ export const remove = mutation({
 
     const goal = (await ctx.db.get(args.goalId)) as GoalDoc | null;
     if (!goal || goal.orgId !== orgId) {
-      throw new Error("Goal not found in this organisation");
+      throw new Error("Goal not found in this group");
     }
 
     await ctx.db.patch(args.goalId, { status: "paused", updatedAt: Date.now() });
@@ -321,7 +321,7 @@ export const getById = query({
     const { orgId } = await requireAuthenticatedOrg(ctx);
     const goal = (await ctx.db.get(args.goalId)) as GoalDoc | null;
     if (!goal || goal.orgId !== orgId) {
-      throw new Error("Goal not found in this organisation");
+      throw new Error("Goal not found in this group");
     }
     return goal;
   },

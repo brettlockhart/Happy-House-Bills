@@ -367,7 +367,7 @@ export const updateBaseCurrency = mutation({
         .filter((q) => q.eq(q.field("createdBy"), userId))
         .first();
     }
-    if (!org) throw new Error("Organisation not found");
+    if (!org) throw new Error("Group not found");
     await ctx.db.patch(org._id, {
       baseCurrency: args.baseCurrency.toUpperCase(),
       updatedAt: Date.now(),
@@ -400,7 +400,7 @@ export const renameOrg = mutation({
         .filter((q) => q.eq(q.field("createdBy"), userId))
         .first();
     }
-    if (!org) throw new Error("Organisation not found");
+    if (!org) throw new Error("Group not found");
     await ctx.db.patch(org._id, {
       name: args.name.trim(),
       updatedAt: Date.now(),
@@ -490,7 +490,7 @@ export const updateSplit = mutation({
         .filter((q) => q.eq(q.field("createdBy"), userId))
         .first();
     }
-    if (!org) throw new Error("Organisation not found");
+    if (!org) throw new Error("Group not found");
     if (args.split < 0 || args.split > 100 || !Number.isInteger(args.split)) {
       throw new Error("Split must be an integer between 0 and 100");
     }
@@ -520,7 +520,7 @@ export const updateCategorySplits = mutation({
         .filter((q) => q.eq(q.field("createdBy"), userId))
         .first();
     }
-    if (!org) throw new Error("Organisation not found");
+    if (!org) throw new Error("Group not found");
     // Validate JSON
     try {
       JSON.parse(args.splits);
@@ -605,7 +605,7 @@ export const updateMyMembershipPreferences = mutation({
     bypass: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    if (!args.orgId) throw new Error("Organisation ID required");
+    if (!args.orgId) throw new Error("Group ID required");
     const { userId } = await requireAuthenticatedOrgFor(ctx, args.orgId, args.bypass);
     const membership = await ctx.db
       .query("memberships")
@@ -725,7 +725,7 @@ export const deleteReceiptFromStorage = mutation({
     await assertOrgAdminAccess(ctx, orgId, userId);
     const expense = await ctx.db.get(args.expenseId);
     if (!expense || expense.orgId !== orgId) {
-      throw new Error("Expense not found in this organisation");
+      throw new Error("Expense not found in this group");
     }
     const storageIds = expense.receiptImageIds?.length
       ? expense.receiptImageIds
@@ -816,7 +816,7 @@ export const updateApprovalSettings = mutation({
         .filter((q) => q.eq(q.field("createdBy"), userId))
         .first();
     }
-    if (!org) throw new Error("Organisation not found");
+    if (!org) throw new Error("Group not found");
     const now = Date.now();
     const patch: Partial<Doc<"orgs">> = { updatedAt: now };
     if (args.approvalThreshold !== undefined) patch.approvalThreshold = args.approvalThreshold;
@@ -877,7 +877,7 @@ export const updateBudgetPeriod = mutation({
         .filter((q) => q.eq(q.field("createdBy"), userId))
         .first();
     }
-    if (!org) throw new Error("Organisation not found");
+    if (!org) throw new Error("Group not found");
     if (args.budgetPeriodStartDay !== undefined) {
       if (!Number.isInteger(args.budgetPeriodStartDay) || args.budgetPeriodStartDay < 1 || args.budgetPeriodStartDay > 28) {
         throw new Error("Budget period start day must be an integer between 1 and 28");
@@ -1589,7 +1589,7 @@ export const transferOwnership = mutation({
       .first();
 
     if (!targetMembership || targetMembership.status !== "active") {
-      throw new Error(`Target user '${targetUserId}' is not an active member of organisation '${args.orgId}'`);
+      throw new Error(`Target user '${targetUserId}' is not an active member of group '${args.orgId}'`);
     }
 
     // SEC-017: rate limit sensitive operations (5/hour per user/org)

@@ -21,7 +21,7 @@ export async function assertReceiptWriteAccess(
     .withIndex("by_org_user", (q) => q.eq("orgId", orgId).eq("userId", userId))
     .first();
   if (!membership || membership.deletedAt || membership.status !== "active" || membership.role === "viewer") {
-    throw new Error("You do not have permission to upload or process receipts in this organisation");
+    throw new Error("You do not have permission to upload or process receipts in this group");
   }
 }
 
@@ -225,7 +225,7 @@ export const dismissOcrUpgrade = mutation({
     const { orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
     const expense = await ctx.db.get(args.expenseId);
     if (!expense) throw new Error("Expense not found");
-    if (expense.orgId !== orgId) throw new Error("Expense not in this organisation");
+    if (expense.orgId !== orgId) throw new Error("Expense not in this group");
 
     // Prevent stale dismiss; also skip if already reviewed/approved/deleted
     if (

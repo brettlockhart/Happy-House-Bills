@@ -198,7 +198,7 @@ export async function requireAuthenticatedOrgFor(
   if (canCheckMembership) {
     const membership = await loadMembership(ctx, clientOrgId, userId);
     if (!isActiveMembership(membership)) {
-      throw new Error("Membership not active for this organisation");
+      throw new Error("Membership not active for this group");
     }
   }
 

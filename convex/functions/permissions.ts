@@ -3,8 +3,8 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { v } from "convex/values";
 import { isDevBypassEnabled } from "../devBypass";
 
-const WRITE_PERMISSION_ERROR = "You do not have permission to write in this organisation";
-const ADMIN_PERMISSION_ERROR = "Only active organisation admins can perform this action";
+const WRITE_PERMISSION_ERROR = "You do not have permission to write in this group";
+const ADMIN_PERMISSION_ERROR = "Only active group admins can perform this action";
 
 async function assertActiveRole(
   ctx: QueryCtx | MutationCtx,
@@ -27,7 +27,7 @@ async function assertActiveRole(
   }
 }
 
-/** Active admin/member required for organisation writes and paid operations. */
+/** Active admin/member required for group writes and paid operations. */
 export async function assertOrgWriteAccess(
   ctx: QueryCtx | MutationCtx,
   orgId: string,

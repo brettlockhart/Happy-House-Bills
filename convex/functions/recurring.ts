@@ -14,7 +14,7 @@ async function assertCategoryInOrg(
   if (!categoryId) return;
   const category = await ctx.db.get(categoryId);
   if (!category || category.orgId !== orgId) {
-    throw new Error("Category not found in this organisation");
+    throw new Error("Category not found in this group");
   }
 }
 

@@ -27,7 +27,7 @@ export async function assertShareMembers(
       .withIndex("by_org_user", (q) => q.eq("orgId", orgId).eq("userId", entry.userId))
       .first();
     if (!membership || membership.status !== "active" || membership.deletedAt !== undefined) {
-      throw new Error(`Share user '${entry.userId}' is not an active member of organisation '${orgId}'`);
+      throw new Error(`Share user '${entry.userId}' is not an active member of group '${orgId}'`);
     }
   }
 }

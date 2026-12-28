@@ -51,8 +51,9 @@ const LEGACY_CATEGORY_MAP: Record<string, string> = {
   other: "Other",
 };
 
-function resolveDefaultName(rawCategory: string): string {
+function resolveDefaultName(rawCategory: string, existingNames?: Set<string>): string {
   const normalized = rawCategory.trim().toLowerCase();
+  if (existingNames?.has(normalized)) return rawCategory.trim();
   return LEGACY_CATEGORY_MAP[normalized] ?? rawCategory;
 }
 
@@ -357,6 +358,7 @@ export const backfillLegacyCategories = internalMutation({
       for (const cat of categories) {
         byName.set(cat.name.toLowerCase(), { _id: cat._id, name: cat.name });
       }
+      const existingNames = new Set(byName.keys());
 
       const expenses = await ctx.db.query("expenses")
         .withIndex("by_org", (q) => q.eq("orgId", orgId))
@@ -364,7 +366,7 @@ export const backfillLegacyCategories = internalMutation({
         .collect();
 
       for (const expense of expenses) {
-        const resolved = resolveDefaultName(expense.category);
+        const resolved = resolveDefaultName(expense.category, existingNames);
         const match = byName.get(resolved.toLowerCase());
 
         if (match && (expense.category !== match.name || !expense.categoryId)) {
@@ -410,6 +412,10 @@ export const migrateStreamlinedDefaults = internalMutation({
       const byName = new Map(categories.map((category) => [category.name.toLowerCase(), category]));
       const other = byName.get("other");
       const now = Date.now();
+      const orgExpenses = await ctx.db
+        .query("expenses")
+        .withIndex("by_org", (q) => q.eq("orgId", orgId))
+        .collect();
 
       for (const category of categories) {
         if (category.name.toLowerCase() === "nappies" && category.isDefault) {
@@ -423,11 +429,7 @@ export const migrateStreamlinedDefaults = internalMutation({
             );
             await ctx.db.patch(parent._id, { subCategories, updatedAt: now });
           }
-          const expenses = await ctx.db
-            .query("expenses")
-            .withIndex("by_org", (q) => q.eq("orgId", orgId))
-            .filter((q) => q.eq(q.field("category"), category.name))
-            .collect();
+          const expenses = orgExpenses.filter((expense) => expense.category === category.name);
           for (const expense of expenses) {
             await ctx.db.patch(expense._id, {
               category: "Diapers",
@@ -445,16 +447,9 @@ export const migrateStreamlinedDefaults = internalMutation({
           (category) => category.parentId === groceries._id && category.isDefault,
         );
         for (const child of children) {
-          const expenses = await ctx.db
-            .query("expenses")
-            .withIndex("by_org", (q) => q.eq("orgId", orgId))
-            .filter((q) =>
-              q.or(
-                q.eq(q.field("categoryId"), child._id),
-                q.eq(q.field("category"), child.name),
-              ),
-            )
-            .collect();
+          const expenses = orgExpenses.filter(
+            (expense) => expense.categoryId === child._id || expense.category === child.name,
+          );
           for (const expense of expenses) {
             await ctx.db.patch(expense._id, {
               category: "Groceries",
@@ -465,8 +460,25 @@ export const migrateStreamlinedDefaults = internalMutation({
           await ctx.db.delete(child._id);
           summary.groceriesChildrenRemoved += 1;
         }
-        if ((groceries.subCategories ?? []).length > 0) {
-          await ctx.db.patch(groceries._id, { subCategories: [], updatedAt: now });
+        const removedNames = new Set(children.map((child) => child.name.toLowerCase()));
+        const customChildren = categories.filter(
+          (category) => category.parentId === groceries._id && !category.isDefault,
+        );
+        const remainingSubs = Array.from(
+          new Set([
+            ...customChildren.map((child) => child.name),
+            ...(groceries.subCategories ?? []).filter(
+              (name) => !removedNames.has(name.toLowerCase()),
+            ),
+          ]),
+        );
+        if (
+          (groceries.subCategories ?? []).join("|") !== remainingSubs.join("|")
+        ) {
+          await ctx.db.patch(groceries._id, {
+            subCategories: remainingSubs,
+            updatedAt: now,
+          });
         }
       }
 
@@ -477,16 +489,9 @@ export const migrateStreamlinedDefaults = internalMutation({
         );
         const target = other ?? groceries;
         for (const category of [shopping, ...children]) {
-          const expenses = await ctx.db
-            .query("expenses")
-            .withIndex("by_org", (q) => q.eq("orgId", orgId))
-            .filter((q) =>
-              q.or(
-                q.eq(q.field("categoryId"), category._id),
-                q.eq(q.field("category"), category.name),
-              ),
-            )
-            .collect();
+          const expenses = orgExpenses.filter(
+            (expense) => expense.categoryId === category._id || expense.category === category.name,
+          );
           for (const expense of expenses) {
             await ctx.db.patch(expense._id, {
               category: target?.name ?? "Other",

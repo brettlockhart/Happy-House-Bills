@@ -19,7 +19,18 @@ import { sanitizeCsvCell } from "~/utils/splitwiseImport";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
 const { signOut, emailVerified, isSignedIn, userId, user, twoFactorEnabled } = useAuth();
-const { spell } = useSpelling();
+const { spell, setVariant: setSpellingVariant } = useSpelling();
+const spellingPreference = ref<"auto" | "gb" | "us">(
+  typeof localStorage !== "undefined" &&
+  (localStorage.getItem("hhb-spelling-variant") === "gb" || localStorage.getItem("hhb-spelling-variant") === "us")
+    ? (localStorage.getItem("hhb-spelling-variant") as "gb" | "us")
+    : "auto",
+);
+
+function handleSpellingVariant(value: "auto" | "gb" | "us") {
+  spellingPreference.value = value;
+  setSpellingVariant(value === "auto" ? null : value);
+}
 const authClient = useAuthClient();
 const { data: members } = useMembers();
 const { data: auditLogs } = useAuditLogs();
@@ -848,6 +859,25 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
               <span class="settings-toggle__track" />
             </label>
             <p v-if="autoCategoriseError" class="settings-error" role="alert">{{ autoCategoriseError }}</p>
+          </div>
+        </div>
+
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
+            <span>English spelling</span>
+            <span class="hhb-setting-row__desc">Choose British English (default for UK, Canada, Australia and New Zealand) or American English. Auto uses your browser locale and group currency.</span>
+          </div>
+          <div class="hhb-setting-row__control">
+            <select
+              class="hhb-input settings-select"
+              aria-label="English spelling"
+              :value="spellingPreference"
+              @change="handleSpellingVariant(($event.target as HTMLSelectElement).value as 'auto' | 'gb' | 'us')"
+            >
+              <option value="auto">Auto</option>
+              <option value="gb">British English</option>
+              <option value="us">American English</option>
+            </select>
           </div>
         </div>
 
