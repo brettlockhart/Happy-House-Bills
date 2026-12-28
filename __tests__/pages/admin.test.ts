@@ -1029,7 +1029,7 @@ describe("admin.vue — Wave 1 tools", () => {
     expect(wrapper.findAll("button").some((button) => button.text().trim() === "Export CSV")).toBe(true);
   });
 
-  it("opens the user detail modal with memberships, sessions, OCR and audit data", async () => {
+  it("expands the user row to show memberships, sessions, OCR and audit data", async () => {
     setupMockQuery({
       users: [baseUser()],
       userDetail: {
@@ -1072,12 +1072,12 @@ describe("admin.vue — Wave 1 tools", () => {
     const detailsBtn = wrapper.findAll("button").find((button) => button.text().trim() === "View details")!;
     detailsBtn.element.click();
     await flushPromises();
-    const dialog = wrapper.find('[aria-label="User details"]');
-    expect(dialog.exists()).toBe(true);
-    expect(dialog.text()).toContain("Shared House");
-    expect(dialog.text()).toContain("12 scans used");
-    expect(dialog.text()).toContain("Sent password reset email");
-    expect(dialog.text()).toContain("abcdefgh...");
+    const panel = wrapper.find("#admin-details-user_1");
+    expect(panel.exists()).toBe(true);
+    expect(panel.text()).toContain("Shared House");
+    expect(panel.text()).toContain("12 used");
+    expect(panel.text()).toContain("Sent password reset email");
+    expect(panel.text()).toContain("abcdefgh...");
   });
 
   it("resends verification and sends password reset emails for a user", async () => {
@@ -1263,5 +1263,56 @@ describe("admin.vue — username-based admin login", () => {
       password: "StrongPass1!",
     });
     expect(mockAuthClient.signIn.email).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin.vue — expandable audit rows", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockIsSignedIn.value = true;
+    setupMockQuery();
+  });
+
+  it("expands an audit row to a formatted before/after detail panel", async () => {
+    setupMockQuery({
+      auditLogs: [
+        {
+          _id: "audit_1",
+          adminUserId: "admin_1",
+          adminEmail: "admin@example.com",
+          action: "promoteAdmin",
+          targetUserId: "user_2",
+          targetEmail: "bob@example.com",
+          summary: "Promoted bob@example.com to app admin",
+          beforeState: JSON.stringify({ isAdmin: false }),
+          afterState: JSON.stringify({ isAdmin: true }),
+          outcome: "completed",
+          createdAt: Date.now(),
+        },
+      ],
+    });
+    const wrapper = await mountAdmin();
+    await switchTab(wrapper, "Audit");
+    const toggle = wrapper.find('button[aria-label="View audit details for promoteAdmin"]');
+    expect(toggle.exists()).toBe(true);
+    (toggle.element as HTMLButtonElement).click();
+    await flushPromises();
+    const panel = wrapper.find("#admin-audit-audit_1");
+    expect(panel.exists()).toBe(true);
+    expect(panel.text()).toContain("Before");
+    expect(panel.text()).toContain("After");
+    expect(panel.text()).toContain("Is Admin");
+    expect(panel.text()).toContain("Promoted bob@example.com to app admin");
+  });
+
+  it("supports chevron expansion for user rows", async () => {
+    const wrapper = await mountAdmin();
+    await switchTab(wrapper, "Users");
+    const chevron = wrapper.find('button[aria-label="View details for alice@example.com"]');
+    expect(chevron.exists()).toBe(true);
+    expect(chevron.attributes("aria-expanded")).toBe("false");
+    (chevron.element as HTMLButtonElement).click();
+    await flushPromises();
+    expect(wrapper.find("#admin-details-user_1").exists()).toBe(true);
   });
 });

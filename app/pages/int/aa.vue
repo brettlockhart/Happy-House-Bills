@@ -15,6 +15,7 @@ import Badge from "~/components/Badge.vue";
 import ToastContainer from "~/components/ToastContainer.vue";
 import Icon from "~/components/Icon.vue";
 import AppTabs from "~/components/AppTabs.vue";
+import AdminUserDetailPanel from "~/components/AdminUserDetailPanel.vue";
 
 interface SystemHealth {
   status: "healthy" | "degraded";
@@ -201,7 +202,8 @@ interface AdminStatus {
 const emptyArgs = () => ({});
 
 const auditAdminFilter = ref<string | null>(null);
-const detailUserId = ref<string | null>(null);
+const expandedUserId = ref<string | null>(null);
+const expandedAuditId = ref<string | null>(null);
 const selectedUserId = ref<string | null>(null);
 
 const adminStatusQuery = useConvexQuery(api.admin.getAdminStatus, emptyArgs);
@@ -222,7 +224,7 @@ const auditLogQuery = useConvexQuery(api.admin.listAuditLog, () => ({
   limit: 500,
 }));
 const userDetailQuery = useConvexQuery(api.admin.getUserDetail, () => ({
-  userId: detailUserId.value ?? "",
+  userId: expandedUserId.value ?? "",
 }));
 
 const adminStatus = computed(
@@ -517,7 +519,6 @@ const usersSearch = ref("");
 const adminsSearch = ref("");
 const sessionsSearch = ref("");
 const securitySearch = ref("");
-const detailModalOpen = ref(false);
 const usersFilters = ref({
   status: "all",
   verified: "all",
@@ -609,14 +610,12 @@ function handleExportAdminsCsv() {
   exportUserRowsCsv(filteredAdmins.value, "tallyduo-app-admins.csv");
 }
 
-function openUserDetail(user: UserRow) {
-  detailUserId.value = user._id;
-  detailModalOpen.value = true;
+function toggleUserExpansion(user: UserRow) {
+  expandedUserId.value = expandedUserId.value === user._id ? null : user._id;
 }
 
-function closeUserDetail() {
-  detailModalOpen.value = false;
-  detailUserId.value = null;
+function toggleAuditExpansion(entryId: string) {
+  expandedAuditId.value = expandedAuditId.value === entryId ? null : entryId;
 }
 
 function viewAdminAudit(user: UserRow) {
@@ -1086,6 +1085,38 @@ function userStatusBadgeVariant(status: string): "ok" | "warn" | "muted" {
   return "ok";
 }
 
+function subscriptionBadgeVariant(status: string): "ok" | "warn" | "info" | "muted" {
+  if (status === "active") return "ok";
+  if (status === "trialing") return "info";
+  if (status === "past_due") return "warn";
+  return "muted";
+}
+
+function userInitial(email: string): string {
+  return (email.trim()[0] ?? "?").toUpperCase();
+}
+
+function auditStateRows(state: string | null): Array<{ label: string; value: string }> {
+  if (!state) return [];
+  try {
+    const parsed = JSON.parse(state) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
+    return Object.entries(parsed as Record<string, unknown>).map(([key, value]) => ({
+      label: key
+        .replace(/([A-Z])/g, " $1")
+        .replace(/^./, (character) => character.toUpperCase()),
+      value:
+        value === null || value === undefined
+          ? "—"
+          : typeof value === "string"
+            ? value
+            : JSON.stringify(value),
+    }));
+  } catch {
+    return [];
+  }
+}
+
 function inviteBadgeVariant(status: string): "ok" | "warn" | "muted" {
   if (status === "accepted") return "ok";
   if (status === "cancelled") return "warn";
@@ -1105,7 +1136,10 @@ function userActionItems(user: UserRow) {
     ariaLabel?: string;
   }> = [];
 
-  items.push({ label: "View details", action: () => openUserDetail(user) });
+  items.push({
+    label: expandedUserId.value === user._id ? "Hide details" : "View details",
+    action: () => toggleUserExpansion(user),
+  });
   items.push({ label: "Edit subscription", action: () => handleEditSubscription(user) });
 
   if (!user.emailVerified) {
@@ -1696,50 +1730,68 @@ const ocrAbuseAlertsEnriched = computed(() => {
           <table v-else class="admin-table admin-table--responsive">
             <thead>
               <tr>
-                <th>Email</th>
-                <th>Name</th>
-                <th class="admin-col-secondary">Verified</th>
-                <th class="admin-col-secondary">2FA</th>
-                <th>Access</th>
+                <th>User</th>
                 <th>Status</th>
-                <th class="admin-col-secondary">Created</th>
+                <th>Plan</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="user in filteredAdmins" :key="user._id">
-                <td class="admin-table__email" data-label="Email"><span class="hhb-truncate" :title="user.email">{{ user.email }}</span></td>
-                <td data-label="Name">{{ user.fullName || user.firstName || '-' }}</td>
-                <td class="admin-col-secondary" data-label="Verified">
-                  <Badge :variant="user.emailVerified ? 'ok' : 'warn'" :label="user.emailVerified ? 'Yes' : 'No'" />
-                </td>
-                <td class="admin-col-secondary" data-label="2FA">
-                  <Badge :variant="user.has2FA ? 'ok' : 'warn'" :label="user.has2FA ? 'On' : 'Off'" />
-                </td>
-                <td data-label="Access">
-                  <Badge
-                    :variant="user.adminSource === 'env' || user.adminSource === 'both' ? 'warn' : 'muted'"
-                    :label="adminSourceLabel(user.adminSource)"
-                  />
-                </td>
-                <td data-label="Status">
-                  <Badge :variant="userStatusBadgeVariant(user.userStatus)" :label="userStatusText(user.userStatus)" />
-                </td>
-                <td class="admin-table__date admin-col-secondary" data-label="Created">{{ formatDate(user.createdAt) }}</td>
-                <td class="admin-table__actions">
-                  <button
-                    class="hhb-btn hhb-btn--secondary hhb-btn--sm admin-action-subscription"
-                    :aria-label="`Edit subscription for ${user.email}`"
-                    @click="handleEditSubscription(user)"
-                  >
-                    Subscription
-                  </button>
-                  <ActionMenu
-                    :items="userActionItems(user)"
-                    :label="`More actions for ${user.email}`"
-                  />
-                </td>
-              </tr>
+              <template v-for="user in filteredAdmins" :key="user._id">
+                <tr>
+                  <td data-label="User">
+                    <div class="admin-user-cell">
+                      <span class="admin-user-avatar" aria-hidden="true">{{ userInitial(user.email) }}</span>
+                      <div class="admin-user-cell__body">
+                        <span class="admin-user-cell__email hhb-truncate" :title="user.email">{{ user.email }}</span>
+                        <span v-if="user.fullName || user.firstName" class="admin-user-cell__name">{{ user.fullName || user.firstName }}</span>
+                        <span class="admin-user-cell__chips">
+                          <Badge :variant="user.emailVerified ? 'ok' : 'warn'" :label="user.emailVerified ? 'Verified' : 'Unverified'" />
+                          <Badge :variant="user.has2FA ? 'ok' : 'muted'" :label="user.has2FA ? '2FA on' : '2FA off'" />
+                          <Badge :variant="user.adminSource === 'env' || user.adminSource === 'both' ? 'warn' : 'muted'" :label="adminSourceLabel(user.adminSource)" />
+                        </span>
+                      </div>
+                    </div>
+                  </td>
+                  <td data-label="Status">
+                    <Badge :variant="userStatusBadgeVariant(user.userStatus)" :label="userStatusText(user.userStatus)" />
+                  </td>
+                  <td data-label="Plan">
+                    <Badge :variant="subscriptionBadgeVariant(user.subscriptionStatus)" :label="user.subscriptionStatus" />
+                  </td>
+                  <td class="admin-table__actions">
+                    <button
+                      class="hhb-btn hhb-btn--secondary hhb-btn--sm admin-action-subscription"
+                      :aria-label="`Edit subscription for ${user.email}`"
+                      @click="handleEditSubscription(user)"
+                    >
+                      Subscription
+                    </button>
+                    <ActionMenu :items="userActionItems(user)" :label="`More actions for ${user.email}`" />
+                    <button
+                      type="button"
+                      class="admin-chevron-btn"
+                      :class="{ 'is-expanded': expandedUserId === user._id }"
+                      :aria-expanded="expandedUserId === user._id"
+                      :aria-controls="`admin-details-${user._id}`"
+                      :aria-label="expandedUserId === user._id ? `Hide details for ${user.email}` : `View details for ${user.email}`"
+                      @click="toggleUserExpansion(user)"
+                    >
+                      <Icon name="chevron-down" :size="18" />
+                    </button>
+                  </td>
+                </tr>
+                <tr v-if="expandedUserId === user._id" :id="`admin-details-${user._id}`" class="admin-expand-row">
+                  <td colspan="4">
+                    <AdminUserDetailPanel
+                      :detail="userDetail?.user._id === user._id ? userDetail : null"
+                      :loading="userDetailLoading"
+                      :error="userDetailError"
+                      @edit-subscription="handleEditSubscription(user)"
+                    />
+                  </td>
+                </tr>
+              </template>
             </tbody>
           </table>
         </section>
@@ -1843,43 +1895,67 @@ const ocrAbuseAlertsEnriched = computed(() => {
           <table v-else class="admin-table admin-table--responsive">
             <thead>
               <tr>
-                <th>Email</th>
-                <th>Name</th>
-                <th class="admin-col-secondary">Verified</th>
-                <th class="admin-col-secondary">2FA</th>
+                <th>User</th>
                 <th>Status</th>
-                <th class="admin-col-secondary">Created</th>
+                <th>Plan</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="user in filteredUsers" :key="user._id">
-                <td class="admin-table__email" data-label="Email"><span class="hhb-truncate" :title="user.email">{{ user.email }}</span></td>
-                <td data-label="Name">{{ user.fullName || user.firstName || '-' }}</td>
-                <td class="admin-col-secondary" data-label="Verified">
-                  <Badge :variant="user.emailVerified ? 'ok' : 'warn'" :label="user.emailVerified ? 'Yes' : 'No'" />
-                </td>
-                <td class="admin-col-secondary" data-label="2FA">
-                  <Badge :variant="user.has2FA ? 'ok' : 'muted'" :label="user.has2FA ? 'On' : 'Off'" />
-                </td>
-                <td data-label="Status">
-                  <Badge :variant="userStatusBadgeVariant(user.userStatus)" :label="userStatusText(user.userStatus)" />
-                </td>
-                <td class="admin-table__date admin-col-secondary" data-label="Created">{{ formatDate(user.createdAt) }}</td>
-                <td class="admin-table__actions">
-                  <button
-                    class="hhb-btn hhb-btn--secondary hhb-btn--sm admin-action-subscription"
-                    :aria-label="`Edit subscription for ${user.email}`"
-                    @click="handleEditSubscription(user)"
-                  >
-                    Subscription
-                  </button>
-                  <ActionMenu
-                    :items="userActionItems(user)"
-                    :label="`More actions for ${user.email}`"
-                  />
-                </td>
-              </tr>
+              <template v-for="user in filteredUsers" :key="user._id">
+                <tr>
+                  <td data-label="User">
+                    <div class="admin-user-cell">
+                      <span class="admin-user-avatar" aria-hidden="true">{{ userInitial(user.email) }}</span>
+                      <div class="admin-user-cell__body">
+                        <span class="admin-user-cell__email hhb-truncate" :title="user.email">{{ user.email }}</span>
+                        <span v-if="user.fullName || user.firstName" class="admin-user-cell__name">{{ user.fullName || user.firstName }}</span>
+                        <span class="admin-user-cell__chips">
+                          <Badge :variant="user.emailVerified ? 'ok' : 'warn'" :label="user.emailVerified ? 'Verified' : 'Unverified'" />
+                          <Badge :variant="user.has2FA ? 'ok' : 'muted'" :label="user.has2FA ? '2FA on' : '2FA off'" />
+                        </span>
+                      </div>
+                    </div>
+                  </td>
+                  <td data-label="Status">
+                    <Badge :variant="userStatusBadgeVariant(user.userStatus)" :label="userStatusText(user.userStatus)" />
+                  </td>
+                  <td data-label="Plan">
+                    <Badge :variant="subscriptionBadgeVariant(user.subscriptionStatus)" :label="user.subscriptionStatus" />
+                  </td>
+                  <td class="admin-table__actions">
+                    <button
+                      class="hhb-btn hhb-btn--secondary hhb-btn--sm admin-action-subscription"
+                      :aria-label="`Edit subscription for ${user.email}`"
+                      @click="handleEditSubscription(user)"
+                    >
+                      Subscription
+                    </button>
+                    <ActionMenu :items="userActionItems(user)" :label="`More actions for ${user.email}`" />
+                    <button
+                      type="button"
+                      class="admin-chevron-btn"
+                      :class="{ 'is-expanded': expandedUserId === user._id }"
+                      :aria-expanded="expandedUserId === user._id"
+                      :aria-controls="`admin-details-${user._id}`"
+                      :aria-label="expandedUserId === user._id ? `Hide details for ${user.email}` : `View details for ${user.email}`"
+                      @click="toggleUserExpansion(user)"
+                    >
+                      <Icon name="chevron-down" :size="18" />
+                    </button>
+                  </td>
+                </tr>
+                <tr v-if="expandedUserId === user._id" :id="`admin-details-${user._id}`" class="admin-expand-row">
+                  <td colspan="4">
+                    <AdminUserDetailPanel
+                      :detail="userDetail?.user._id === user._id ? userDetail : null"
+                      :loading="userDetailLoading"
+                      :error="userDetailError"
+                      @edit-subscription="handleEditSubscription(user)"
+                    />
+                  </td>
+                </tr>
+              </template>
             </tbody>
           </table>
         </section>
@@ -1976,48 +2052,94 @@ const ocrAbuseAlertsEnriched = computed(() => {
                 <th>Time</th>
                 <th>Actor</th>
                 <th>Action</th>
-                <th>Target</th>
                 <th>Summary</th>
-                <th>Details</th>
+                <th class="admin-col-chevron"><span class="hhb-sr-only">Details</span></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="entry in filteredAuditLogs" :key="entry._id">
-                <td class="admin-table__date" data-label="Time">{{ formatDate(entry.createdAt) }}</td>
-                <td class="admin-table__email" data-label="Actor">
-                  <span class="hhb-truncate" :title="entry.adminEmail">{{ entry.adminEmail }}</span>
-                </td>
-                <td data-label="Action">
-                  <span class="admin-audit-action">
-                    <Badge variant="muted" :label="entry.action" />
-                    <Badge
-                      v-if="entry.outcome && entry.outcome !== 'completed'"
-                      :variant="entry.outcome === 'failed' ? 'danger' : 'warn'"
-                      :label="entry.outcome"
-                    />
-                  </span>
-                </td>
-                <td class="admin-table__email" data-label="Target">
-                  <span class="hhb-truncate" :title="entry.targetEmail || entry.targetUserId || ''">
-                    {{ entry.targetEmail || entry.targetUserId || "—" }}
-                  </span>
-                </td>
-                <td class="admin-audit-summary" data-label="Summary">{{ entry.summary }}</td>
-                <td data-label="Details">
-                  <details v-if="entry.beforeState || entry.afterState" class="admin-audit-details">
-                    <summary>View</summary>
-                    <div v-if="entry.beforeState" class="admin-audit-details__block">
-                      <strong>Before</strong>
-                      <pre>{{ entry.beforeState }}</pre>
+              <template v-for="entry in filteredAuditLogs" :key="entry._id">
+                <tr>
+                  <td class="admin-table__date" data-label="Time">{{ formatDate(entry.createdAt) }}</td>
+                  <td class="admin-table__email" data-label="Actor">
+                    <span class="hhb-truncate" :title="entry.adminEmail">{{ entry.adminEmail }}</span>
+                  </td>
+                  <td data-label="Action">
+                    <span class="admin-audit-action">
+                      <Badge variant="muted" :label="entry.action" />
+                      <Badge
+                        v-if="entry.outcome && entry.outcome !== 'completed'"
+                        :variant="entry.outcome === 'failed' ? 'warn' : 'info'"
+                        :label="entry.outcome"
+                      />
+                    </span>
+                  </td>
+                  <td class="admin-audit-summary" data-label="Summary">{{ entry.summary }}</td>
+                  <td class="admin-table__actions admin-table__chevron">
+                    <button
+                      type="button"
+                      class="admin-chevron-btn"
+                      :class="{ 'is-expanded': expandedAuditId === entry._id }"
+                      :aria-expanded="expandedAuditId === entry._id"
+                      :aria-controls="`admin-audit-${entry._id}`"
+                      :aria-label="expandedAuditId === entry._id ? `Hide audit details for ${entry.action}` : `View audit details for ${entry.action}`"
+                      @click="toggleAuditExpansion(entry._id)"
+                    >
+                      <Icon name="chevron-down" :size="18" />
+                    </button>
+                  </td>
+                </tr>
+                <tr v-if="expandedAuditId === entry._id" :id="`admin-audit-${entry._id}`" class="admin-expand-row">
+                  <td colspan="5">
+                    <div class="admin-audit-expand">
+                      <div class="admin-audit-expand__meta">
+                        <div>
+                          <span class="admin-audit-expand__label">Summary</span>
+                          <p class="admin-audit-expand__value">{{ entry.summary }}</p>
+                        </div>
+                        <div>
+                          <span class="admin-audit-expand__label">Actor</span>
+                          <p class="admin-audit-expand__value hhb-truncate" :title="entry.adminEmail">{{ entry.adminEmail }}</p>
+                        </div>
+                        <div>
+                          <span class="admin-audit-expand__label">Target</span>
+                          <p class="admin-audit-expand__value hhb-truncate" :title="entry.targetEmail || entry.targetUserId || ''">
+                            {{ entry.targetEmail || entry.targetUserId || "—" }}
+                          </p>
+                        </div>
+                        <div>
+                          <span class="admin-audit-expand__label">Outcome</span>
+                          <p class="admin-audit-expand__value">{{ entry.outcome || "completed" }}</p>
+                        </div>
+                      </div>
+                      <div class="admin-audit-expand__states">
+                        <div v-if="entry.beforeState" class="admin-audit-state">
+                          <h4>Before</h4>
+                          <dl v-if="auditStateRows(entry.beforeState).length > 0" class="admin-audit-kv">
+                            <div v-for="row in auditStateRows(entry.beforeState)" :key="`before-${row.label}`" class="admin-audit-kv__row">
+                              <dt>{{ row.label }}</dt>
+                              <dd>{{ row.value }}</dd>
+                            </div>
+                          </dl>
+                          <pre v-else>{{ entry.beforeState }}</pre>
+                        </div>
+                        <div v-if="entry.afterState" class="admin-audit-state">
+                          <h4>After</h4>
+                          <dl v-if="auditStateRows(entry.afterState).length > 0" class="admin-audit-kv">
+                            <div v-for="row in auditStateRows(entry.afterState)" :key="`after-${row.label}`" class="admin-audit-kv__row">
+                              <dt>{{ row.label }}</dt>
+                              <dd>{{ row.value }}</dd>
+                            </div>
+                          </dl>
+                          <pre v-else>{{ entry.afterState }}</pre>
+                        </div>
+                        <p v-if="!entry.beforeState && !entry.afterState" class="admin-audit-expand__empty">
+                          No additional state was recorded for this action.
+                        </p>
+                      </div>
                     </div>
-                    <div v-if="entry.afterState" class="admin-audit-details__block">
-                      <strong>After</strong>
-                      <pre>{{ entry.afterState }}</pre>
-                    </div>
-                  </details>
-                  <span v-else>—</span>
-                </td>
-              </tr>
+                  </td>
+                </tr>
+              </template>
             </tbody>
           </table>
         </section>
@@ -2370,93 +2492,6 @@ const ocrAbuseAlertsEnriched = computed(() => {
       @close="handleCloseConfirm"
       @confirm="handleConfirmAction"
     />
-
-    <!-- User detail drawer/modal -->
-    <Modal
-      :is-open="detailModalOpen"
-      title="User details"
-      aria-label="User details"
-      max-width="42rem"
-      @close="closeUserDetail"
-    >
-      <div v-if="userDetailLoading" class="admin-empty">Loading user details...</div>
-      <div v-else-if="userDetailError" class="admin-error">{{ userDetailError }}</div>
-      <div v-else-if="userDetail" class="admin-user-detail">
-        <section class="admin-user-detail__section">
-          <h3 class="admin-section__subtitle">Account</h3>
-          <dl class="admin-user-detail__grid">
-            <div><dt>Email</dt><dd><span class="hhb-truncate" :title="userDetail.user.email">{{ userDetail.user.email }}</span></dd></div>
-            <div><dt>User ID</dt><dd class="admin-table__token">{{ userDetail.user._id }}</dd></div>
-            <div><dt>Name</dt><dd>{{ userDetail.user.name || "-" }}</dd></div>
-            <div><dt>Status</dt><dd><Badge :variant="userStatusBadgeVariant(userDetail.user.status)" :label="userStatusText(userDetail.user.status)" /></dd></div>
-            <div><dt>Email verified</dt><dd><Badge :variant="userDetail.user.emailVerified ? 'ok' : 'warn'" :label="userDetail.user.emailVerified ? 'Yes' : 'No'" /></dd></div>
-            <div><dt>Two-factor</dt><dd><Badge :variant="userDetail.user.twoFactorEnabled ? 'ok' : 'muted'" :label="userDetail.user.twoFactorEnabled ? 'On' : 'Off'" /></dd></div>
-            <div><dt>App admin</dt><dd>{{ userDetail.user.isAdmin ? `Yes (${adminSourceLabel(userDetail.user.adminSource)})` : "No" }}</dd></div>
-            <div><dt>Subscription</dt><dd>{{ userDetail.user.subscriptionStatus }}<template v-if="userDetail.user.subscriptionEndsAt"> · ends {{ formatDate(userDetail.user.subscriptionEndsAt) }}</template></dd></div>
-            <div v-if="userDetail.user.disabledReason"><dt>Disabled reason</dt><dd>{{ userDetail.user.disabledReason }}</dd></div>
-            <div v-if="userDetail.user.createdAt"><dt>Created</dt><dd>{{ formatDate(userDetail.user.createdAt) }}</dd></div>
-          </dl>
-        </section>
-
-        <section class="admin-user-detail__section">
-          <h3 class="admin-section__subtitle">Households ({{ userDetail.memberships.length }})</h3>
-          <div v-if="userDetail.memberships.length === 0" class="admin-empty">No household memberships.</div>
-          <table v-else class="admin-table">
-            <thead><tr><th>Household</th><th>Role</th><th>Status</th><th>Joined</th></tr></thead>
-            <tbody>
-              <tr v-for="membership in userDetail.memberships" :key="membership._id">
-                <td>{{ membership.orgName || membership.orgId }}</td>
-                <td><Badge variant="muted" :label="membership.role" /></td>
-                <td><Badge :variant="membership.status === 'active' ? 'ok' : 'muted'" :label="membership.status" /></td>
-                <td class="admin-table__date">{{ membership.joinedAt ? formatDate(membership.joinedAt) : "—" }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </section>
-
-        <section class="admin-user-detail__section">
-          <h3 class="admin-section__subtitle">Sessions ({{ userDetail.sessions.length }})</h3>
-          <div v-if="userDetail.sessions.length === 0" class="admin-empty">No active or recent sessions.</div>
-          <ul v-else class="admin-user-detail__list">
-            <li v-for="session in userDetail.sessions" :key="session._id">
-              <span class="admin-table__token">{{ session.token }}</span>
-              <Badge :variant="sessionBadgeVariant(session.expired)" :label="session.expired ? 'Expired' : 'Active'" />
-              <span class="admin-table__date">Expires {{ formatDate(session.expiresAt) }}</span>
-            </li>
-          </ul>
-        </section>
-
-        <section class="admin-user-detail__section">
-          <h3 class="admin-section__subtitle">OCR usage this month</h3>
-          <p class="admin-section__desc">
-            {{ userDetail.ocr.scansThisMonth }} scans used · {{ userDetail.ocr.additionalScans }} extra granted · {{ userDetail.ocr.totalAllowed }} total allowed
-          </p>
-        </section>
-
-        <section class="admin-user-detail__section">
-          <h3 class="admin-section__subtitle">Recent admin actions</h3>
-          <div v-if="userDetail.recentAudit.length === 0" class="admin-empty">No admin actions for this user.</div>
-          <ul v-else class="admin-user-detail__list">
-            <li v-for="entry in userDetail.recentAudit" :key="entry._id">
-              <Badge variant="muted" :label="entry.action" />
-              <span>{{ entry.summary }}</span>
-              <span class="admin-table__date">{{ formatDate(entry.createdAt) }}</span>
-            </li>
-          </ul>
-        </section>
-
-        <section class="admin-user-detail__section">
-          <h3 class="admin-section__subtitle">Recent security events</h3>
-          <div v-if="userDetail.recentSecurityEvents.length === 0" class="admin-empty">No security events.</div>
-          <ul v-else class="admin-user-detail__list">
-            <li v-for="event in userDetail.recentSecurityEvents" :key="event._id">
-              <Badge :variant="eventBadgeVariant(event.type)" :label="eventLabel(event.type)" />
-              <span class="admin-table__date">{{ formatDate(event.createdAt) }}</span>
-            </li>
-          </ul>
-        </section>
-      </div>
-    </Modal>
 
     <!-- Subscription edit dialog -->
     <Modal
@@ -3152,6 +3187,219 @@ const ocrAbuseAlertsEnriched = computed(() => {
   align-items: center;
   gap: var(--hhb-space-2);
   flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.admin-user-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--hhb-space-3);
+  min-width: 0;
+}
+
+.admin-user-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-primary-subtle);
+  color: var(--hhb-color-primary-dark);
+  font-size: var(--hhb-text-sm);
+  font-weight: var(--hhb-font-bold);
+}
+
+.admin-user-cell__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.admin-user-cell__email {
+  font-weight: var(--hhb-font-semibold);
+  max-width: 20rem;
+}
+
+.admin-user-cell__name {
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.admin-user-cell__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  margin-top: 0.1rem;
+}
+
+.admin-chevron-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-bg-elevated);
+  color: var(--hhb-color-text-secondary);
+  cursor: pointer;
+}
+
+.admin-chevron-btn:hover {
+  background: var(--hhb-color-bg-alt);
+  color: var(--hhb-color-text);
+}
+
+.admin-chevron-btn:focus-visible {
+  outline: 2px solid var(--hhb-color-primary);
+  outline-offset: 2px;
+}
+
+.admin-chevron-btn .hhb-icon,
+.admin-chevron-btn svg {
+  transition: transform var(--hhb-transition);
+}
+
+.admin-chevron-btn.is-expanded .hhb-icon,
+.admin-chevron-btn.is-expanded svg {
+  transform: rotate(180deg);
+}
+
+.admin-col-chevron {
+  width: 3rem;
+  text-align: right;
+}
+
+.hhb-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.admin-table--responsive {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.admin-expand-row td {
+  padding: var(--hhb-space-4);
+  background: var(--hhb-color-bg-alt);
+  border-bottom: 2px solid var(--hhb-color-border);
+}
+
+.admin-audit-expand {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-4);
+}
+
+.admin-audit-expand__meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--hhb-space-3);
+}
+
+.admin-audit-expand__label {
+  display: block;
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--hhb-letter-wide);
+  color: var(--hhb-color-text-muted);
+  margin-bottom: 0.15rem;
+}
+
+.admin-audit-expand__value {
+  margin: 0;
+  font-size: var(--hhb-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.admin-audit-expand__states {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--hhb-space-3);
+}
+
+.admin-audit-state {
+  padding: var(--hhb-space-3);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-bg-elevated);
+  min-width: 0;
+}
+
+.admin-audit-state h4 {
+  margin: 0 0 var(--hhb-space-2);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--hhb-letter-wide);
+  color: var(--hhb-color-text-secondary);
+}
+
+.admin-audit-state pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--hhb-text-xs);
+}
+
+.admin-audit-kv {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
+}
+
+.admin-audit-kv__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--hhb-space-3);
+  font-size: var(--hhb-text-sm);
+}
+
+.admin-audit-kv__row dt {
+  color: var(--hhb-color-text-muted);
+  font-size: var(--hhb-text-xs);
+}
+
+.admin-audit-kv__row dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.admin-audit-expand__empty {
+  margin: 0;
+  font-size: var(--hhb-text-sm);
+  color: var(--hhb-color-text-muted);
+}
+
+@media (max-width: 760px) {
+  .admin-audit-expand__meta,
+  .admin-audit-expand__states {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-user-cell__email {
+    max-width: 100%;
+  }
+
+  .admin-table--responsive td.admin-table__chevron::before {
+    content: "Details";
+  }
 }
 
 .admin-table__email {
