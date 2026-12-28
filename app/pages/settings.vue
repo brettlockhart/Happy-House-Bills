@@ -17,6 +17,7 @@ import ConfirmDialog from "~/components/ConfirmDialog.vue";
 import Icon from "~/components/Icon.vue";
 import AppTabs from "~/components/AppTabs.vue";
 import AccentPicker from "~/components/AccentPicker.vue";
+import AccentPreview from "~/components/AccentPreview.vue";
 import { sanitizeCsvCell } from "~/utils/splitwiseImport";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
@@ -839,6 +840,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
           <div class="hhb-setting-row__label">
             <span>{{ spell("Group accent colour") }}</span>
             <span class="hhb-setting-row__desc">Accent colour for everyone in this group. Members can override it for themselves.</span>
+            <AccentPreview :color="groupAccentColor ?? '#C82F4B'" />
           </div>
           <div class="hhb-setting-row__control">
             <AccentPicker
@@ -973,6 +975,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
           <div class="hhb-setting-row__label">
             <span>{{ spell("Your accent colour") }}</span>
             <span class="hhb-setting-row__desc">Override the group accent colour on this device for your account.</span>
+            <AccentPreview :color="personalAccentColor ?? groupAccentColor ?? '#C82F4B'" />
           </div>
           <div class="hhb-setting-row__control">
             <AccentPicker

@@ -3,7 +3,6 @@ import { computed, ref, watch } from "vue";
 import {
   ACCENT_PRESETS,
   DEFAULT_ACCENT_HEX,
-  checkAccentContrast,
   isAccessibleAccent,
   isValidAccentColor,
   normalizeAccentColor,
@@ -28,17 +27,21 @@ const emit = defineEmits<{
 }>();
 
 const PRESET_HEXES = new Set(ACCENT_PRESETS.map((preset) => preset.hex));
-const customHex = ref(props.modelValue ?? "");
+const customHex = ref(props.modelValue ?? DEFAULT_ACCENT_HEX);
 const editingCustom = ref(false);
 const draftName = ref("");
 const draftColor = ref(props.modelValue ?? DEFAULT_ACCENT_HEX);
+const draftHex = ref(props.modelValue ?? DEFAULT_ACCENT_HEX);
 const editError = ref<string | null>(null);
 
 watch(
   () => props.modelValue,
   (value) => {
-    customHex.value = value ?? "";
-    if (!editingCustom.value) draftColor.value = value ?? DEFAULT_ACCENT_HEX;
+    customHex.value = value ?? DEFAULT_ACCENT_HEX;
+    if (!editingCustom.value) {
+      draftColor.value = value ?? DEFAULT_ACCENT_HEX;
+      draftHex.value = value ?? DEFAULT_ACCENT_HEX;
+    }
   },
 );
 
@@ -57,11 +60,10 @@ const previewColor = computed(() => {
   if (editingCustom.value) return normalizeAccentColor(draftColor.value) ?? customColor.value;
   return selected.value;
 });
-const contrastCheck = computed(() => (previewColor.value ? checkAccentContrast(previewColor.value) : null));
 const customInvalid = computed(
   () => customHex.value.trim().length > 0 && !isValidAccentColor(customHex.value),
 );
-const editColorInvalid = computed(() => !isValidAccentColor(draftColor.value));
+const editColorInvalid = computed(() => !isValidAccentColor(draftHex.value));
 const editNameInvalid = computed(() => draftName.value.trim().length > 40);
 const accessible = computed(() => isAccessibleAccent(previewColor.value));
 
@@ -78,7 +80,7 @@ function selectPreset(hex: string) {
 }
 
 function selectInherit() {
-  customHex.value = "";
+  customHex.value = DEFAULT_ACCENT_HEX;
   editingCustom.value = false;
   emitUpdate(null, null);
 }
@@ -104,12 +106,25 @@ function startEditCustom() {
   if (!customColor.value) return;
   draftName.value = customName.value;
   draftColor.value = customColor.value;
+  draftHex.value = customColor.value;
   editError.value = null;
   editingCustom.value = true;
 }
 
+function onDraftColorInput(event: Event) {
+  const value = (event.target as HTMLInputElement).value;
+  draftColor.value = value;
+  draftHex.value = value.toUpperCase();
+}
+
+function onDraftHexInput() {
+  if (isValidAccentColor(draftHex.value)) {
+    draftColor.value = draftHex.value.trim().toUpperCase();
+  }
+}
+
 function saveCustomEdit() {
-  const normalized = normalizeAccentColor(draftColor.value);
+  const normalized = normalizeAccentColor(draftHex.value);
   if (!normalized) {
     editError.value = "Enter a 6-digit hex colour.";
     return;
@@ -132,7 +147,10 @@ function saveCustomEdit() {
 function cancelCustomEdit() {
   editingCustom.value = false;
   editError.value = null;
-  if (props.modelValue) draftColor.value = props.modelValue;
+  if (props.modelValue) {
+    draftColor.value = props.modelValue;
+    draftHex.value = props.modelValue;
+  }
 }
 </script>
 
@@ -173,21 +191,7 @@ function cancelCustomEdit() {
     <div class="accent-picker__custom-area">
       <div class="accent-picker__custom-info">
         <span class="accent-picker__label">Custom colour</span>
-        <div v-if="previewColor" class="accent-picker__preview" aria-label="Accent preview">
-          <span
-            class="accent-picker__preview-button"
-            :style="{ backgroundColor: previewColor, color: contrastCheck?.foreground ?? '#fff' }"
-          >
-            Primary button
-          </span>
-          <span class="accent-picker__preview-link" :style="{ color: previewColor }">Link text</span>
-          <span
-            class="accent-picker__preview-badge"
-            :style="{ backgroundColor: `color-mix(in srgb, ${previewColor} 14%, var(--hhb-color-bg-elevated))`, color: previewColor }"
-          >
-            Badge
-          </span>
-        </div>
+
       </div>
       <div class="accent-picker__custom-controls">
         <div class="accent-picker__custom">
@@ -195,7 +199,7 @@ function cancelCustomEdit() {
             id="accent-color-input"
             type="color"
             class="accent-picker__color"
-            :value="selected ?? '#C82F4B'"
+            :value="isValidAccentColor(customHex) ? normalizeAccentColor(customHex) : DEFAULT_ACCENT_HEX"
             :disabled="props.disabled"
             aria-label="Choose custom accent colour"
             @input="onColorInput"
@@ -242,16 +246,27 @@ function cancelCustomEdit() {
       >
         <span class="accent-picker__swatch" :style="{ backgroundColor: customColor ?? DEFAULT_ACCENT_HEX }" aria-hidden="true" />
         <span class="accent-picker__preset-name">{{ customName }}</span>
+        <span class="accent-picker__custom-hex">{{ customColor }}</span>
         <span class="accent-picker__edit-hint">Edit</span>
       </button>
       <div v-else class="accent-picker__editor">
         <input
           type="color"
           class="accent-picker__color"
-          :value="isValidAccentColor(draftColor) ? draftColor : customColor ?? DEFAULT_ACCENT_HEX"
+          :value="isValidAccentColor(draftHex) ? draftHex : customColor ?? DEFAULT_ACCENT_HEX"
           :disabled="props.disabled"
           aria-label="Edit custom accent colour"
-          @input="draftColor = ($event.target as HTMLInputElement).value"
+          @input="onDraftColorInput"
+        >
+        <input
+          v-model="draftHex"
+          type="text"
+          class="hhb-input accent-picker__hex"
+          placeholder="#C82F4B"
+          maxlength="7"
+          :disabled="props.disabled"
+          aria-label="Edit custom accent hex colour"
+          @input="onDraftHexInput"
         >
         <input
           v-model="draftName"
@@ -414,6 +429,13 @@ function cancelCustomEdit() {
 .accent-picker__custom-swatch {
   width: auto;
   min-width: 9rem;
+}
+
+.accent-picker__custom-hex {
+  margin-left: var(--hhb-space-2);
+  font-family: var(--hhb-font-mono);
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-muted);
 }
 
 .accent-picker__edit-hint {
