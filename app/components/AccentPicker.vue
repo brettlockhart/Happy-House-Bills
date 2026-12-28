@@ -402,6 +402,16 @@ function cancelCustomEdit() {
       class="accent-picker__offer"
       role="note"
     >
+      <button
+        type="button"
+        class="accent-picker__offer-dismiss"
+        title="Keep my colour"
+        aria-label="Keep my colour and dismiss suggestions"
+        :disabled="props.disabled"
+        @click="dismissSuggestions"
+      >
+        <Icon name="x" :size="10" />
+      </button>
       <p class="accent-picker__suggestion-text">
         For easier reading, here are a few nearby shades. Pick one if you like, or keep your colour as it is.
       </p>
@@ -421,16 +431,6 @@ function cancelCustomEdit() {
             @click="selectContrastSuggestion(hex)"
           />
         </div>
-        <button
-          type="button"
-          class="accent-picker__offer-dismiss"
-          title="Keep my colour"
-          aria-label="Keep my colour and dismiss suggestions"
-          :disabled="props.disabled"
-          @click="dismissSuggestions"
-        >
-          <Icon name="x" :size="10" />
-        </button>
       </div>
       <div v-if="selectedSuggestion" class="accent-picker__suggestion-selected">
         <span
@@ -576,6 +576,7 @@ function cancelCustomEdit() {
 .accent-picker__custom-swatch-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--hhb-space-2);
 }
 
@@ -636,7 +637,7 @@ function cancelCustomEdit() {
   font-family: inherit;
   font-size: 0.84rem;
   font-weight: var(--hhb-font-bold);
-  line-height: 0.75;
+  line-height: 1;
   cursor: pointer;
 }
 
@@ -653,12 +654,20 @@ function cancelCustomEdit() {
 }
 
 .accent-picker__offer {
+  position: relative;
   padding: var(--hhb-space-3);
+  padding-right: calc(var(--hhb-space-3) + 1.5rem);
   border: 1px solid var(--hhb-color-border);
   border-radius: var(--hhb-radius);
   background: var(--hhb-color-bg-alt);
   color: var(--hhb-color-text-secondary);
   font-size: var(--hhb-text-xs);
+}
+
+.accent-picker__offer .accent-picker__offer-dismiss {
+  position: absolute;
+  top: var(--hhb-space-2);
+  right: var(--hhb-space-2);
 }
 
 .accent-picker__offer-row {
