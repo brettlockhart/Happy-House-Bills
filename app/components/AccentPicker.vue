@@ -11,24 +11,34 @@ import {
 
 const props = withDefaults(defineProps<{
   modelValue: string | null;
+  accentName?: string | null;
   inheritLabel?: string;
   inheritHint?: string;
   disabled?: boolean;
 }>(), {
   inheritLabel: undefined,
+  accentName: undefined,
   inheritHint: "Inherit the household accent.",
   disabled: false,
 });
 
 const emit = defineEmits<{
-  (e: "update:modelValue", value: string | null): void;
+  (e: "update:modelValue" | "update:accentName", value: string | null): void;
+  (e: "update", payload: { color: string | null; name: string | null }): void;
 }>();
 
+const PRESET_HEXES = new Set(ACCENT_PRESETS.map((preset) => preset.hex));
 const customHex = ref(props.modelValue ?? "");
+const editingCustom = ref(false);
+const draftName = ref("");
+const draftColor = ref(props.modelValue ?? DEFAULT_ACCENT_HEX);
+const editError = ref<string | null>(null);
+
 watch(
   () => props.modelValue,
   (value) => {
     customHex.value = value ?? "";
+    if (!editingCustom.value) draftColor.value = value ?? DEFAULT_ACCENT_HEX;
   },
 );
 
@@ -37,35 +47,92 @@ const showInherit = computed(() => Boolean(props.inheritLabel));
 const highlighted = computed(() =>
   selected.value ?? (showInherit.value ? null : DEFAULT_ACCENT_HEX),
 );
-const contrastCheck = computed(() => (selected.value ? checkAccentContrast(selected.value) : null));
+const customColor = computed(() => {
+  const color = selected.value;
+  return color && !PRESET_HEXES.has(color) ? color : null;
+});
+const customName = computed(() => props.accentName?.trim() || customColor.value || "");
+const showCustomSwatch = computed(() => Boolean(customColor.value));
+const previewColor = computed(() => {
+  if (editingCustom.value) return normalizeAccentColor(draftColor.value) ?? customColor.value;
+  return selected.value;
+});
+const contrastCheck = computed(() => (previewColor.value ? checkAccentContrast(previewColor.value) : null));
 const customInvalid = computed(
   () => customHex.value.trim().length > 0 && !isValidAccentColor(customHex.value),
 );
-const accessible = computed(() => isAccessibleAccent(selected.value));
+const editColorInvalid = computed(() => !isValidAccentColor(draftColor.value));
+const editNameInvalid = computed(() => draftName.value.trim().length > 40);
+const accessible = computed(() => isAccessibleAccent(previewColor.value));
+
+function emitUpdate(color: string | null, name: string | null) {
+  emit("update:modelValue", color);
+  emit("update:accentName", color ? name : null);
+  emit("update", { color, name: color ? name : null });
+}
 
 function selectPreset(hex: string) {
   customHex.value = hex;
-  emit("update:modelValue", hex);
+  editingCustom.value = false;
+  emitUpdate(hex, null);
 }
 
 function selectInherit() {
   customHex.value = "";
-  emit("update:modelValue", null);
+  editingCustom.value = false;
+  emitUpdate(null, null);
 }
 
 function applyCustomHex() {
   const normalized = normalizeAccentColor(customHex.value);
   if (!normalized) return;
   customHex.value = normalized;
-  emit("update:modelValue", normalized);
+  editingCustom.value = false;
+  if (PRESET_HEXES.has(normalized)) {
+    emitUpdate(normalized, null);
+  } else {
+    emitUpdate(normalized, normalized);
+  }
 }
 
 function onColorInput(event: Event) {
   const value = (event.target as HTMLInputElement).value;
   customHex.value = value;
-  if (isValidAccentColor(value)) {
-    emit("update:modelValue", value.toUpperCase());
+}
+
+function startEditCustom() {
+  if (!customColor.value) return;
+  draftName.value = customName.value;
+  draftColor.value = customColor.value;
+  editError.value = null;
+  editingCustom.value = true;
+}
+
+function saveCustomEdit() {
+  const normalized = normalizeAccentColor(draftColor.value);
+  if (!normalized) {
+    editError.value = "Enter a 6-digit hex colour.";
+    return;
   }
+  const name = draftName.value.trim();
+  if (name.length > 40) {
+    editError.value = "Name must be 40 characters or fewer.";
+    return;
+  }
+  editingCustom.value = false;
+  editError.value = null;
+  customHex.value = normalized;
+  if (PRESET_HEXES.has(normalized)) {
+    emitUpdate(normalized, null);
+  } else {
+    emitUpdate(normalized, name || normalized);
+  }
+}
+
+function cancelCustomEdit() {
+  editingCustom.value = false;
+  editError.value = null;
+  if (props.modelValue) draftColor.value = props.modelValue;
 }
 </script>
 
@@ -103,47 +170,116 @@ function onColorInput(event: Event) {
       {{ inheritLabel }}
     </button>
 
-    <div class="accent-picker__custom">
-      <label class="accent-picker__label" for="accent-color-input">Custom colour</label>
-      <input
-        id="accent-color-input"
-        type="color"
-        class="accent-picker__color"
-        :value="selected ?? '#C82F4B'"
-        :disabled="props.disabled"
-        aria-label="Choose custom accent colour"
-        @input="onColorInput"
-      >
-      <input
-        v-model="customHex"
-        type="text"
-        class="hhb-input accent-picker__hex"
-        placeholder="#C82F4B"
-        maxlength="7"
-        :disabled="props.disabled"
-        aria-label="Custom accent hex colour"
-        @change="applyCustomHex"
-      >
-      <button type="button" class="hhb-btn hhb-btn--secondary hhb-btn--sm" :disabled="props.disabled || customInvalid" @click="applyCustomHex">
-        Apply
-      </button>
+    <div class="accent-picker__custom-area">
+      <div class="accent-picker__custom-info">
+        <span class="accent-picker__label">Custom colour</span>
+        <div v-if="previewColor" class="accent-picker__preview" aria-label="Accent preview">
+          <span
+            class="accent-picker__preview-button"
+            :style="{ backgroundColor: previewColor, color: contrastCheck?.foreground ?? '#fff' }"
+          >
+            Primary button
+          </span>
+          <span class="accent-picker__preview-link" :style="{ color: previewColor }">Link text</span>
+          <span
+            class="accent-picker__preview-badge"
+            :style="{ backgroundColor: `color-mix(in srgb, ${previewColor} 14%, var(--hhb-color-bg-elevated))`, color: previewColor }"
+          >
+            Badge
+          </span>
+        </div>
+      </div>
+      <div class="accent-picker__custom-controls">
+        <div class="accent-picker__custom">
+          <input
+            id="accent-color-input"
+            type="color"
+            class="accent-picker__color"
+            :value="selected ?? '#C82F4B'"
+            :disabled="props.disabled"
+            aria-label="Choose custom accent colour"
+            @input="onColorInput"
+          >
+          <input
+            v-model="customHex"
+            type="text"
+            class="hhb-input accent-picker__hex"
+            placeholder="#C82F4B"
+            maxlength="7"
+            :disabled="props.disabled"
+            aria-label="Custom accent hex colour"
+            @change="applyCustomHex"
+          >
+          <button
+            type="button"
+            class="hhb-btn hhb-btn--secondary hhb-btn--sm"
+            :disabled="props.disabled || customInvalid"
+            @click="applyCustomHex"
+          >
+            Apply
+          </button>
+        </div>
+        <p v-if="customInvalid" class="accent-picker__warning" role="alert">
+          Enter a 6-digit hex colour, for example #C82F4B.
+        </p>
+        <p v-else-if="previewColor && !accessible" class="accent-picker__warning" role="alert">
+          This colour has low contrast and may be hard to read. Choose a darker or lighter shade.
+        </p>
+      </div>
     </div>
 
-    <p v-if="customInvalid" class="accent-picker__warning" role="alert">
-      Enter a 6-digit hex colour, for example #C82F4B.
-    </p>
-    <p v-else-if="selected && !accessible" class="accent-picker__warning" role="alert">
-      This colour has low contrast and may be hard to read. Choose a darker or lighter shade.
-    </p>
-
-    <div v-if="selected" class="accent-picker__preview" aria-label="Accent preview">
-      <span class="accent-picker__preview-button" :style="{ backgroundColor: selected, color: contrastCheck?.foreground ?? '#fff' }">
-        Primary button
-      </span>
-      <span class="accent-picker__preview-link" :style="{ color: selected }">Link text</span>
-      <span class="accent-picker__preview-badge" :style="{ backgroundColor: `color-mix(in srgb, ${selected} 14%, var(--hhb-color-bg-elevated))`, color: selected }">
-        Badge
-      </span>
+    <div v-if="showCustomSwatch" class="accent-picker__custom-swatch-row">
+      <button
+        v-if="!editingCustom"
+        type="button"
+        class="accent-picker__preset accent-picker__custom-swatch"
+        :class="{ 'is-selected': selected === customColor }"
+        :aria-pressed="selected === customColor"
+        :aria-label="`Edit custom colour ${customName}`"
+        :title="`Click to edit ${customName}`"
+        :disabled="props.disabled"
+        @click="startEditCustom"
+      >
+        <span class="accent-picker__swatch" :style="{ backgroundColor: customColor ?? DEFAULT_ACCENT_HEX }" aria-hidden="true" />
+        <span class="accent-picker__preset-name">{{ customName }}</span>
+        <span class="accent-picker__edit-hint">Edit</span>
+      </button>
+      <div v-else class="accent-picker__editor">
+        <input
+          type="color"
+          class="accent-picker__color"
+          :value="isValidAccentColor(draftColor) ? draftColor : customColor ?? DEFAULT_ACCENT_HEX"
+          :disabled="props.disabled"
+          aria-label="Edit custom accent colour"
+          @input="draftColor = ($event.target as HTMLInputElement).value"
+        >
+        <input
+          v-model="draftName"
+          type="text"
+          class="hhb-input accent-picker__name-input"
+          placeholder="Colour name"
+          maxlength="40"
+          :disabled="props.disabled"
+          aria-label="Custom accent name"
+        >
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--primary hhb-btn--sm"
+          :disabled="props.disabled || editColorInvalid || editNameInvalid"
+          @click="saveCustomEdit"
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--secondary hhb-btn--sm"
+          :disabled="props.disabled"
+          @click="cancelCustomEdit"
+        >
+          Cancel
+        </button>
+        <p v-if="editError" class="accent-picker__warning accent-picker__warning--full" role="alert">{{ editError }}</p>
+      </div>
     </div>
   </div>
 </template>
@@ -251,6 +387,63 @@ function onColorInput(event: Event) {
   font-size: var(--hhb-text-sm);
 }
 
+.accent-picker__custom-area {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
+}
+
+.accent-picker__custom-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
+}
+
+.accent-picker__custom-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
+}
+
+.accent-picker__custom-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hhb-space-2);
+}
+
+.accent-picker__custom-swatch {
+  width: auto;
+  min-width: 9rem;
+}
+
+.accent-picker__edit-hint {
+  margin-left: auto;
+  padding-left: var(--hhb-space-2);
+  color: var(--hhb-color-text-muted);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-medium);
+}
+
+.accent-picker__editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  width: 100%;
+  padding: var(--hhb-space-2);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-bg-alt);
+}
+
+.accent-picker__name-input {
+  width: 9rem;
+  font-size: var(--hhb-text-xs);
+}
+
+.accent-picker__warning--full {
+  flex-basis: 100%;
+}
 .accent-picker__warning {
   margin: 0;
   font-size: var(--hhb-text-xs);

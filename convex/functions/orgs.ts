@@ -418,11 +418,16 @@ function safeStoredAccent(value: string | null | undefined): string | null {
 }
 
 export const updateOrgAccent = mutation({
-  args: { accentColor: v.union(v.string(), v.null()), bypass: v.optional(v.boolean()) },
+  args: {
+    accentColor: v.union(v.string(), v.null()),
+    accentName: v.optional(v.union(v.string(), v.null())),
+    bypass: v.optional(v.boolean()),
+  },
   handler: async (ctx, args) => {
     const { userId, orgId } = await requireAuthenticatedOrg(ctx, args.bypass);
     await assertOrgAdminAccess(ctx, orgId, userId);
     const normalized = normalizeAccentColour(args.accentColor);
+    const normalizedName = normalized ? normalizeAccentName(args.accentName) : null;
     let org = await ctx.db
       .query("orgs")
       .withIndex("by_slug", (q) => q.eq("slug", orgId))
@@ -436,6 +441,7 @@ export const updateOrgAccent = mutation({
     if (!org) throw new Error("Group not found");
     await ctx.db.patch(org._id, {
       accentColor: normalized ?? undefined,
+      accentName: normalizedName ?? undefined,
       updatedAt: Date.now(),
     });
     await ctx.db.insert("auditLogs", {
@@ -444,10 +450,10 @@ export const updateOrgAccent = mutation({
       action: "updateOrgAccent",
       resource: "org",
       resourceId: org._id as string,
-      metadata: { accentColor: normalized },
+      metadata: { accentColor: normalized, accentName: normalizedName },
       createdAt: Date.now(),
     });
-    return { accentColor: normalized };
+    return { accentColor: normalized, accentName: normalizedName };
   },
 });
 
@@ -490,7 +496,9 @@ export const getActiveAccentTheme = query({
     return {
       orgId,
       orgAccentColor,
+      orgAccentName: org?.accentName ?? null,
       personalAccentColor,
+      personalAccentName: membership?.preferences?.accentName ?? null,
       effectiveAccentColor: personalAccentColor ?? orgAccentColor ?? null,
     };
   },
@@ -537,6 +545,8 @@ export const getOrgDetails = query({
       budgetPeriodStartDay: org.budgetPeriodStartDay ?? 1,
       orgId,
       isAdmin,
+      accentColor: org.accentColor ?? null,
+      accentName: org.accentName ?? null,
     };
   },
 });
@@ -657,14 +667,27 @@ function normalizeAccentColour(value: string | null | undefined): string | null 
   return trimmed.toUpperCase();
 }
 
+function normalizeAccentName(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > 40) throw new Error("Accent name must be 40 characters or fewer");
+  for (let index = 0; index < trimmed.length; index++) {
+    const code = trimmed.charCodeAt(index);
+    if (code < 32 || code === 127) throw new Error("Accent name contains invalid characters");
+  }
+  return trimmed;
+}
+
 function buildPrefsPatch(
-  current: { dateFormat?: string; autoCategorise?: boolean; accentColor?: string } | null | undefined,
-  args: { dateFormat?: string | null; autoCategorise?: boolean | null; accentColor?: string | null },
-): { dateFormat?: string; autoCategorise?: boolean; accentColor?: string } {
-  const next: { dateFormat?: string; autoCategorise?: boolean; accentColor?: string } = {};
+  current: { dateFormat?: string; autoCategorise?: boolean; accentColor?: string; accentName?: string } | null | undefined,
+  args: { dateFormat?: string | null; autoCategorise?: boolean | null; accentColor?: string | null; accentName?: string | null },
+): { dateFormat?: string; autoCategorise?: boolean; accentColor?: string; accentName?: string } {
+  const next: { dateFormat?: string; autoCategorise?: boolean; accentColor?: string; accentName?: string } = {};
   if (current?.dateFormat !== undefined) next.dateFormat = current.dateFormat;
   if (current?.autoCategorise !== undefined) next.autoCategorise = current.autoCategorise;
   if (current?.accentColor !== undefined) next.accentColor = current.accentColor;
+  if (current?.accentName !== undefined) next.accentName = current.accentName;
   if (args.dateFormat !== undefined) {
     if (args.dateFormat === null) delete next.dateFormat;
     else {
@@ -678,8 +701,17 @@ function buildPrefsPatch(
   }
   if (args.accentColor !== undefined) {
     const normalized = normalizeAccentColour(args.accentColor);
-    if (normalized === null) delete next.accentColor;
-    else next.accentColor = normalized;
+    if (normalized === null) {
+      delete next.accentColor;
+      delete next.accentName;
+    } else {
+      next.accentColor = normalized;
+    }
+  }
+  if (args.accentName !== undefined) {
+    const normalizedName = normalizeAccentName(args.accentName);
+    if (normalizedName === null) delete next.accentName;
+    else next.accentName = normalizedName;
   }
   return next;
 }
@@ -707,6 +739,7 @@ export const updateMyMembershipPreferences = mutation({
     dateFormat: v.optional(v.union(v.string(), v.null())),
     autoCategorise: v.optional(v.union(v.boolean(), v.null())),
     accentColor: v.optional(v.union(v.string(), v.null())),
+    accentName: v.optional(v.union(v.string(), v.null())),
     bypass: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
@@ -894,6 +927,8 @@ export const getOrgs = query({
           householdType: org.householdType ?? "custom",
           householdDescription: org.householdDescription ?? null,
           role: membership?.role ?? "member",
+          accentColor: org.accentColor ?? null,
+          accentName: org.accentName ?? null,
         };
       })
     );

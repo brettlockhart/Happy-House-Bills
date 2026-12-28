@@ -30,6 +30,33 @@ describe("AccentPicker", () => {
     expect(wrapper.emitted("update:modelValue")?.[0]).toEqual([null]);
   });
 
+  it("applies a custom colour, shows an editable swatch named by hex and saves edits", async () => {
+    const wrapper = mount(AccentPicker, { props: { modelValue: null } });
+    const hex = wrapper.find(".accent-picker__hex");
+    (hex.element as HTMLInputElement).value = "#123456";
+    hex.element.dispatchEvent(new Event("input", { bubbles: true }));
+    await wrapper.vm.$nextTick();
+    const apply = wrapper.findAll("button").find((button) => button.text().trim() === "Apply")!;
+    apply.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.emitted("update")?.at(-1)?.[0]).toEqual({ color: "#123456", name: "#123456" });
+
+    await wrapper.setProps({ modelValue: "#123456", accentName: "#123456" });
+    const swatch = wrapper.find(".accent-picker__custom-swatch");
+    expect(swatch.exists()).toBe(true);
+    expect(swatch.text()).toContain("#123456");
+    swatch.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+    await wrapper.vm.$nextTick();
+    const nameInput = wrapper.find(".accent-picker__name-input");
+    (nameInput.element as HTMLInputElement).value = "Client work";
+    nameInput.element.dispatchEvent(new Event("input", { bubbles: true }));
+    await wrapper.vm.$nextTick();
+    const save = wrapper.findAll("button").find((button) => button.text().trim() === "Save")!;
+    save.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.emitted("update")?.at(-1)?.[0]).toEqual({ color: "#123456", name: "Client work" });
+  });
+
   it("marks an invalid custom hex and disables Apply", async () => {
     const wrapper = mount(AccentPicker, { props: { modelValue: null } });
     const input = wrapper.find(".accent-picker__hex");

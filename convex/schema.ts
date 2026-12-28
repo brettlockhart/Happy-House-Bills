@@ -104,6 +104,7 @@ export default defineSchema({
     createdBy: v.string(),
     baseCurrency: v.optional(v.string()),
     accentColor: v.optional(v.string()),
+    accentName: v.optional(v.string()),
     householdType: v.optional(v.string()),  // "couples", "coparenting", "flatmates", "family", "business", "custom"
     householdDescription: v.optional(v.string()),  // e.g. "Expenses for our son Liam"
     defaultSplit: v.optional(v.number()),
@@ -162,6 +163,7 @@ export default defineSchema({
         dateFormat: v.optional(v.string()),
         autoCategorise: v.optional(v.boolean()),
         accentColor: v.optional(v.string()),
+        accentName: v.optional(v.string()),
       }),
     ),
     createdAt: v.number(),
