@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import {
   ACCENT_PRESETS,
+  DEFAULT_ACCENT_HEX,
   checkAccentContrast,
   isAccessibleAccent,
   isValidAccentColor,
@@ -14,7 +15,7 @@ const props = withDefaults(defineProps<{
   inheritHint?: string;
   disabled?: boolean;
 }>(), {
-  inheritLabel: "Use default",
+  inheritLabel: undefined,
   inheritHint: "Inherit the household accent.",
   disabled: false,
 });
@@ -32,6 +33,10 @@ watch(
 );
 
 const selected = computed(() => normalizeAccentColor(props.modelValue));
+const showInherit = computed(() => Boolean(props.inheritLabel));
+const highlighted = computed(() =>
+  selected.value ?? (showInherit.value ? null : DEFAULT_ACCENT_HEX),
+);
 const contrastCheck = computed(() => (selected.value ? checkAccentContrast(selected.value) : null));
 const customInvalid = computed(
   () => customHex.value.trim().length > 0 && !isValidAccentColor(customHex.value),
@@ -68,24 +73,12 @@ function onColorInput(event: Event) {
   <div class="accent-picker">
     <div class="accent-picker__presets" role="group" aria-label="Accent colour presets">
       <button
-        type="button"
-        class="accent-picker__preset accent-picker__preset--inherit"
-        :class="{ 'is-selected': !selected }"
-        :aria-pressed="!selected"
-        :title="inheritHint"
-        :disabled="props.disabled"
-        @click="selectInherit"
-      >
-        <span class="accent-picker__swatch accent-picker__swatch--inherit" aria-hidden="true" />
-        <span class="accent-picker__preset-name">{{ inheritLabel }}</span>
-      </button>
-      <button
         v-for="preset in ACCENT_PRESETS"
         :key="preset.id"
         type="button"
         class="accent-picker__preset"
-        :class="{ 'is-selected': selected === preset.hex }"
-        :aria-pressed="selected === preset.hex"
+        :class="{ 'is-selected': highlighted === preset.hex }"
+        :aria-pressed="highlighted === preset.hex"
         :aria-label="preset.name"
         :title="preset.name"
         :disabled="props.disabled"
@@ -95,6 +88,20 @@ function onColorInput(event: Event) {
         <span class="accent-picker__preset-name">{{ preset.name }}</span>
       </button>
     </div>
+
+    <button
+      v-if="showInherit"
+      type="button"
+      class="accent-picker__inherit"
+      :class="{ 'is-selected': !selected }"
+      :aria-pressed="!selected"
+      :title="inheritHint"
+      :disabled="props.disabled"
+      @click="selectInherit"
+    >
+      <span class="accent-picker__swatch accent-picker__swatch--inherit" aria-hidden="true" />
+      {{ inheritLabel }}
+    </button>
 
     <div class="accent-picker__custom">
       <label class="accent-picker__label" for="accent-color-input">Custom colour</label>
@@ -191,6 +198,28 @@ function onColorInput(event: Event) {
 
 .accent-picker__swatch--inherit {
   background: repeating-conic-gradient(var(--hhb-color-bg-sunken) 0% 25%, var(--hhb-color-bg-elevated) 0% 50%) 50% / 8px 8px;
+}
+
+.accent-picker__inherit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  align-self: flex-start;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-bg);
+  color: var(--hhb-color-text-secondary);
+  font: inherit;
+  font-size: var(--hhb-text-xs);
+  cursor: pointer;
+}
+
+.accent-picker__inherit.is-selected {
+  border-color: var(--hhb-color-primary);
+  background: var(--hhb-color-primary-subtle);
+  color: var(--hhb-color-text);
+  font-weight: var(--hhb-font-semibold);
 }
 
 .accent-picker__custom {

@@ -13,6 +13,8 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
   { id: "teal", name: "Teal", hex: "#0F766E" },
   { id: "rose", name: "Rose", hex: "#BE123C" },
   { id: "slate", name: "Slate", hex: "#64748B" },
+  { id: "indigo", name: "Indigo", hex: "#4F46E5" },
+  { id: "olive", name: "Olive", hex: "#4D7C0F" },
 ];
 
 export const DEFAULT_ACCENT_HEX = "#C82F4B";
@@ -179,6 +181,19 @@ export interface AccentTokens {
 
 export function deriveAccentTokens(hex: string): AccentTokens {
   const normalized = normalizeAccentColor(hex) ?? DEFAULT_ACCENT_HEX;
+  if (normalized === DEFAULT_ACCENT_HEX) {
+    return {
+      primary: "#C82F4B",
+      primaryDark: "#A8253E",
+      primaryDarker: "#8C1D33",
+      primaryLight: "#D03A55",
+      primarySubtle: "#FDECEF",
+      primaryContrast: "#FFFFFF",
+      primaryHover: "#A8253E",
+      ring: "0 0 0 3px rgba(200, 47, 75, 0.3)",
+      sweep: "#FF8FA0",
+    };
+  }
   const check = checkAccentContrast(normalized);
   const [red, green, blue] = hexToRgb(normalized);
   return {

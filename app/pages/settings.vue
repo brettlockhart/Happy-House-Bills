@@ -591,7 +591,7 @@ const updateSplitMutation = useConvexMutation(api.functions.orgs.updateSplit);
 const activeOrgId = ref(typeof localStorage !== "undefined" ? localStorage.getItem("tallyduo-active-household") : null);
 const effectiveOrgId = computed(() => activeOrgId.value || currentOrgId.value || "");
 const groupAccentLabel = computed(() => {
-  if (!groupAccentColor.value) return "Default watermelon";
+  if (!groupAccentColor.value) return "Watermelon (default)";
   const name = accentPresetName(groupAccentColor.value);
   return name ? `${name} (${groupAccentColor.value})` : groupAccentColor.value;
 });
@@ -828,8 +828,6 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
             <AccentPicker
               v-if="isHouseholdAdmin"
               :model-value="groupAccentColor"
-              inherit-label="Default watermelon"
-              inherit-hint="Use the app's default watermelon accent."
               :disabled="savingGroupAccent"
               @update:model-value="handleGroupAccentChange"
             />
