@@ -82,7 +82,7 @@ const SAFE_ERROR_PATTERNS = [
   /^Duplicate dashboard widget/,
   /^Invalid hybrid section/,
   /^You do not have permission/,
-  /^Only active organisation admins/,
+  /^Only active (?:organisation|group) admins/,
 ];
 
 function toErrorMessage(error: unknown, fallback: string): string {

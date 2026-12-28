@@ -1,4 +1,5 @@
 import { computed, ref, type ComputedRef } from "vue";
+import { useCurrency } from "~/composables/useCurrency";
 
 export type SpellingVariant = "gb" | "us";
 
@@ -47,11 +48,13 @@ function readStoredOverride(): SpellingVariant | null {
   return stored === "gb" || stored === "us" ? stored : null;
 }
 
-export function getSpellingVariant(locale?: string): SpellingVariant {
+export function getSpellingVariant(locale?: string, currencyOverride?: string): SpellingVariant {
   if (typeof localStorage !== "undefined") {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored === "gb" || stored === "us") return stored;
-    const currency = localStorage.getItem(CURRENCY_KEY)?.trim().toUpperCase();
+  }
+  if (currencyOverride !== undefined || typeof localStorage !== "undefined") {
+    const currency = (currencyOverride ?? localStorage.getItem(CURRENCY_KEY))?.trim().toUpperCase();
     if (currency === "USD") return "us";
     if (currency && ["CAD", "GBP", "AUD", "NZD"].includes(currency)) return "gb";
   }
@@ -94,7 +97,10 @@ export function useSpelling(): {
   spell: (text: string) => string;
   setVariant: (variant: SpellingVariant | null) => void;
 } {
-  const variant = computed<SpellingVariant>(() => storedOverride.value ?? getSpellingVariant());
+  const { orgCurrency } = useCurrency();
+  const variant = computed<SpellingVariant>(() =>
+    storedOverride.value ?? getSpellingVariant(undefined, orgCurrency.value),
+  );
   return {
     variant,
     isAmerican: computed(() => variant.value === "us"),

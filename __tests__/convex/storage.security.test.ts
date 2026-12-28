@@ -287,7 +287,7 @@ describe("D31 Security: Receipt Storage Quota — SC-1 through SC-9", () => {
     const ctx = makeCtx({ slug: CALLER_ORG }, [], expense);
     await expect(
       deleteReceiptFromStorage.handler(ctx, { orgId: CALLER_ORG, expenseId: "exp-1" as never }),
-    ).rejects.toThrow("Expense not found in this organisation");
+    ).rejects.toThrow("Expense not found in this group");
   });
 });
 

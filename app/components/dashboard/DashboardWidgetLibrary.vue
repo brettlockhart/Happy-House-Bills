@@ -370,7 +370,7 @@ function categoryCount(category: DashboardWidgetCategory): number {
                 v-if="isHybrid"
                 class="widget-library__section-segment"
                 role="group"
-                :aria-label="`Section for ${definition.title}`"
+                :aria-label="`Section for ${spell(definition.title)}`"
                 :data-library-section-segment="definition.id"
               >
                 <button
@@ -381,7 +381,7 @@ function categoryCount(category: DashboardWidgetCategory): number {
                   :class="{ 'is-active': sectionFor(definition.id) === sectionOption }"
                   :aria-pressed="sectionFor(definition.id) === sectionOption"
                   :data-library-section-option="sectionOption"
-                  :aria-label="sectionOptionAria(definition.title, definition.id, sectionOption)"
+                  :aria-label="sectionOptionAria(spell(definition.title), definition.id, sectionOption)"
                   :title="sectionOptionTitle(definition.id, sectionOption)"
                   @click="selectSection(definition.id, sectionOption)"
                 >
@@ -403,7 +403,7 @@ function categoryCount(category: DashboardWidgetCategory): number {
           <button
             type="button"
             class="hhb-btn hhb-btn--secondary hhb-btn--sm"
-            :aria-label="`${isVisible(definition.id) ? 'Hide' : 'Show'} ${definition.title}`"
+            :aria-label="`${isVisible(definition.id) ? 'Hide' : 'Show'} ${spell(definition.title)}`"
             @click="emit('toggle', definition.id)"
           >
             <Icon :name="isVisible(definition.id) ? 'eye-off' : 'eye'" :size="14" />

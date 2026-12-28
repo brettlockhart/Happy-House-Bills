@@ -243,6 +243,7 @@ Hooks run `doc-lint` before each commit. Bypass with `git commit --no-verify` wh
 - **British English** in all prose/docs: colour, centre, behaviour, optimise, realise, standardise, organisation, grey, etc.
 - **Do not alter code identifiers.** The audit excludes code blocks and backtick paths, so identifiers like `dark-color`, `align` stay intact.
 - **British English is enforced by `npm run docs:audit` (check 3).**
+- **UI copy is locale-aware:** British English by default (including Canadian), American English for `en-US`/USD preferences; backend API error messages use neutral “group” wording.
 
 ### Docs Tier System
 

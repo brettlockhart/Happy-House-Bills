@@ -152,7 +152,7 @@ describe("goals: create", () => {
     ctx.db.get.mockResolvedValueOnce({ _id: "cat-1", orgId: "other-org" });
     await expect(
       goals.create.handler(ctx, { ...validArgs, categoryId: "cat-1" }),
-    ).rejects.toThrow("Category not found in this organisation");
+    ).rejects.toThrow("Category not found in this group");
   });
 
   it("inserts a goal with computed progress and variance", async () => {
@@ -210,7 +210,7 @@ describe("goals: update", () => {
     ctx.db.get.mockResolvedValueOnce(null);
     await expect(
       goals.update.handler(ctx, { goalId: "goal-1", name: "New" }),
-    ).rejects.toThrow("Goal not found in this organisation");
+    ).rejects.toThrow("Goal not found in this group");
   });
 
   it("rejects when the goal belongs to another organisation", async () => {
@@ -218,7 +218,7 @@ describe("goals: update", () => {
     ctx.db.get.mockResolvedValueOnce({ ...existingGoal, orgId: "other-org" });
     await expect(
       goals.update.handler(ctx, { goalId: "goal-1", name: "New" }),
-    ).rejects.toThrow("Goal not found in this organisation");
+    ).rejects.toThrow("Goal not found in this group");
   });
 
   it("allows a second household member to update when org write access is granted", async () => {

@@ -144,7 +144,7 @@ describe("invitee membership resolution", () => {
       orgId: "inviter_org",
     });
     await expect(requireAuthenticatedOrgFor(ctx, "other_org")).rejects.toThrow(
-      "Membership not active for this organisation",
+      "Membership not active for this group",
     );
   });
 });

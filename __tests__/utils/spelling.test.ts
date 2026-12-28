@@ -2,7 +2,9 @@ import { describe, it, expect, afterEach } from "vitest";
 import {
   getSpellingVariant,
   spellText,
+  useSpelling,
 } from "../../app/utils/spelling";
+import { useCurrency } from "../../app/composables/useCurrency";
 
 describe("locale-aware spelling", () => {
   afterEach(() => {
@@ -30,6 +32,17 @@ describe("locale-aware spelling", () => {
     localStorage.setItem("hhb-org-currency", "CAD");
     expect(getSpellingVariant("en-US")).toBe("gb");
     localStorage.removeItem("hhb-org-currency");
+  });
+
+  it("recomputes the reactive spelling variant when group currency changes", () => {
+    const { setOrgCurrency } = useCurrency();
+    const { variant } = useSpelling();
+    localStorage.removeItem("hhb-spelling-variant");
+    localStorage.setItem("hhb-org-currency", "USD");
+    setOrgCurrency("USD");
+    expect(variant.value).toBe("us");
+    setOrgCurrency("CAD");
+    expect(variant.value).toBe("gb");
   });
 
   it("supports a stored variant override", () => {

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const WRITE_PERMISSION_ERROR = "You do not have permission to write in this organisation";
-const ADMIN_PERMISSION_ERROR = "Only active organisation admins can perform this action";
+const WRITE_PERMISSION_ERROR = "You do not have permission to write in this group";
+const ADMIN_PERMISSION_ERROR = "Only active group admins can perform this action";
 
 vi.mock("../../convex/_generated/server", () => ({
   action: (config: { handler: (ctx: unknown, args: unknown) => Promise<unknown> }) => ({

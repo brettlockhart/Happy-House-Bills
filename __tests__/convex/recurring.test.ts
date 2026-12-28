@@ -123,7 +123,7 @@ describe("recurring.create", () => {
   it("rejects a category from another organisation", async () => {
     const ctx = makeCtx({ category: { _id: "cat-1", orgId: "other-org" } });
     await expect(recurring.create.handler(ctx, validCreateArgs)).rejects.toThrow(
-      "Category not found in this organisation",
+      "Category not found in this group",
     );
   });
 

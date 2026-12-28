@@ -5,6 +5,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { computed, h, nextTick, ref } from "vue";
 
+beforeEach(() => {
+  localStorage.setItem("hhb-spelling-variant", "gb");
+});
+
 const mockBalance = ref(25);
 const mockBalancePending = ref(false);
 const mockExpenses = ref<Array<Record<string, unknown>>>([]);

@@ -577,7 +577,7 @@ describe("orgs:transferOwnership", () => {
     const { transferOwnership } = await import("../../convex/functions/orgs");
     await expect(
       transferOwnership.handler(ctx, { orgId: "org_test", targetUserId: "target_user", transferType: "full" }),
-    ).rejects.toThrow("Target user 'target_user' is not an active member of organisation 'org_test'");
+    ).rejects.toThrow("Target user 'target_user' is not an active member of group 'org_test'");
   });
 
   it("succeeds with full transfer when target membership exists", async () => {
@@ -825,7 +825,7 @@ describe("orgs:updateBaseCurrency", () => {
   });
     await expect(
       updateBaseCurrency.handler(ctx, { baseCurrency: "AUD" }),
-    ).rejects.toThrow("Organisation not found");
+    ).rejects.toThrow("Group not found");
   });
 });
 
