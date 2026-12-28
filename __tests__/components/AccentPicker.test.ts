@@ -104,8 +104,9 @@ describe("AccentPicker", () => {
   it("reveals four square shade suggestions from an icon with refresh, dismiss and confirm controls", async () => {
     const wrapper = mount(AccentPicker, { props: { modelValue: "#FFFF00" } });
     expect(wrapper.find(".accent-picker__offer").exists()).toBe(false);
-    const trigger = wrapper.find(".accent-picker__offer-trigger");
+    const trigger = wrapper.find(".accent-picker__custom-swatch-row .accent-picker__offer-trigger");
     expect(trigger.exists()).toBe(true);
+    expect(trigger.text()).toBe("!");
     trigger.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
     await wrapper.vm.$nextTick();
     const suggestions = wrapper.findAll(".accent-picker__suggestion-swatch");

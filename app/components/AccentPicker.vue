@@ -336,83 +336,6 @@ function cancelCustomEdit() {
         <p v-if="customInvalid" class="accent-picker__warning" role="alert">
           Enter a 6-digit hex colour, for example #C82F4B.
         </p>
-        <div v-if="previewColor && !accessible && !suggestionsDismissed" class="accent-picker__offer-wrap">
-          <button
-            v-if="!offerOpen"
-            type="button"
-            class="accent-picker__offer-trigger"
-            title="See shades with easier readability"
-            aria-label="See shades with easier readability"
-            :disabled="props.disabled"
-            @click="openSuggestions"
-          >
-            <Icon name="sparkles" :size="16" />
-          </button>
-          <div
-            v-else-if="contrastSuggestions.length > 0"
-            class="accent-picker__offer"
-            role="note"
-          >
-          <p class="accent-picker__suggestion-text">
-            For easier reading, here are a few nearby shades. Pick one if you like, or keep your colour as it is.
-          </p>
-          <div class="accent-picker__offer-row">
-            <div class="accent-picker__suggestion-list">
-              <button
-                v-for="hex in contrastSuggestions"
-                :key="hex"
-                type="button"
-                class="accent-picker__suggestion-swatch"
-                :class="{ 'is-selected': selectedSuggestion === hex }"
-                :style="{ backgroundColor: hex }"
-                :aria-label="`Choose shade ${hex}`"
-                :title="hex"
-                :aria-pressed="selectedSuggestion === hex"
-                :disabled="props.disabled"
-                @click="selectContrastSuggestion(hex)"
-              />
-            </div>
-            <div class="accent-picker__offer-actions">
-              <button
-                type="button"
-                class="accent-picker__icon-btn"
-                title="Show different shades"
-                aria-label="Show different shade suggestions"
-                :disabled="props.disabled"
-                @click="refreshSuggestions"
-              >
-                <Icon name="repeat" :size="16" />
-              </button>
-              <button
-                type="button"
-                class="accent-picker__icon-btn"
-                title="Keep my colour"
-                aria-label="Keep my colour and dismiss suggestions"
-                :disabled="props.disabled"
-                @click="dismissSuggestions"
-              >
-                <Icon name="x" :size="16" />
-              </button>
-            </div>
-          </div>
-          <div v-if="selectedSuggestion" class="accent-picker__suggestion-selected">
-            <span
-              class="accent-picker__swatch"
-              :style="{ backgroundColor: selectedSuggestion }"
-              aria-hidden="true"
-            />
-            <span class="accent-picker__suggestion-selected-hex">{{ selectedSuggestion }}</span>
-            <button
-              type="button"
-              class="hhb-btn hhb-btn--primary hhb-btn--sm"
-              :disabled="props.disabled"
-              @click="applySelectedSuggestion"
-            >
-              Apply
-            </button>
-          </div>
-          </div>
-        </div>
       </div>
     </div>
 
@@ -476,6 +399,81 @@ function cancelCustomEdit() {
           Cancel
         </button>
         <p v-if="editError" class="accent-picker__warning accent-picker__warning--full" role="alert">{{ editError }}</p>
+      </div>
+      <button
+        v-if="previewColor && !accessible && !suggestionsDismissed && !offerOpen"
+        type="button"
+        class="accent-picker__offer-trigger"
+        title="See shades with easier readability"
+        aria-label="See shades with easier readability"
+        :disabled="props.disabled"
+        @click="openSuggestions"
+      >
+        <span aria-hidden="true">!</span>
+      </button>
+    </div>
+    <div
+      v-if="previewColor && !accessible && !suggestionsDismissed && offerOpen && contrastSuggestions.length > 0"
+      class="accent-picker__offer"
+      role="note"
+    >
+      <p class="accent-picker__suggestion-text">
+        For easier reading, here are a few nearby shades. Pick one if you like, or keep your colour as it is.
+      </p>
+      <div class="accent-picker__offer-row">
+        <div class="accent-picker__suggestion-list">
+          <button
+            v-for="hex in contrastSuggestions"
+            :key="hex"
+            type="button"
+            class="accent-picker__suggestion-swatch"
+            :class="{ 'is-selected': selectedSuggestion === hex }"
+            :style="{ backgroundColor: hex }"
+            :aria-label="`Choose shade ${hex}`"
+            :title="hex"
+            :aria-pressed="selectedSuggestion === hex"
+            :disabled="props.disabled"
+            @click="selectContrastSuggestion(hex)"
+          />
+        </div>
+        <div class="accent-picker__offer-actions">
+          <button
+            type="button"
+            class="accent-picker__icon-btn"
+            title="Show different shades"
+            aria-label="Show different shade suggestions"
+            :disabled="props.disabled"
+            @click="refreshSuggestions"
+          >
+            <Icon name="repeat" :size="16" />
+          </button>
+          <button
+            type="button"
+            class="accent-picker__icon-btn"
+            title="Keep my colour"
+            aria-label="Keep my colour and dismiss suggestions"
+            :disabled="props.disabled"
+            @click="dismissSuggestions"
+          >
+            <Icon name="x" :size="16" />
+          </button>
+        </div>
+      </div>
+      <div v-if="selectedSuggestion" class="accent-picker__suggestion-selected">
+        <span
+          class="accent-picker__swatch"
+          :style="{ backgroundColor: selectedSuggestion }"
+          aria-hidden="true"
+        />
+        <span class="accent-picker__suggestion-selected-hex">{{ selectedSuggestion }}</span>
+        <button
+          type="button"
+          class="hhb-btn hhb-btn--primary hhb-btn--sm"
+          :disabled="props.disabled"
+          @click="applySelectedSuggestion"
+        >
+          Apply
+        </button>
       </div>
     </div>
   </div>
@@ -651,13 +649,18 @@ function cancelCustomEdit() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  align-self: flex-start;
-  width: 2.1rem;
-  height: 2.1rem;
+  flex: 0 0 auto;
+  width: 1.2rem;
+  height: 1.2rem;
+  padding: 0;
   border: 1px solid var(--hhb-color-border-strong);
   border-radius: var(--hhb-radius-full);
-  background: var(--hhb-color-bg-alt);
-  color: var(--hhb-color-primary-dark);
+  background: transparent;
+  color: var(--hhb-color-text-secondary);
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: var(--hhb-font-bold);
+  line-height: 1;
   cursor: pointer;
 }
 
