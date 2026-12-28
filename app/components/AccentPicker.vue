@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import {
   ACCENT_PRESETS,
   DEFAULT_ACCENT_HEX,
-  findAccessibleSuggestions,
+  findAccessibleShades,
   isAccessibleAccent,
   isValidAccentColor,
   normalizeAccentColor,
@@ -80,13 +80,14 @@ const customInvalid = computed(
 const editColorInvalid = computed(() => !isValidAccentColor(draftHex.value));
 const editNameInvalid = computed(() => draftName.value.trim().length > 40);
 const accessible = computed(() => isAccessibleAccent(previewColor.value));
+const selectedSuggestion = ref<string | null>(null);
 const contrastSuggestions = computed(() => {
   if (!previewColor.value || accessible.value) return [];
-  const { darker, lighter } = findAccessibleSuggestions(previewColor.value);
-  const list: Array<{ label: string; hex: string }> = [];
-  if (darker) list.push({ label: "Darker", hex: darker });
-  if (lighter) list.push({ label: "Lighter", hex: lighter });
-  return list;
+  return findAccessibleShades(previewColor.value, 5);
+});
+
+watch(previewColor, () => {
+  selectedSuggestion.value = null;
 });
 
 function emitUpdate(
@@ -141,10 +142,17 @@ function onColorInput(event: Event) {
   customHex.value = value;
 }
 
-function chooseContrastSuggestion(hex: string) {
+function selectContrastSuggestion(hex: string) {
+  selectedSuggestion.value = hex;
+}
+
+function applySelectedSuggestion() {
+  const hex = selectedSuggestion.value;
+  if (!hex) return;
   if (editingCustom.value) {
     draftColor.value = hex;
     draftHex.value = hex;
+    selectedSuggestion.value = null;
     return;
   }
   customHex.value = hex;
@@ -159,6 +167,7 @@ function chooseContrastSuggestion(hex: string) {
           : hex;
     emitUpdate(hex, keepName, hex, keepName);
   }
+  selectedSuggestion.value = null;
 }
 
 function handleCustomSwatchClick() {
@@ -302,16 +311,33 @@ function cancelCustomEdit() {
           </p>
           <div v-if="contrastSuggestions.length > 0" class="accent-picker__suggestion-list">
             <button
-              v-for="suggestion in contrastSuggestions"
-              :key="suggestion.label"
+              v-for="hex in contrastSuggestions"
+              :key="hex"
               type="button"
-              class="accent-picker__suggestion"
-              :aria-label="`Use ${suggestion.label.toLowerCase()} shade ${suggestion.hex}`"
+              class="accent-picker__suggestion-swatch"
+              :class="{ 'is-selected': selectedSuggestion === hex }"
+              :style="{ backgroundColor: hex }"
+              :aria-label="`Choose shade ${hex}`"
+              :title="hex"
+              :aria-pressed="selectedSuggestion === hex"
               :disabled="props.disabled"
-              @click="chooseContrastSuggestion(suggestion.hex)"
+              @click="selectContrastSuggestion(hex)"
+            />
+          </div>
+          <div v-if="selectedSuggestion" class="accent-picker__suggestion-selected">
+            <span
+              class="accent-picker__swatch"
+              :style="{ backgroundColor: selectedSuggestion }"
+              aria-hidden="true"
+            />
+            <span class="accent-picker__suggestion-selected-hex">{{ selectedSuggestion }}</span>
+            <button
+              type="button"
+              class="hhb-btn hhb-btn--primary hhb-btn--sm"
+              :disabled="props.disabled"
+              @click="applySelectedSuggestion"
             >
-              <span class="accent-picker__swatch" :style="{ backgroundColor: suggestion.hex }" aria-hidden="true" />
-              {{ suggestion.label }} {{ suggestion.hex }}
+              Apply
             </button>
           </div>
         </div>
@@ -550,23 +576,40 @@ function cancelCustomEdit() {
   margin-top: var(--hhb-space-2);
 }
 
-.accent-picker__suggestion {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--hhb-space-2);
-  padding: 0.35rem 0.65rem;
-  border: 1px solid var(--hhb-color-border-strong);
+.accent-picker__suggestion-swatch {
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  border: 2px solid var(--hhb-color-border-strong);
   border-radius: var(--hhb-radius);
-  background: var(--hhb-color-bg);
-  color: var(--hhb-color-text);
-  font: inherit;
-  font-size: var(--hhb-text-xs);
-  font-weight: var(--hhb-font-medium);
   cursor: pointer;
 }
 
-.accent-picker__suggestion:hover {
+.accent-picker__suggestion-swatch:hover {
+  border-color: var(--hhb-color-text-secondary);
+}
+
+.accent-picker__suggestion-swatch.is-selected {
+  outline: 2px solid var(--hhb-color-text);
+  outline-offset: 2px;
+}
+
+.accent-picker__suggestion-selected {
+  display: flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  margin-top: var(--hhb-space-2);
+  padding: var(--hhb-space-2);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
   background: var(--hhb-color-bg-alt);
+  width: fit-content;
+}
+
+.accent-picker__suggestion-selected-hex {
+  font-family: var(--hhb-font-mono);
+  font-size: var(--hhb-text-xs);
+  color: var(--hhb-color-text-secondary);
 }
 
 .accent-picker__warning {

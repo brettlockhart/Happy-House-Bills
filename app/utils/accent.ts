@@ -209,28 +209,31 @@ export function deriveAccentTokens(hex: string): AccentTokens {
   };
 }
 
-export interface AccessibleAccentSuggestions {
-  darker: string | null;
-  lighter: string | null;
-}
-
-export function findAccessibleSuggestions(hex: string): AccessibleAccentSuggestions {
+export function findAccessibleShades(hex: string, limit = 5): string[] {
   const normalized = normalizeAccentColor(hex);
-  if (!normalized) return { darker: null, lighter: null };
-  if (isAccessibleAccent(normalized)) return { darker: null, lighter: null };
+  if (!normalized || isAccessibleAccent(normalized)) return [];
   const [red, green, blue] = hexToRgb(normalized);
   const [hue, saturation, lightness] = rgbToHsl(red, green, blue);
-  const search = (direction: -1 | 1): string | null => {
-    for (let step = 1; step <= 60; step++) {
+  const candidates: Array<{ hex: string; distance: number }> = [];
+  const seen = new Set<string>();
+  for (let step = 1; step <= 80; step++) {
+    for (const direction of [-1, 1] as const) {
       const nextLightness = lightness + direction * step * 0.01;
-      if (nextLightness <= 0 || nextLightness >= 1) break;
+      if (nextLightness <= 0 || nextLightness >= 1) continue;
       const [r, g, b] = hslToRgb(hue, saturation, nextLightness);
       const candidate = rgbToHex(r, g, b);
-      if (isAccessibleAccent(candidate)) return candidate;
+      if (seen.has(candidate)) continue;
+      seen.add(candidate);
+      if (isAccessibleAccent(candidate)) {
+        candidates.push({ hex: candidate, distance: step });
+      }
     }
-    return null;
-  };
-  return { darker: search(-1), lighter: search(1) };
+    if (candidates.length >= limit && step >= 10) break;
+  }
+  return candidates
+    .sort((first, second) => first.distance - second.distance)
+    .slice(0, limit)
+    .map((candidate) => candidate.hex);
 }
 
 export function applyAccentToDocument(hex: string | null | undefined): void {

@@ -101,14 +101,22 @@ describe("AccentPicker", () => {
     });
   });
 
-  it("offers nearest accessible shade suggestions for a low-contrast custom colour", async () => {
+  it("offers square accessible shade suggestions, previews the selection and applies on confirm", async () => {
     const wrapper = mount(AccentPicker, { props: { modelValue: "#FFFF00" } });
-    const suggestions = wrapper.findAll(".accent-picker__suggestion");
-    expect(suggestions.length).toBeGreaterThan(0);
+    const suggestions = wrapper.findAll(".accent-picker__suggestion-swatch");
+    expect(suggestions.length).toBeGreaterThanOrEqual(4);
+    expect(suggestions.length).toBeLessThanOrEqual(5);
     expect(wrapper.text()).toContain("nearest accessible shades");
     suggestions[0]!.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
     await wrapper.vm.$nextTick();
-    expect(wrapper.emitted("update")?.at(-1)?.[0]).toMatchObject({ color: expect.stringMatching(/^#[0-9A-F]{6}$/) });
+    expect(wrapper.emitted("update")).toBeUndefined();
+    const selected = wrapper.find(".accent-picker__suggestion-selected");
+    expect(selected.exists()).toBe(true);
+    const hex = suggestions[0]!.attributes("title");
+    expect(selected.text()).toContain(hex);
+    selected.find("button").element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.emitted("update")?.at(-1)?.[0]).toMatchObject({ color: hex });
   });
 
   it("marks an invalid custom hex and disables Apply", async () => {
