@@ -151,10 +151,14 @@ const orgDetails = useConvexQuery(api.functions.orgs.getOrgDetails, () => ({ byp
 const orgName = ref("");
 const groupAccentColor = ref<string | null>(null);
 const groupAccentName = ref<string | null>(null);
+const groupCustomAccentColor = ref<string | null>(null);
+const groupCustomAccentName = ref<string | null>(null);
 const groupAccentError = ref<string | null>(null);
 const savingGroupAccent = ref(false);
 const personalAccentColor = ref<string | null>(null);
 const personalAccentName = ref<string | null>(null);
+const personalCustomAccentColor = ref<string | null>(null);
+const personalCustomAccentName = ref<string | null>(null);
 const personalAccentError = ref<string | null>(null);
 const savingPersonalAccent = ref(false);
 const savingName = ref(false);
@@ -178,9 +182,13 @@ watch(() => orgDetails.data.value, (val) => {
       budgetPeriodStartDay?: number;
       accentColor?: string | null;
       accentName?: string | null;
+      customAccentColor?: string | null;
+      customAccentName?: string | null;
     };
     groupAccentColor.value = details.accentColor ?? null;
     groupAccentName.value = details.accentName ?? null;
+    groupCustomAccentColor.value = details.customAccentColor ?? null;
+    groupCustomAccentName.value = details.customAccentName ?? null;
     if (details.approvalThreshold !== undefined) {
       approvalThreshold.value = details.approvalThreshold;
     }
@@ -657,42 +665,71 @@ watch(() => membershipPrefs.data.value, (val) => {
       personalAccentColor.value = typeof accent === "string" ? accent : null;
       const name = (val as { accentName?: string | null }).accentName;
       personalAccentName.value = typeof name === "string" ? name : null;
+      const customColor = (val as { customAccentColor?: string | null }).customAccentColor;
+      personalCustomAccentColor.value = typeof customColor === "string" ? customColor : null;
+      const customName = (val as { customAccentName?: string | null }).customAccentName;
+      personalCustomAccentName.value = typeof customName === "string" ? customName : null;
     }
   }
 }, { immediate: true });
 
-async function handleGroupAccentUpdate(payload: { color: string | null; name: string | null }) {
-  const previousColor = groupAccentColor.value;
-  const previousName = groupAccentName.value;
+type AccentUpdatePayload = {
+  color: string | null;
+  name: string | null;
+  customColor: string | null;
+  customName: string | null;
+};
+
+async function handleGroupAccentUpdate(payload: AccentUpdatePayload) {
+  const previous = {
+    color: groupAccentColor.value,
+    name: groupAccentName.value,
+    customColor: groupCustomAccentColor.value,
+    customName: groupCustomAccentName.value,
+  };
   groupAccentColor.value = payload.color;
   groupAccentName.value = payload.name;
+  groupCustomAccentColor.value = payload.customColor;
+  groupCustomAccentName.value = payload.customName;
   groupAccentError.value = null;
   savingGroupAccent.value = true;
   try {
     await convexClient.mutation(api.functions.orgs.updateOrgAccent, {
       accentColor: payload.color,
       accentName: payload.name,
+      customAccentColor: payload.customColor,
+      customAccentName: payload.customName,
       bypass,
     });
   } catch (e: unknown) {
-    groupAccentColor.value = previousColor;
-    groupAccentName.value = previousName;
+    groupAccentColor.value = previous.color;
+    groupAccentName.value = previous.name;
+    groupCustomAccentColor.value = previous.customColor;
+    groupCustomAccentName.value = previous.customName;
     groupAccentError.value = (e as Error)?.message || spell("Failed to save group accent colour");
   } finally {
     savingGroupAccent.value = false;
   }
 }
 
-async function handlePersonalAccentUpdate(payload: { color: string | null; name: string | null }) {
-  const previousColor = personalAccentColor.value;
-  const previousName = personalAccentName.value;
+async function handlePersonalAccentUpdate(payload: AccentUpdatePayload) {
+  const previous = {
+    color: personalAccentColor.value,
+    name: personalAccentName.value,
+    customColor: personalCustomAccentColor.value,
+    customName: personalCustomAccentName.value,
+  };
   personalAccentColor.value = payload.color;
   personalAccentName.value = payload.name;
+  personalCustomAccentColor.value = payload.customColor;
+  personalCustomAccentName.value = payload.customName;
   personalAccentError.value = null;
   const orgId = effectiveOrgId.value;
   if (!orgId) {
-    personalAccentColor.value = previousColor;
-    personalAccentName.value = previousName;
+    personalAccentColor.value = previous.color;
+    personalAccentName.value = previous.name;
+    personalCustomAccentColor.value = previous.customColor;
+    personalCustomAccentName.value = previous.customName;
     personalAccentError.value = spell("No active group selected");
     return;
   }
@@ -702,11 +739,15 @@ async function handlePersonalAccentUpdate(payload: { color: string | null; name:
       orgId,
       accentColor: payload.color,
       accentName: payload.name,
+      customAccentColor: payload.customColor,
+      customAccentName: payload.customName,
       bypass,
     });
   } catch (e: unknown) {
-    personalAccentColor.value = previousColor;
-    personalAccentName.value = previousName;
+    personalAccentColor.value = previous.color;
+    personalAccentName.value = previous.name;
+    personalCustomAccentColor.value = previous.customColor;
+    personalCustomAccentName.value = previous.customName;
     personalAccentError.value = (e as Error)?.message || spell("Failed to save accent colour");
   } finally {
     savingPersonalAccent.value = false;
@@ -847,6 +888,8 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
               v-if="isHouseholdAdmin"
               :model-value="groupAccentColor"
               :accent-name="groupAccentName"
+              :custom-accent-color="groupCustomAccentColor"
+              :custom-accent-name="groupCustomAccentName"
               :disabled="savingGroupAccent"
               @update="handleGroupAccentUpdate"
             />
@@ -981,6 +1024,8 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
             <AccentPicker
               :model-value="personalAccentColor"
               :accent-name="personalAccentName"
+              :custom-accent-color="personalCustomAccentColor"
+              :custom-accent-name="personalCustomAccentName"
               inherit-label="Use group accent"
               inherit-hint="Use the group's accent colour, or the app default if none is set."
               :disabled="savingPersonalAccent"

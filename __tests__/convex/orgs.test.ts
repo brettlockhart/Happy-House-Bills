@@ -1542,9 +1542,25 @@ describe("orgs:accent colours", () => {
       filter: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(null) }),
     });
     const result = await updateOrgAccent.handler(ctx, { accentColor: "#1d4ed8" });
-    expect(result).toEqual({ accentColor: "#1D4ED8", accentName: null });
+    expect(result).toEqual({
+      accentColor: "#1D4ED8",
+      accentName: null,
+      customAccentColor: null,
+      customAccentName: null,
+    });
     await updateOrgAccent.handler(ctx, { accentColor: "#4D7C0F", accentName: "  Garden  " });
     expect(ctx.db.patch).toHaveBeenLastCalledWith("org_1", expect.objectContaining({ accentColor: "#4D7C0F", accentName: "Garden" }));
+    await updateOrgAccent.handler(ctx, {
+      accentColor: "#2563EB",
+      accentName: null,
+      customAccentColor: "#4D7C0F",
+      customAccentName: "Garden",
+    });
+    expect(ctx.db.patch).toHaveBeenLastCalledWith("org_1", expect.objectContaining({
+      accentColor: "#2563EB",
+      customAccentColor: "#4D7C0F",
+      customAccentName: "Garden",
+    }));
     await expect(updateOrgAccent.handler(ctx, { accentColor: "#4D7C0F", accentName: "x".repeat(41) })).rejects.toThrow("Accent name must be 40 characters or fewer");
     expect(ctx.db.patch).toHaveBeenCalledWith("org_1", expect.objectContaining({ accentColor: "#1D4ED8" }));
     const audit = (ctx.db.insert as ReturnType<typeof vi.fn>).mock.calls.find((call: unknown[]) => call[0] === "auditLogs");

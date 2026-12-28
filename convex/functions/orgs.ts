@@ -421,6 +421,8 @@ export const updateOrgAccent = mutation({
   args: {
     accentColor: v.union(v.string(), v.null()),
     accentName: v.optional(v.union(v.string(), v.null())),
+    customAccentColor: v.optional(v.union(v.string(), v.null())),
+    customAccentName: v.optional(v.union(v.string(), v.null())),
     bypass: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
@@ -439,9 +441,20 @@ export const updateOrgAccent = mutation({
         .first();
     }
     if (!org) throw new Error("Group not found");
+    const customColor =
+      args.customAccentColor === undefined
+        ? safeStoredAccent(org.customAccentColor)
+        : normalizeAccentColour(args.customAccentColor);
+    const customName = customColor
+      ? args.customAccentName === undefined
+        ? (org.customAccentName ?? null)
+        : normalizeAccentName(args.customAccentName)
+      : null;
     await ctx.db.patch(org._id, {
       accentColor: normalized ?? undefined,
       accentName: normalizedName ?? undefined,
+      customAccentColor: customColor ?? undefined,
+      customAccentName: customName ?? undefined,
       updatedAt: Date.now(),
     });
     await ctx.db.insert("auditLogs", {
@@ -450,10 +463,20 @@ export const updateOrgAccent = mutation({
       action: "updateOrgAccent",
       resource: "org",
       resourceId: org._id as string,
-      metadata: { accentColor: normalized, accentName: normalizedName },
+      metadata: {
+        accentColor: normalized,
+        accentName: normalizedName,
+        customAccentColor: customColor,
+        customAccentName: customName,
+      },
       createdAt: Date.now(),
     });
-    return { accentColor: normalized, accentName: normalizedName };
+    return {
+      accentColor: normalized,
+      accentName: normalizedName,
+      customAccentColor: customColor,
+      customAccentName: customName,
+    };
   },
 });
 
@@ -499,6 +522,10 @@ export const getActiveAccentTheme = query({
       orgAccentName: org?.accentName ?? null,
       personalAccentColor,
       personalAccentName: membership?.preferences?.accentName ?? null,
+      orgCustomAccentColor: safeStoredAccent(org?.customAccentColor),
+      orgCustomAccentName: org?.customAccentName ?? null,
+      personalCustomAccentColor: safeStoredAccent(membership?.preferences?.customAccentColor),
+      personalCustomAccentName: membership?.preferences?.customAccentName ?? null,
       effectiveAccentColor: personalAccentColor ?? orgAccentColor ?? null,
     };
   },
@@ -547,6 +574,8 @@ export const getOrgDetails = query({
       isAdmin,
       accentColor: org.accentColor ?? null,
       accentName: org.accentName ?? null,
+      customAccentColor: org.customAccentColor ?? null,
+      customAccentName: org.customAccentName ?? null,
     };
   },
 });
@@ -680,14 +709,44 @@ function normalizeAccentName(value: string | null | undefined): string | null {
 }
 
 function buildPrefsPatch(
-  current: { dateFormat?: string; autoCategorise?: boolean; accentColor?: string; accentName?: string } | null | undefined,
-  args: { dateFormat?: string | null; autoCategorise?: boolean | null; accentColor?: string | null; accentName?: string | null },
-): { dateFormat?: string; autoCategorise?: boolean; accentColor?: string; accentName?: string } {
-  const next: { dateFormat?: string; autoCategorise?: boolean; accentColor?: string; accentName?: string } = {};
+  current: {
+    dateFormat?: string;
+    autoCategorise?: boolean;
+    accentColor?: string;
+    accentName?: string;
+    customAccentColor?: string;
+    customAccentName?: string;
+  } | null | undefined,
+  args: {
+    dateFormat?: string | null;
+    autoCategorise?: boolean | null;
+    accentColor?: string | null;
+    accentName?: string | null;
+    customAccentColor?: string | null;
+    customAccentName?: string | null;
+  },
+): {
+  dateFormat?: string;
+  autoCategorise?: boolean;
+  accentColor?: string;
+  accentName?: string;
+  customAccentColor?: string;
+  customAccentName?: string;
+} {
+  const next: {
+    dateFormat?: string;
+    autoCategorise?: boolean;
+    accentColor?: string;
+    accentName?: string;
+    customAccentColor?: string;
+    customAccentName?: string;
+  } = {};
   if (current?.dateFormat !== undefined) next.dateFormat = current.dateFormat;
   if (current?.autoCategorise !== undefined) next.autoCategorise = current.autoCategorise;
   if (current?.accentColor !== undefined) next.accentColor = current.accentColor;
   if (current?.accentName !== undefined) next.accentName = current.accentName;
+  if (current?.customAccentColor !== undefined) next.customAccentColor = current.customAccentColor;
+  if (current?.customAccentName !== undefined) next.customAccentName = current.customAccentName;
   if (args.dateFormat !== undefined) {
     if (args.dateFormat === null) delete next.dateFormat;
     else {
@@ -712,6 +771,20 @@ function buildPrefsPatch(
     const normalizedName = normalizeAccentName(args.accentName);
     if (normalizedName === null) delete next.accentName;
     else next.accentName = normalizedName;
+  }
+  if (args.customAccentColor !== undefined) {
+    const normalizedCustom = normalizeAccentColour(args.customAccentColor);
+    if (normalizedCustom === null) {
+      delete next.customAccentColor;
+      delete next.customAccentName;
+    } else {
+      next.customAccentColor = normalizedCustom;
+    }
+  }
+  if (args.customAccentName !== undefined) {
+    const normalizedCustomName = normalizeAccentName(args.customAccentName);
+    if (normalizedCustomName === null) delete next.customAccentName;
+    else next.customAccentName = normalizedCustomName;
   }
   return next;
 }
@@ -740,6 +813,8 @@ export const updateMyMembershipPreferences = mutation({
     autoCategorise: v.optional(v.union(v.boolean(), v.null())),
     accentColor: v.optional(v.union(v.string(), v.null())),
     accentName: v.optional(v.union(v.string(), v.null())),
+    customAccentColor: v.optional(v.union(v.string(), v.null())),
+    customAccentName: v.optional(v.union(v.string(), v.null())),
     bypass: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
@@ -929,6 +1004,8 @@ export const getOrgs = query({
           role: membership?.role ?? "member",
           accentColor: org.accentColor ?? null,
           accentName: org.accentName ?? null,
+          customAccentColor: org.customAccentColor ?? null,
+          customAccentName: org.customAccentName ?? null,
         };
       })
     );

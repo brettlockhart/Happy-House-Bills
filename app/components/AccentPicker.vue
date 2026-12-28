@@ -12,19 +12,23 @@ import {
 const props = withDefaults(defineProps<{
   modelValue: string | null;
   accentName?: string | null;
+  customAccentColor?: string | null;
+  customAccentName?: string | null;
   inheritLabel?: string;
   inheritHint?: string;
   disabled?: boolean;
 }>(), {
   inheritLabel: undefined,
   accentName: undefined,
+  customAccentColor: undefined,
+  customAccentName: undefined,
   inheritHint: "Inherit the household accent.",
   disabled: false,
 });
 
 const emit = defineEmits<{
   (e: "update:modelValue" | "update:accentName", value: string | null): void;
-  (e: "update", payload: { color: string | null; name: string | null }): void;
+  (e: "update", payload: { color: string | null; name: string | null; customColor: string | null; customName: string | null }): void;
 }>();
 
 const PRESET_HEXES = new Set(ACCENT_PRESETS.map((preset) => preset.hex));
@@ -51,11 +55,20 @@ const showInherit = computed(() => Boolean(props.inheritLabel));
 const highlighted = computed(() =>
   selected.value ?? (showInherit.value ? null : DEFAULT_ACCENT_HEX),
 );
-const customColor = computed(() => {
+const activeCustomColor = computed(() => {
   const color = selected.value;
   return color && !PRESET_HEXES.has(color) ? color : null;
 });
-const customName = computed(() => props.accentName?.trim() || customColor.value || "");
+const customColor = computed(
+  () => normalizeAccentColor(props.customAccentColor) ?? activeCustomColor.value,
+);
+const customName = computed(
+  () =>
+    props.customAccentName?.trim() ||
+    (activeCustomColor.value ? props.accentName?.trim() : "") ||
+    customColor.value ||
+    "",
+);
 const showCustomSwatch = computed(() => Boolean(customColor.value));
 const previewColor = computed(() => {
   if (editingCustom.value) return normalizeAccentColor(draftColor.value) ?? customColor.value;
@@ -76,10 +89,27 @@ const contrastSuggestions = computed(() => {
   return list;
 });
 
-function emitUpdate(color: string | null, name: string | null) {
+function emitUpdate(
+  color: string | null,
+  name: string | null,
+  customColorValue: string | null = customColor.value,
+  customNameValue: string | null = customName.value,
+) {
+  const activeName = color ? name : null;
+  let nextCustomColor = normalizeAccentColor(customColorValue);
+  let nextCustomName = nextCustomColor ? (customNameValue?.trim() || nextCustomColor) : null;
+  if (color && !PRESET_HEXES.has(color)) {
+    nextCustomColor = color;
+    nextCustomName = activeName?.trim() || color;
+  }
   emit("update:modelValue", color);
-  emit("update:accentName", color ? name : null);
-  emit("update", { color, name: color ? name : null });
+  emit("update:accentName", activeName);
+  emit("update", {
+    color,
+    name: activeName,
+    customColor: nextCustomColor,
+    customName: nextCustomName,
+  });
 }
 
 function selectPreset(hex: string) {
@@ -102,7 +132,7 @@ function applyCustomHex() {
   if (PRESET_HEXES.has(normalized)) {
     emitUpdate(normalized, null);
   } else {
-    emitUpdate(normalized, normalized);
+    emitUpdate(normalized, normalized, normalized, normalized);
   }
 }
 
@@ -122,10 +152,22 @@ function chooseContrastSuggestion(hex: string) {
     emitUpdate(hex, null);
   } else {
     const keepName =
-      props.accentName && props.accentName !== customColor.value
+      props.accentName && props.accentName !== activeCustomColor.value
         ? props.accentName
-        : hex;
-    emitUpdate(hex, keepName);
+        : customName.value && customName.value !== customColor.value
+          ? customName.value
+          : hex;
+    emitUpdate(hex, keepName, hex, keepName);
+  }
+}
+
+function handleCustomSwatchClick() {
+  if (!customColor.value) return;
+  if (selected.value === customColor.value) {
+    startEditCustom();
+  } else {
+    customHex.value = customColor.value;
+    emitUpdate(customColor.value, customName.value, customColor.value, customName.value);
   }
 }
 
@@ -167,16 +209,17 @@ function saveCustomEdit() {
   if (PRESET_HEXES.has(normalized)) {
     emitUpdate(normalized, null);
   } else {
-    emitUpdate(normalized, name || normalized);
+    const nextName = name || normalized;
+    emitUpdate(normalized, nextName, normalized, nextName);
   }
 }
 
 function cancelCustomEdit() {
   editingCustom.value = false;
   editError.value = null;
-  if (props.modelValue) {
-    draftColor.value = props.modelValue;
-    draftHex.value = props.modelValue;
+  if (customColor.value) {
+    draftColor.value = customColor.value;
+    draftHex.value = customColor.value;
   }
 }
 </script>
@@ -282,10 +325,10 @@ function cancelCustomEdit() {
         class="accent-picker__preset accent-picker__custom-swatch"
         :class="{ 'is-selected': selected === customColor }"
         :aria-pressed="selected === customColor"
-        :aria-label="`Edit custom colour ${customName}`"
-        :title="`Click to edit ${customName}`"
+        :aria-label="selected === customColor ? `Edit custom colour ${customName}` : `Use custom colour ${customName}`"
+        :title="selected === customColor ? `Click to edit ${customName}` : `Click to use ${customName}`"
         :disabled="props.disabled"
-        @click="startEditCustom"
+        @click="handleCustomSwatchClick"
       >
         <span class="accent-picker__swatch" :style="{ backgroundColor: customColor ?? DEFAULT_ACCENT_HEX }" aria-hidden="true" />
         <span class="accent-picker__preset-name">{{ customName }}</span>

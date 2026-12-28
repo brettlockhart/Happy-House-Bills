@@ -39,7 +39,12 @@ describe("AccentPicker", () => {
     const apply = wrapper.findAll("button").find((button) => button.text().trim() === "Apply")!;
     apply.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
     await wrapper.vm.$nextTick();
-    expect(wrapper.emitted("update")?.at(-1)?.[0]).toEqual({ color: "#123456", name: "#123456" });
+    expect(wrapper.emitted("update")?.at(-1)?.[0]).toEqual({
+      color: "#123456",
+      name: "#123456",
+      customColor: "#123456",
+      customName: "#123456",
+    });
 
     await wrapper.setProps({ modelValue: "#123456", accentName: "#123456" });
     const swatch = wrapper.find(".accent-picker__custom-swatch");
@@ -57,7 +62,43 @@ describe("AccentPicker", () => {
     const save = wrapper.findAll("button").find((button) => button.text().trim() === "Save")!;
     save.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
     await wrapper.vm.$nextTick();
-    expect(wrapper.emitted("update")?.at(-1)?.[0]).toEqual({ color: "#123456", name: "Client work" });
+    expect(wrapper.emitted("update")?.at(-1)?.[0]).toEqual({
+      color: "#123456",
+      name: "Client work",
+      customColor: "#123456",
+      customName: "Client work",
+    });
+  });
+
+  it("keeps the saved custom swatch visible and clickable while a preset is selected", async () => {
+    const wrapper = mount(AccentPicker, {
+      props: {
+        modelValue: "#2563EB",
+        customAccentColor: "#123456",
+        customAccentName: "Client work",
+      },
+    });
+    const swatch = wrapper.find(".accent-picker__custom-swatch");
+    expect(swatch.exists()).toBe(true);
+    expect(swatch.text()).toContain("Client work");
+    swatch.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.emitted("update")?.at(-1)?.[0]).toEqual({
+      color: "#123456",
+      name: "Client work",
+      customColor: "#123456",
+      customName: "Client work",
+    });
+
+    const ocean = wrapper.find('button[aria-label="Ocean"]');
+    ocean.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.emitted("update")?.at(-1)?.[0]).toMatchObject({
+      color: "#2563EB",
+      name: null,
+      customColor: "#123456",
+      customName: "Client work",
+    });
   });
 
   it("offers nearest accessible shade suggestions for a low-contrast custom colour", async () => {
