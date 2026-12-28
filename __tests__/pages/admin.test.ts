@@ -1144,7 +1144,6 @@ describe("admin.vue — Wave 1 tools", () => {
     setupMockQuery({ users: [baseUser({ _id: "u_env", email: "envadmin@example.com", isAdmin: true, adminSource: "env", has2FA: true })] });
     const wrapper = await mountAdmin();
     await switchTab(wrapper, "Admins");
-    expect(wrapper.text()).toContain("Env allowlist");
     const kebab = wrapper.find('button[aria-label="More actions for envadmin@example.com"]');
     kebab.element.click();
     await flushPromises();

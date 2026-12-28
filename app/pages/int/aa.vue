@@ -1072,13 +1072,6 @@ function userStatusText(status: string): string {
   return "Active"; // includes undefined/null (legacy users)
 }
 
-function adminSourceLabel(source?: string | null): string {
-  if (source === "env") return "Env allowlist";
-  if (source === "role") return "Role";
-  if (source === "both") return "Env + role";
-  return "—";
-}
-
 function userStatusBadgeVariant(status: string): "ok" | "warn" | "muted" {
   if (status === "disabled") return "warn";
   if (status === "archived") return "muted";
@@ -1090,10 +1083,6 @@ function subscriptionBadgeVariant(status: string): "ok" | "warn" | "info" | "mut
   if (status === "trialing") return "info";
   if (status === "past_due") return "warn";
   return "muted";
-}
-
-function userInitial(email: string): string {
-  return (email.trim()[0] ?? "?").toUpperCase();
 }
 
 function auditStateRows(state: string | null): Array<{ label: string; value: string }> {
@@ -1727,7 +1716,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
             No app admins match {{ activeFilterSearchLabel(adminsSearch) }}.
             <span class="admin-empty__hint">Try a different search term or clear the filters.</span>
           </div>
-          <table v-else class="admin-table admin-table--responsive">
+          <table v-else class="admin-table admin-table--responsive admin-table--users">
             <thead>
               <tr>
                 <th>User</th>
@@ -1741,15 +1730,9 @@ const ocrAbuseAlertsEnriched = computed(() => {
                 <tr>
                   <td data-label="User">
                     <div class="admin-user-cell">
-                      <span class="admin-user-avatar" aria-hidden="true">{{ userInitial(user.email) }}</span>
                       <div class="admin-user-cell__body">
                         <span class="admin-user-cell__email hhb-truncate" :title="user.email">{{ user.email }}</span>
                         <span v-if="user.fullName || user.firstName" class="admin-user-cell__name">{{ user.fullName || user.firstName }}</span>
-                        <span class="admin-user-cell__chips">
-                          <Badge :variant="user.emailVerified ? 'ok' : 'warn'" :label="user.emailVerified ? 'Verified' : 'Unverified'" />
-                          <Badge :variant="user.has2FA ? 'ok' : 'muted'" :label="user.has2FA ? '2FA on' : '2FA off'" />
-                          <Badge :variant="user.adminSource === 'env' || user.adminSource === 'both' ? 'warn' : 'muted'" :label="adminSourceLabel(user.adminSource)" />
-                        </span>
                       </div>
                     </div>
                   </td>
@@ -1892,7 +1875,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
             No app users match {{ activeFilterSearchLabel(usersSearch) }}.
             <span class="admin-empty__hint">Try a different search term or clear the filters.</span>
           </div>
-          <table v-else class="admin-table admin-table--responsive">
+          <table v-else class="admin-table admin-table--responsive admin-table--users">
             <thead>
               <tr>
                 <th>User</th>
@@ -1906,14 +1889,9 @@ const ocrAbuseAlertsEnriched = computed(() => {
                 <tr>
                   <td data-label="User">
                     <div class="admin-user-cell">
-                      <span class="admin-user-avatar" aria-hidden="true">{{ userInitial(user.email) }}</span>
                       <div class="admin-user-cell__body">
                         <span class="admin-user-cell__email hhb-truncate" :title="user.email">{{ user.email }}</span>
                         <span v-if="user.fullName || user.firstName" class="admin-user-cell__name">{{ user.fullName || user.firstName }}</span>
-                        <span class="admin-user-cell__chips">
-                          <Badge :variant="user.emailVerified ? 'ok' : 'warn'" :label="user.emailVerified ? 'Verified' : 'Unverified'" />
-                          <Badge :variant="user.has2FA ? 'ok' : 'muted'" :label="user.has2FA ? '2FA on' : '2FA off'" />
-                        </span>
                       </div>
                     </div>
                   </td>
@@ -3186,29 +3164,29 @@ const ocrAbuseAlertsEnriched = computed(() => {
   display: flex;
   align-items: center;
   gap: var(--hhb-space-2);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
+}
+
+.admin-table--users th:nth-child(1) {
+  width: 46%;
+}
+
+.admin-table--users th:nth-child(2),
+.admin-table--users th:nth-child(3) {
+  width: 15%;
+}
+
+.admin-table--users th:nth-child(4) {
+  width: 24%;
+  white-space: nowrap;
 }
 
 .admin-user-cell {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--hhb-space-3);
   min-width: 0;
-}
-
-.admin-user-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: var(--hhb-radius-full);
-  background: var(--hhb-color-primary-subtle);
-  color: var(--hhb-color-primary-dark);
-  font-size: var(--hhb-text-sm);
-  font-weight: var(--hhb-font-bold);
 }
 
 .admin-user-cell__body {
@@ -3216,24 +3194,18 @@ const ocrAbuseAlertsEnriched = computed(() => {
   flex-direction: column;
   gap: 0.2rem;
   min-width: 0;
+  max-width: 100%;
 }
 
 .admin-user-cell__email {
   font-weight: var(--hhb-font-semibold);
-  max-width: 20rem;
+  max-width: 26rem;
 }
 
 .admin-user-cell__name {
   font-size: var(--hhb-text-xs);
   color: var(--hhb-color-text-secondary);
   overflow-wrap: anywhere;
-}
-
-.admin-user-cell__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem;
-  margin-top: 0.1rem;
 }
 
 .admin-chevron-btn {
@@ -3476,6 +3448,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
   }
 
   .admin-table--responsive td.admin-table__actions {
+    flex-wrap: wrap;
     justify-content: flex-end;
     padding-top: var(--hhb-space-2);
     margin-top: var(--hhb-space-2);
