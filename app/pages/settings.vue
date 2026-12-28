@@ -1469,8 +1469,8 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
               >
                 <td class="audit-table__date" data-label="Date">{{ formatAuditTimestamp(log.createdAt) }}</td>
                 <td class="audit-table__action" data-label="Action">{{ formatAuditAction(log.action) }}</td>
-                <td class="audit-table__user" data-label="User">{{ log.userId }}</td>
-                <td class="audit-table__resource" data-label="Resource">{{ log.resource ?? '—' }}</td>
+                <td class="audit-table__user" data-label="User"><span class="hhb-truncate" :title="String(log.userId ?? '')">{{ log.userId }}</span></td>
+                <td class="audit-table__resource" data-label="Resource"><span class="hhb-truncate" :title="String(log.resource ?? '')">{{ log.resource ?? '—' }}</span></td>
               </tr>
             </tbody>
           </table>

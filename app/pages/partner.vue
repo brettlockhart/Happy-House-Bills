@@ -341,7 +341,7 @@ const myTotalAmount = computed(() => {
       <div class="partner-pending__icon" aria-hidden="true"><Icon name="mail" :size="48" /></div>
       <h2>Invitation Sent</h2>
       <p class="partner-pending__text">
-        We sent an invitation to <strong>{{ activeInvite.email }}</strong>.
+        We sent an invitation to <strong class="hhb-truncate hhb-truncate--inline" :title="activeInvite.email">{{ activeInvite.email }}</strong>.
         We're waiting for them to accept.
       </p>
       <div class="partner-pending__actions">
@@ -394,7 +394,7 @@ const myTotalAmount = computed(() => {
       <section class="partner-card">
         <div class="partner-card__avatar" aria-hidden="true"><Icon name="user" :size="24" /></div>
         <div class="partner-card__info">
-          <span class="partner-card__name">{{ partner.userId }}</span>
+          <span class="partner-card__name hhb-truncate" :title="partner.userId">{{ partner.userId }}</span>
           <span class="partner-card__status">
             <span class="partner-status-badge" :class="partner.status === 'active' ? 'partner-status-badge--active' : 'partner-status-badge--pending'">
               {{ partner.status }}
@@ -413,7 +413,7 @@ const myTotalAmount = computed(() => {
           class="member-row"
         >
           <div class="member-row__info">
-            <span class="member-row__name">{{ member.userId === userId ? 'You' : member.userId }}</span>
+            <span class="member-row__name hhb-truncate" :title="member.userId === userId ? 'You' : member.userId">{{ member.userId === userId ? 'You' : member.userId }}</span>
             <span class="member-row__role-badge">{{ member.role }}</span>
           </div>
           <div v-if="member.userId !== userId" class="member-row__actions">

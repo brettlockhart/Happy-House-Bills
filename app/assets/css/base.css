@@ -589,6 +589,21 @@ img { max-width: 100%; display: block; }
   font-weight: var(--hhb-font-medium);
 }
 
+/* ---------- Long text handling ---------- */
+.hhb-truncate {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hhb-truncate--inline {
+  display: inline-block;
+  vertical-align: bottom;
+}
+
 /* ---------- Flyout ---------- */
 .hhb-flyout-anchor {
   position: relative;

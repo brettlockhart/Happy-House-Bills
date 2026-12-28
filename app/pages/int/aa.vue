@@ -1603,7 +1603,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
             </thead>
             <tbody>
               <tr v-for="invite in invites" :key="invite._id">
-                <td class="admin-table__email">{{ invite.invitedEmail }}</td>
+                <td class="admin-table__email"><span class="hhb-truncate" :title="invite.invitedEmail">{{ invite.invitedEmail }}</span></td>
                 <td>
                   <Badge :variant="inviteBadgeVariant(invite.status)" :label="invite.status" />
                 </td>
@@ -1708,7 +1708,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
             </thead>
             <tbody>
               <tr v-for="user in filteredAdmins" :key="user._id">
-                <td class="admin-table__email" data-label="Email">{{ user.email }}</td>
+                <td class="admin-table__email" data-label="Email"><span class="hhb-truncate" :title="user.email">{{ user.email }}</span></td>
                 <td data-label="Name">{{ user.fullName || user.firstName || '-' }}</td>
                 <td class="admin-col-secondary" data-label="Verified">
                   <Badge :variant="user.emailVerified ? 'ok' : 'warn'" :label="user.emailVerified ? 'Yes' : 'No'" />
@@ -1854,7 +1854,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
             </thead>
             <tbody>
               <tr v-for="user in filteredUsers" :key="user._id">
-                <td class="admin-table__email" data-label="Email">{{ user.email }}</td>
+                <td class="admin-table__email" data-label="Email"><span class="hhb-truncate" :title="user.email">{{ user.email }}</span></td>
                 <td data-label="Name">{{ user.fullName || user.firstName || '-' }}</td>
                 <td class="admin-col-secondary" data-label="Verified">
                   <Badge :variant="user.emailVerified ? 'ok' : 'warn'" :label="user.emailVerified ? 'Yes' : 'No'" />
@@ -1916,7 +1916,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
             <tbody>
               <tr v-for="session in filteredSessionsBySearch" :key="session._id">
                 <td class="admin-table__token">{{ session.token }}</td>
-                <td class="admin-table__email">{{ session.userId.slice(0, 12) }}...</td>
+                <td class="admin-table__email"><span class="hhb-truncate" :title="session.userId">{{ session.userId.slice(0, 12) }}...</span></td>
                 <td>
                   <Badge :variant="sessionBadgeVariant(session.expired)" :label="session.expired ? 'Expired' : 'Active'" />
                 </td>
@@ -1984,7 +1984,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
             <tbody>
               <tr v-for="entry in filteredAuditLogs" :key="entry._id">
                 <td class="admin-table__date">{{ formatDate(entry.createdAt) }}</td>
-                <td class="admin-table__email">{{ entry.adminEmail }}</td>
+                <td class="admin-table__email"><span class="hhb-truncate" :title="entry.adminEmail">{{ entry.adminEmail }}</span></td>
                 <td>
                   <Badge variant="muted" :label="entry.action" />
                   <Badge
@@ -1993,9 +1993,11 @@ const ocrAbuseAlertsEnriched = computed(() => {
                     :label="entry.outcome"
                   />
                 </td>
-                <td class="admin-table__email">
-                  {{ entry.targetEmail || entry.targetUserId || "—" }}
-                </td>
+                  <td class="admin-table__email">
+                    <span class="hhb-truncate" :title="entry.targetEmail || entry.targetUserId || ''">
+                      {{ entry.targetEmail || entry.targetUserId || "—" }}
+                    </span>
+                  </td>
                 <td>{{ entry.summary }}</td>
                 <td>
                   <details v-if="entry.beforeState || entry.afterState" class="admin-audit-details">
@@ -2071,7 +2073,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
                   <td>
                     <Badge :variant="eventBadgeVariant(event.type)" :label="eventLabel(event.type)" />
                   </td>
-                  <td class="admin-table__email">{{ event.email }}</td>
+                  <td class="admin-table__email"><span class="hhb-truncate" :title="event.email">{{ event.email }}</span></td>
                   <td class="admin-table__date">{{ formatDate(event.createdAt) }}</td>
                 </tr>
               </tbody>
@@ -2112,7 +2114,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
             </thead>
             <tbody>
               <tr v-for="row in ocrUsage" :key="row.userId" :class="{ 'ocr-near-limit': row.nearLimit }">
-                <td class="admin-table__email">{{ row.email }}</td>
+                <td class="admin-table__email"><span class="hhb-truncate" :title="row.email">{{ row.email }}</span></td>
                 <td>
                   <Badge :variant="row.nearLimit ? 'warn' : 'muted'" :label="String(row.scansThisMonth)" />
                   <Badge v-if="row.nearLimit" variant="warn" label="Near limit" />
@@ -2148,7 +2150,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
             </thead>
             <tbody>
               <tr v-for="alert in ocrAbuseAlertsEnriched" :key="alert.userId">
-                <td class="admin-table__email">{{ alert.email }}</td>
+                <td class="admin-table__email"><span class="hhb-truncate" :title="alert.email">{{ alert.email }}</span></td>
                 <td>
                   <Badge variant="warn" :label="String(alert.scans)" />
                 </td>
@@ -2379,7 +2381,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
         <section class="admin-user-detail__section">
           <h3 class="admin-section__subtitle">Account</h3>
           <dl class="admin-user-detail__grid">
-            <div><dt>Email</dt><dd>{{ userDetail.user.email }}</dd></div>
+            <div><dt>Email</dt><dd><span class="hhb-truncate" :title="userDetail.user.email">{{ userDetail.user.email }}</span></dd></div>
             <div><dt>User ID</dt><dd class="admin-table__token">{{ userDetail.user._id }}</dd></div>
             <div><dt>Name</dt><dd>{{ userDetail.user.name || "-" }}</dd></div>
             <div><dt>Status</dt><dd><Badge :variant="userStatusBadgeVariant(userDetail.user.status)" :label="userStatusText(userDetail.user.status)" /></dd></div>
@@ -3124,7 +3126,11 @@ const ocrAbuseAlertsEnriched = computed(() => {
 }
 
 .admin-table__email {
-  overflow-wrap: anywhere;
+  max-width: 20rem;
+}
+
+.admin-table__email .hhb-truncate {
+  max-width: 100%;
 }
 
 .admin-table {
