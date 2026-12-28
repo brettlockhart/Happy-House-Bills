@@ -101,8 +101,13 @@ describe("AccentPicker", () => {
     });
   });
 
-  it("offers four square shade suggestions with refresh, dismiss and confirm controls", async () => {
+  it("reveals four square shade suggestions from an icon with refresh, dismiss and confirm controls", async () => {
     const wrapper = mount(AccentPicker, { props: { modelValue: "#FFFF00" } });
+    expect(wrapper.find(".accent-picker__offer").exists()).toBe(false);
+    const trigger = wrapper.find(".accent-picker__offer-trigger");
+    expect(trigger.exists()).toBe(true);
+    trigger.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+    await wrapper.vm.$nextTick();
     const suggestions = wrapper.findAll(".accent-picker__suggestion-swatch");
     expect(suggestions.length).toBe(4);
     expect(wrapper.find(".accent-picker__offer").exists()).toBe(true);
@@ -131,6 +136,7 @@ describe("AccentPicker", () => {
     dismiss.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
     await wrapper.vm.$nextTick();
     expect(wrapper.find(".accent-picker__offer").exists()).toBe(false);
+    expect(wrapper.find(".accent-picker__offer-trigger").exists()).toBe(false);
   });
 
   it("marks an invalid custom hex and disables Apply", async () => {

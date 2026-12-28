@@ -84,6 +84,7 @@ const accessible = computed(() => isAccessibleAccent(previewColor.value));
 const selectedSuggestion = ref<string | null>(null);
 const suggestionBatch = ref(0);
 const suggestionsDismissed = ref(false);
+const offerOpen = ref(false);
 const suggestionPool = computed(() => {
   if (!previewColor.value || accessible.value) return [];
   return findAccessibleShades(previewColor.value, 40);
@@ -100,6 +101,7 @@ watch(previewColor, () => {
   selectedSuggestion.value = null;
   suggestionBatch.value = 0;
   suggestionsDismissed.value = false;
+  offerOpen.value = false;
 });
 
 function emitUpdate(
@@ -158,6 +160,11 @@ function selectContrastSuggestion(hex: string) {
   selectedSuggestion.value = hex;
 }
 
+function openSuggestions() {
+  offerOpen.value = true;
+  selectedSuggestion.value = null;
+}
+
 function refreshSuggestions() {
   if (suggestionPool.value.length <= 4) return;
   suggestionBatch.value += 1;
@@ -166,6 +173,7 @@ function refreshSuggestions() {
 
 function dismissSuggestions() {
   suggestionsDismissed.value = true;
+  offerOpen.value = false;
   selectedSuggestion.value = null;
 }
 
@@ -328,11 +336,23 @@ function cancelCustomEdit() {
         <p v-if="customInvalid" class="accent-picker__warning" role="alert">
           Enter a 6-digit hex colour, for example #C82F4B.
         </p>
-        <div
-          v-else-if="previewColor && !accessible && !suggestionsDismissed && contrastSuggestions.length > 0"
-          class="accent-picker__offer"
-          role="note"
-        >
+        <div v-if="previewColor && !accessible && !suggestionsDismissed" class="accent-picker__offer-wrap">
+          <button
+            v-if="!offerOpen"
+            type="button"
+            class="accent-picker__offer-trigger"
+            title="See shades with easier readability"
+            aria-label="See shades with easier readability"
+            :disabled="props.disabled"
+            @click="openSuggestions"
+          >
+            <Icon name="sparkles" :size="16" />
+          </button>
+          <div
+            v-else-if="contrastSuggestions.length > 0"
+            class="accent-picker__offer"
+            role="note"
+          >
           <p class="accent-picker__suggestion-text">
             For easier reading, here are a few nearby shades. Pick one if you like, or keep your colour as it is.
           </p>
@@ -390,6 +410,7 @@ function cancelCustomEdit() {
             >
               Apply
             </button>
+          </div>
           </div>
         </div>
       </div>
@@ -618,6 +639,36 @@ function cancelCustomEdit() {
 
 .accent-picker__suggestion-text {
   line-height: var(--hhb-leading-normal);
+}
+
+.accent-picker__offer-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hhb-space-2);
+}
+
+.accent-picker__offer-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  width: 2.1rem;
+  height: 2.1rem;
+  border: 1px solid var(--hhb-color-border-strong);
+  border-radius: var(--hhb-radius-full);
+  background: var(--hhb-color-bg-alt);
+  color: var(--hhb-color-primary-dark);
+  cursor: pointer;
+}
+
+.accent-picker__offer-trigger:hover {
+  background: var(--hhb-color-primary-subtle);
+  border-color: var(--hhb-color-primary);
+}
+
+.accent-picker__offer-trigger:focus-visible {
+  outline: 2px solid var(--hhb-color-primary);
+  outline-offset: 2px;
 }
 
 .accent-picker__offer {
