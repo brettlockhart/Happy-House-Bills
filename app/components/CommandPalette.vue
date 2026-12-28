@@ -108,7 +108,7 @@ const commands: PaletteCommand[] = [
   },
   {
     id: "settings-group",
-    label: "Settings — Group",
+    label: "Group",
     section: "Settings",
     icon: "settings",
     keywords: "settings group name currency date",
@@ -116,7 +116,7 @@ const commands: PaletteCommand[] = [
   },
   {
     id: "settings-account",
-    label: "Settings — Account",
+    label: "Account",
     section: "Settings",
     icon: "user",
     keywords: "settings account password email verification",
@@ -124,7 +124,7 @@ const commands: PaletteCommand[] = [
   },
   {
     id: "settings-preferences",
-    label: "Settings — Preferences",
+    label: "Preferences",
     section: "Settings",
     icon: "sliders",
     keywords: "settings notifications split receipt storage",
@@ -132,7 +132,7 @@ const commands: PaletteCommand[] = [
   },
   {
     id: "settings-rules",
-    label: "Settings — Rules",
+    label: "Rules",
     section: "Settings",
     icon: "shield-check",
     keywords: "settings approval budget period",
@@ -140,7 +140,7 @@ const commands: PaletteCommand[] = [
   },
   {
     id: "settings-data",
-    label: "Settings — Data",
+    label: "Data",
     section: "Settings",
     icon: "hard-drive",
     keywords: "settings export import audit log",
