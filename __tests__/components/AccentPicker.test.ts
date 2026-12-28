@@ -60,6 +60,16 @@ describe("AccentPicker", () => {
     expect(wrapper.emitted("update")?.at(-1)?.[0]).toEqual({ color: "#123456", name: "Client work" });
   });
 
+  it("offers nearest accessible shade suggestions for a low-contrast custom colour", async () => {
+    const wrapper = mount(AccentPicker, { props: { modelValue: "#FFFF00" } });
+    const suggestions = wrapper.findAll(".accent-picker__suggestion");
+    expect(suggestions.length).toBeGreaterThan(0);
+    expect(wrapper.text()).toContain("nearest accessible shades");
+    suggestions[0]!.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.emitted("update")?.at(-1)?.[0]).toMatchObject({ color: expect.stringMatching(/^#[0-9A-F]{6}$/) });
+  });
+
   it("marks an invalid custom hex and disables Apply", async () => {
     const wrapper = mount(AccentPicker, { props: { modelValue: null } });
     const input = wrapper.find(".accent-picker__hex");

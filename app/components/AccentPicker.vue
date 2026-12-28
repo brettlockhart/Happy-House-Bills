@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import {
   ACCENT_PRESETS,
   DEFAULT_ACCENT_HEX,
+  findAccessibleSuggestions,
   isAccessibleAccent,
   isValidAccentColor,
   normalizeAccentColor,
@@ -66,6 +67,14 @@ const customInvalid = computed(
 const editColorInvalid = computed(() => !isValidAccentColor(draftHex.value));
 const editNameInvalid = computed(() => draftName.value.trim().length > 40);
 const accessible = computed(() => isAccessibleAccent(previewColor.value));
+const contrastSuggestions = computed(() => {
+  if (!previewColor.value || accessible.value) return [];
+  const { darker, lighter } = findAccessibleSuggestions(previewColor.value);
+  const list: Array<{ label: string; hex: string }> = [];
+  if (darker) list.push({ label: "Darker", hex: darker });
+  if (lighter) list.push({ label: "Lighter", hex: lighter });
+  return list;
+});
 
 function emitUpdate(color: string | null, name: string | null) {
   emit("update:modelValue", color);
@@ -100,6 +109,24 @@ function applyCustomHex() {
 function onColorInput(event: Event) {
   const value = (event.target as HTMLInputElement).value;
   customHex.value = value;
+}
+
+function chooseContrastSuggestion(hex: string) {
+  if (editingCustom.value) {
+    draftColor.value = hex;
+    draftHex.value = hex;
+    return;
+  }
+  customHex.value = hex;
+  if (PRESET_HEXES.has(hex)) {
+    emitUpdate(hex, null);
+  } else {
+    const keepName =
+      props.accentName && props.accentName !== customColor.value
+        ? props.accentName
+        : hex;
+    emitUpdate(hex, keepName);
+  }
 }
 
 function startEditCustom() {
@@ -226,9 +253,25 @@ function cancelCustomEdit() {
         <p v-if="customInvalid" class="accent-picker__warning" role="alert">
           Enter a 6-digit hex colour, for example #C82F4B.
         </p>
-        <p v-else-if="previewColor && !accessible" class="accent-picker__warning" role="alert">
-          This colour has low contrast and may be hard to read. Choose a darker or lighter shade.
-        </p>
+        <div v-else-if="previewColor && !accessible" class="accent-picker__warning" role="alert">
+          <p class="accent-picker__suggestion-text">
+            This colour lacks enough contrast. Would you like to try one of these nearest accessible shades?
+          </p>
+          <div v-if="contrastSuggestions.length > 0" class="accent-picker__suggestion-list">
+            <button
+              v-for="suggestion in contrastSuggestions"
+              :key="suggestion.label"
+              type="button"
+              class="accent-picker__suggestion"
+              :aria-label="`Use ${suggestion.label.toLowerCase()} shade ${suggestion.hex}`"
+              :disabled="props.disabled"
+              @click="chooseContrastSuggestion(suggestion.hex)"
+            >
+              <span class="accent-picker__swatch" :style="{ backgroundColor: suggestion.hex }" aria-hidden="true" />
+              {{ suggestion.label }} {{ suggestion.hex }}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -449,6 +492,40 @@ function cancelCustomEdit() {
 .accent-picker__warning--full {
   flex-basis: 100%;
 }
+.accent-picker__warning p {
+  margin: 0;
+}
+
+.accent-picker__suggestion-text {
+  line-height: var(--hhb-leading-normal);
+}
+
+.accent-picker__suggestion-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hhb-space-2);
+  margin-top: var(--hhb-space-2);
+}
+
+.accent-picker__suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hhb-space-2);
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--hhb-color-border-strong);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-bg);
+  color: var(--hhb-color-text);
+  font: inherit;
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-medium);
+  cursor: pointer;
+}
+
+.accent-picker__suggestion:hover {
+  background: var(--hhb-color-bg-alt);
+}
+
 .accent-picker__warning {
   margin: 0;
   font-size: var(--hhb-text-xs);

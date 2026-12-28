@@ -5,6 +5,7 @@ import {
   applyAccentToDocument,
   checkAccentContrast,
   deriveAccentTokens,
+  findAccessibleSuggestions,
   isAccessibleAccent,
   normalizeAccentColor,
 } from "../../app/utils/accent";
@@ -34,6 +35,17 @@ describe("accent colour utilities", () => {
     expect(tokens.primaryDark).not.toBe(tokens.primary);
     expect(tokens.primarySubtle).toContain("#1D4ED8");
     expect(tokens.ring).toContain("rgba(29, 78, 216");
+  });
+
+  it("suggests nearest accessible darker/lighter shades for low-contrast colours", () => {
+    const suggestions = findAccessibleSuggestions("#FFFF00");
+    const available = [suggestions.darker, suggestions.lighter].filter(Boolean) as string[];
+    expect(available.length).toBeGreaterThan(0);
+    for (const candidate of available) {
+      expect(isAccessibleAccent(candidate)).toBe(true);
+      expect(normalizeAccentColor(candidate)).toBe(candidate);
+    }
+    expect(findAccessibleSuggestions("#C82F4B")).toEqual({ darker: null, lighter: null });
   });
 
   it("applies accent custom properties and clears them for null", () => {

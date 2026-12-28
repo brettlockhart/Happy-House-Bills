@@ -209,6 +209,30 @@ export function deriveAccentTokens(hex: string): AccentTokens {
   };
 }
 
+export interface AccessibleAccentSuggestions {
+  darker: string | null;
+  lighter: string | null;
+}
+
+export function findAccessibleSuggestions(hex: string): AccessibleAccentSuggestions {
+  const normalized = normalizeAccentColor(hex);
+  if (!normalized) return { darker: null, lighter: null };
+  if (isAccessibleAccent(normalized)) return { darker: null, lighter: null };
+  const [red, green, blue] = hexToRgb(normalized);
+  const [hue, saturation, lightness] = rgbToHsl(red, green, blue);
+  const search = (direction: -1 | 1): string | null => {
+    for (let step = 1; step <= 60; step++) {
+      const nextLightness = lightness + direction * step * 0.01;
+      if (nextLightness <= 0 || nextLightness >= 1) break;
+      const [r, g, b] = hslToRgb(hue, saturation, nextLightness);
+      const candidate = rgbToHex(r, g, b);
+      if (isAccessibleAccent(candidate)) return candidate;
+    }
+    return null;
+  };
+  return { darker: search(-1), lighter: search(1) };
+}
+
 export function applyAccentToDocument(hex: string | null | undefined): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
