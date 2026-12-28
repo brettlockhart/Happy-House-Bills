@@ -45,6 +45,9 @@ describe("AccentPicker", () => {
     const swatch = wrapper.find(".accent-picker__custom-swatch");
     expect(swatch.exists()).toBe(true);
     expect(swatch.text()).toContain("#123456");
+    await wrapper.setProps({ accentName: "Client work" });
+    expect(swatch.text()).toContain("Client work");
+    expect(swatch.text()).not.toContain("#123456");
     swatch.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
     await wrapper.vm.$nextTick();
     const nameInput = wrapper.find(".accent-picker__name-input");

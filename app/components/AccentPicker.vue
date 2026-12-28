@@ -246,8 +246,6 @@ function cancelCustomEdit() {
       >
         <span class="accent-picker__swatch" :style="{ backgroundColor: customColor ?? DEFAULT_ACCENT_HEX }" aria-hidden="true" />
         <span class="accent-picker__preset-name">{{ customName }}</span>
-        <span class="accent-picker__custom-hex">{{ customColor }}</span>
-        <span class="accent-picker__edit-hint">Edit</span>
       </button>
       <div v-else class="accent-picker__editor">
         <input
@@ -429,21 +427,6 @@ function cancelCustomEdit() {
 .accent-picker__custom-swatch {
   width: auto;
   min-width: 9rem;
-}
-
-.accent-picker__custom-hex {
-  margin-left: var(--hhb-space-2);
-  font-family: var(--hhb-font-mono);
-  font-size: var(--hhb-text-xs);
-  color: var(--hhb-color-text-muted);
-}
-
-.accent-picker__edit-hint {
-  margin-left: auto;
-  padding-left: var(--hhb-space-2);
-  color: var(--hhb-color-text-muted);
-  font-size: var(--hhb-text-xs);
-  font-weight: var(--hhb-font-medium);
 }
 
 .accent-picker__editor {
