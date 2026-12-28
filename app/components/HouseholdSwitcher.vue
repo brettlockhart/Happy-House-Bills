@@ -125,6 +125,7 @@ async function handleCreateHousehold() {
         :title="activeHousehold?.name || 'Select group'"
       >
       <span class="household-switcher__icon"><Icon :name="householdTypeIcon(activeHousehold?.householdType || 'custom')" :size="20" /></span>
+      <span v-if="activeHousehold?.accentColor" class="household-switcher__swatch" :style="{ backgroundColor: activeHousehold.accentColor }" aria-hidden="true" />
       <div class="household-switcher__info">
         <span class="household-switcher__name">{{ activeHousehold?.name || "Select household" }}</span>
         <span class="household-switcher__type">{{ householdTypeLabel(activeHousehold?.householdType || "custom") }}</span>
@@ -146,6 +147,7 @@ async function handleCreateHousehold() {
             @keydown.space.prevent="switchHousehold(household._id)"
           >
             <span class="household-switcher__item-icon"><Icon :name="householdTypeIcon(household.householdType)" :size="18" /></span>
+            <span class="household-switcher__swatch" :style="{ backgroundColor: household.accentColor || 'var(--hhb-color-primary)' }" aria-hidden="true" />
             <div class="household-switcher__item-info">
               <span class="household-switcher__item-name">{{ household.name }}</span>
               <span v-if="household.householdDescription" class="household-switcher__item-desc">{{ household.householdDescription }}</span>
@@ -248,6 +250,14 @@ async function handleCreateHousehold() {
   justify-content: center;
   color: var(--hhb-color-sidebar-icon-accent);
   flex-shrink: 0;
+}
+
+.household-switcher__swatch {
+  width: 0.65rem;
+  height: 0.65rem;
+  flex: 0 0 auto;
+  border-radius: var(--hhb-radius-full);
+  border: 1px solid var(--hhb-color-border-strong);
 }
 
 .household-switcher__info {
@@ -442,7 +452,15 @@ async function handleCreateHousehold() {
     gap: var(--hhb-space-2);
   }
 
-  .household-switcher.is-collapsed .household-switcher__info {
+  .household-switcher.is-collapsed .household-switcher__swatch {
+  width: 0.65rem;
+  height: 0.65rem;
+  flex: 0 0 auto;
+  border-radius: var(--hhb-radius-full);
+  border: 1px solid var(--hhb-color-border-strong);
+}
+
+.household-switcher__info {
     opacity: 1;
     max-width: 20rem;
   }

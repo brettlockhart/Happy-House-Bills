@@ -15,6 +15,7 @@ import ImportModal from "~/components/ImportModal.vue";
 import ConfirmDialog from "~/components/ConfirmDialog.vue";
 import Icon from "~/components/Icon.vue";
 import AppTabs from "~/components/AppTabs.vue";
+import AccentPicker from "~/components/AccentPicker.vue";
 import { sanitizeCsvCell } from "~/utils/splitwiseImport";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
@@ -146,6 +147,12 @@ const formatLabels: Record<string, string> = {
 
 const orgDetails = useConvexQuery(api.functions.orgs.getOrgDetails, () => ({ bypass }));
 const orgName = ref("");
+const groupAccentColor = ref<string | null>(null);
+const groupAccentError = ref<string | null>(null);
+const savingGroupAccent = ref(false);
+const personalAccentColor = ref<string | null>(null);
+const personalAccentError = ref<string | null>(null);
+const savingPersonalAccent = ref(false);
 const savingName = ref(false);
 const nameError = ref<string | null>(null);
 const nameSaved = ref(false);
@@ -165,7 +172,9 @@ watch(() => orgDetails.data.value, (val) => {
       requireApproval?: boolean;
       budgetPeriodType?: string;
       budgetPeriodStartDay?: number;
+      accentColor?: string | null;
     };
+    groupAccentColor.value = details.accentColor ?? null;
     if (details.approvalThreshold !== undefined) {
       approvalThreshold.value = details.approvalThreshold;
     }
@@ -623,13 +632,57 @@ const savingAutoCategorise = ref(false);
 const autoCategoriseError = ref<string | null>(null);
 
 watch(() => membershipPrefs.data.value, (val) => {
-  if (val && typeof val === "object" && "autoCategorise" in val) {
-    const dbVal = (val as { autoCategorise?: boolean }).autoCategorise;
-    if (dbVal !== undefined && dbVal !== null) {
-      autoCategorise.value = dbVal;
+  if (val && typeof val === "object") {
+    if ("autoCategorise" in val) {
+      const dbVal = (val as { autoCategorise?: boolean }).autoCategorise;
+      if (dbVal !== undefined && dbVal !== null) {
+        autoCategorise.value = dbVal;
+      }
+    }
+    if ("accentColor" in val) {
+      const accent = (val as { accentColor?: string | null }).accentColor;
+      personalAccentColor.value = typeof accent === "string" ? accent : null;
     }
   }
 }, { immediate: true });
+
+async function handleGroupAccentChange(value: string | null) {
+  groupAccentColor.value = value;
+  groupAccentError.value = null;
+  savingGroupAccent.value = true;
+  try {
+    await convexClient.mutation(api.functions.orgs.updateOrgAccent, {
+      accentColor: value,
+      bypass,
+    });
+  } catch (e: unknown) {
+    groupAccentError.value = (e as Error)?.message || spell("Failed to save group accent colour");
+  } finally {
+    savingGroupAccent.value = false;
+  }
+}
+
+async function handlePersonalAccentChange(value: string | null) {
+  personalAccentColor.value = value;
+  personalAccentError.value = null;
+  const orgId = activeOrgId.value || currentOrgId.value;
+  if (!orgId) {
+    personalAccentError.value = spell("No active group selected");
+    return;
+  }
+  savingPersonalAccent.value = true;
+  try {
+    await updateMembershipPrefsMutation.mutate({
+      orgId,
+      accentColor: value,
+      bypass,
+    });
+  } catch (e: unknown) {
+    personalAccentError.value = (e as Error)?.message || spell("Failed to save accent colour");
+  } finally {
+    savingPersonalAccent.value = false;
+  }
+}
 
 async function handleAutoCategorise(val: boolean) {
   autoCategorise.value = val;
@@ -756,6 +809,27 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
 
         <div class="hhb-setting-row">
           <div class="hhb-setting-row__label">
+            <span>{{ spell("Group accent colour") }}</span>
+            <span class="hhb-setting-row__desc">Accent colour for everyone in this group. Members can override it for themselves.</span>
+          </div>
+          <div class="hhb-setting-row__control">
+            <AccentPicker
+              v-if="isHouseholdAdmin"
+              :model-value="groupAccentColor"
+              inherit-label="Default watermelon"
+              inherit-hint="Use the app's default watermelon accent."
+              @update:model-value="handleGroupAccentChange"
+            />
+            <span v-else class="settings-readonly">
+              {{ groupAccentColor || "Default watermelon" }}
+            </span>
+            <p v-if="groupAccentError" class="settings-error" role="alert">{{ groupAccentError }}</p>
+            <p v-else-if="!isHouseholdAdmin" class="hhb-setting-row__desc">Only the group admin can change the group accent colour.</p>
+          </div>
+        </div>
+
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
             <span>Date display format</span>
             <span class="hhb-setting-row__desc">How dates are displayed throughout the app.</span>
           </div>
@@ -859,6 +933,22 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
               <span class="settings-toggle__track" />
             </label>
             <p v-if="autoCategoriseError" class="settings-error" role="alert">{{ autoCategoriseError }}</p>
+          </div>
+        </div>
+
+        <div class="hhb-setting-row">
+          <div class="hhb-setting-row__label">
+            <span>{{ spell("Your accent colour") }}</span>
+            <span class="hhb-setting-row__desc">Override the group accent colour on this device for your account.</span>
+          </div>
+          <div class="hhb-setting-row__control">
+            <AccentPicker
+              :model-value="personalAccentColor"
+              inherit-label="Use group accent"
+              inherit-hint="Use the group's accent colour, or the app default if none is set."
+              @update:model-value="handlePersonalAccentChange"
+            />
+            <p v-if="personalAccentError" class="settings-error" role="alert">{{ personalAccentError }}</p>
           </div>
         </div>
 

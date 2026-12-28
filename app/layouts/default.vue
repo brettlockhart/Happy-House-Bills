@@ -8,6 +8,9 @@ import ExpenseDialogHost from "~/components/ExpenseDialogHost.vue";
 import VerifyEmailBanner from "~/components/VerifyEmailBanner.vue";
 import Icon from "~/components/Icon.vue";
 import { useExpenseDialog } from "~/composables/useExpenseDialog";
+import { useAccentTheme } from "~/composables/useAccentTheme";
+
+useAccentTheme();
 
 const { user, signOut } = useAuth();
 const { openAdd: openAddExpense } = useExpenseDialog();
