@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import Icon from "~/components/Icon.vue";
 import {
   ACCENT_PRESETS,
   DEFAULT_ACCENT_HEX,
@@ -81,13 +82,24 @@ const editColorInvalid = computed(() => !isValidAccentColor(draftHex.value));
 const editNameInvalid = computed(() => draftName.value.trim().length > 40);
 const accessible = computed(() => isAccessibleAccent(previewColor.value));
 const selectedSuggestion = ref<string | null>(null);
-const contrastSuggestions = computed(() => {
+const suggestionBatch = ref(0);
+const suggestionsDismissed = ref(false);
+const suggestionPool = computed(() => {
   if (!previewColor.value || accessible.value) return [];
-  return findAccessibleShades(previewColor.value, 5);
+  return findAccessibleShades(previewColor.value, 40);
+});
+const contrastSuggestions = computed(() => {
+  const pool = suggestionPool.value;
+  if (pool.length === 0) return [];
+  if (pool.length <= 4) return pool;
+  const start = (suggestionBatch.value * 4) % pool.length;
+  return Array.from({ length: 4 }, (_, index) => pool[(start + index) % pool.length]!);
 });
 
 watch(previewColor, () => {
   selectedSuggestion.value = null;
+  suggestionBatch.value = 0;
+  suggestionsDismissed.value = false;
 });
 
 function emitUpdate(
@@ -144,6 +156,17 @@ function onColorInput(event: Event) {
 
 function selectContrastSuggestion(hex: string) {
   selectedSuggestion.value = hex;
+}
+
+function refreshSuggestions() {
+  if (suggestionPool.value.length <= 4) return;
+  suggestionBatch.value += 1;
+  selectedSuggestion.value = null;
+}
+
+function dismissSuggestions() {
+  suggestionsDismissed.value = true;
+  selectedSuggestion.value = null;
 }
 
 function applySelectedSuggestion() {
@@ -305,24 +328,52 @@ function cancelCustomEdit() {
         <p v-if="customInvalid" class="accent-picker__warning" role="alert">
           Enter a 6-digit hex colour, for example #C82F4B.
         </p>
-        <div v-else-if="previewColor && !accessible" class="accent-picker__warning" role="alert">
+        <div
+          v-else-if="previewColor && !accessible && !suggestionsDismissed && contrastSuggestions.length > 0"
+          class="accent-picker__offer"
+          role="note"
+        >
           <p class="accent-picker__suggestion-text">
-            This colour lacks enough contrast. Would you like to try one of these nearest accessible shades?
+            For easier reading, here are a few nearby shades. Pick one if you like, or keep your colour as it is.
           </p>
-          <div v-if="contrastSuggestions.length > 0" class="accent-picker__suggestion-list">
-            <button
-              v-for="hex in contrastSuggestions"
-              :key="hex"
-              type="button"
-              class="accent-picker__suggestion-swatch"
-              :class="{ 'is-selected': selectedSuggestion === hex }"
-              :style="{ backgroundColor: hex }"
-              :aria-label="`Choose shade ${hex}`"
-              :title="hex"
-              :aria-pressed="selectedSuggestion === hex"
-              :disabled="props.disabled"
-              @click="selectContrastSuggestion(hex)"
-            />
+          <div class="accent-picker__offer-row">
+            <div class="accent-picker__suggestion-list">
+              <button
+                v-for="hex in contrastSuggestions"
+                :key="hex"
+                type="button"
+                class="accent-picker__suggestion-swatch"
+                :class="{ 'is-selected': selectedSuggestion === hex }"
+                :style="{ backgroundColor: hex }"
+                :aria-label="`Choose shade ${hex}`"
+                :title="hex"
+                :aria-pressed="selectedSuggestion === hex"
+                :disabled="props.disabled"
+                @click="selectContrastSuggestion(hex)"
+              />
+            </div>
+            <div class="accent-picker__offer-actions">
+              <button
+                type="button"
+                class="accent-picker__icon-btn"
+                title="Show different shades"
+                aria-label="Show different shade suggestions"
+                :disabled="props.disabled"
+                @click="refreshSuggestions"
+              >
+                <Icon name="repeat" :size="16" />
+              </button>
+              <button
+                type="button"
+                class="accent-picker__icon-btn"
+                title="Keep my colour"
+                aria-label="Keep my colour and dismiss suggestions"
+                :disabled="props.disabled"
+                @click="dismissSuggestions"
+              >
+                <Icon name="x" :size="16" />
+              </button>
+            </div>
           </div>
           <div v-if="selectedSuggestion" class="accent-picker__suggestion-selected">
             <span
@@ -569,11 +620,51 @@ function cancelCustomEdit() {
   line-height: var(--hhb-leading-normal);
 }
 
+.accent-picker__offer {
+  padding: var(--hhb-space-3);
+  border: 1px solid var(--hhb-color-border);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-bg-alt);
+  color: var(--hhb-color-text-secondary);
+  font-size: var(--hhb-text-xs);
+}
+
+.accent-picker__offer-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--hhb-space-2);
+  flex-wrap: wrap;
+  margin-top: var(--hhb-space-2);
+}
+
+.accent-picker__offer-actions {
+  display: flex;
+  gap: var(--hhb-space-1);
+}
+
+.accent-picker__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border: 1px solid var(--hhb-color-border-strong);
+  border-radius: var(--hhb-radius);
+  background: var(--hhb-color-bg);
+  color: var(--hhb-color-text-secondary);
+  cursor: pointer;
+}
+
+.accent-picker__icon-btn:hover {
+  background: var(--hhb-color-bg-elevated);
+  color: var(--hhb-color-text);
+}
+
 .accent-picker__suggestion-list {
   display: flex;
   flex-wrap: wrap;
   gap: var(--hhb-space-2);
-  margin-top: var(--hhb-space-2);
 }
 
 .accent-picker__suggestion-swatch {

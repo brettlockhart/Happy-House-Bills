@@ -209,7 +209,7 @@ export function deriveAccentTokens(hex: string): AccentTokens {
   };
 }
 
-export function findAccessibleShades(hex: string, limit = 5): string[] {
+export function findAccessibleShades(hex: string, limit = 5, offset = 0): string[] {
   const normalized = normalizeAccentColor(hex);
   if (!normalized || isAccessibleAccent(normalized)) return [];
   const [red, green, blue] = hexToRgb(normalized);
@@ -228,11 +228,10 @@ export function findAccessibleShades(hex: string, limit = 5): string[] {
         candidates.push({ hex: candidate, distance: step });
       }
     }
-    if (candidates.length >= limit && step >= 10) break;
   }
   return candidates
     .sort((first, second) => first.distance - second.distance)
-    .slice(0, limit)
+    .slice(offset, offset + limit)
     .map((candidate) => candidate.hex);
 }
 

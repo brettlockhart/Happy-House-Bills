@@ -101,22 +101,36 @@ describe("AccentPicker", () => {
     });
   });
 
-  it("offers square accessible shade suggestions, previews the selection and applies on confirm", async () => {
+  it("offers four square shade suggestions with refresh, dismiss and confirm controls", async () => {
     const wrapper = mount(AccentPicker, { props: { modelValue: "#FFFF00" } });
     const suggestions = wrapper.findAll(".accent-picker__suggestion-swatch");
-    expect(suggestions.length).toBeGreaterThanOrEqual(4);
-    expect(suggestions.length).toBeLessThanOrEqual(5);
-    expect(wrapper.text()).toContain("nearest accessible shades");
-    suggestions[0]!.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+    expect(suggestions.length).toBe(4);
+    expect(wrapper.find(".accent-picker__offer").exists()).toBe(true);
+    expect(wrapper.text()).toContain("For easier reading");
+
+    const firstBefore = suggestions.map((item) => item.attributes("title"));
+    const refresh = wrapper.find('button[aria-label="Show different shade suggestions"]');
+    refresh.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+    await wrapper.vm.$nextTick();
+    const firstAfter = wrapper.findAll(".accent-picker__suggestion-swatch").map((item) => item.attributes("title"));
+    expect(firstAfter).not.toEqual(firstBefore);
+
+    const suggestion = wrapper.findAll(".accent-picker__suggestion-swatch")[0]!;
+    suggestion.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
     await wrapper.vm.$nextTick();
     expect(wrapper.emitted("update")).toBeUndefined();
     const selected = wrapper.find(".accent-picker__suggestion-selected");
     expect(selected.exists()).toBe(true);
-    const hex = suggestions[0]!.attributes("title");
+    const hex = suggestion.attributes("title");
     expect(selected.text()).toContain(hex);
     selected.find("button").element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
     await wrapper.vm.$nextTick();
     expect(wrapper.emitted("update")?.at(-1)?.[0]).toMatchObject({ color: hex });
+
+    const dismiss = wrapper.find('button[aria-label="Keep my colour and dismiss suggestions"]');
+    dismiss.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find(".accent-picker__offer").exists()).toBe(false);
   });
 
   it("marks an invalid custom hex and disables Apply", async () => {

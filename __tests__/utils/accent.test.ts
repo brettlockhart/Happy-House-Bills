@@ -37,15 +37,17 @@ describe("accent colour utilities", () => {
     expect(tokens.ring).toContain("rgba(29, 78, 216");
   });
 
-  it("suggests up to five closest accessible shades for low-contrast colours", () => {
-    const suggestions = findAccessibleShades("#FFFF00", 5);
-    expect(suggestions.length).toBeGreaterThanOrEqual(4);
-    expect(suggestions.length).toBeLessThanOrEqual(5);
-    expect(new Set(suggestions).size).toBe(suggestions.length);
+  it("suggests batches of closest accessible shades for low-contrast colours", () => {
+    const suggestions = findAccessibleShades("#FFFF00", 4);
+    expect(suggestions.length).toBe(4);
+    expect(new Set(suggestions).size).toBe(4);
     for (const candidate of suggestions) {
       expect(isAccessibleAccent(candidate)).toBe(true);
       expect(normalizeAccentColor(candidate)).toBe(candidate);
     }
+    const nextBatch = findAccessibleShades("#FFFF00", 4, 4);
+    expect(nextBatch.length).toBe(4);
+    expect(nextBatch.every((hex) => !suggestions.includes(hex))).toBe(true);
     expect(findAccessibleShades("#C82F4B")).toEqual([]);
   });
 
