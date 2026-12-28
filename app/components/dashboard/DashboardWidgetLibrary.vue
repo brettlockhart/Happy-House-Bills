@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import Modal from "~/components/Modal.vue";
 import Icon from "~/components/Icon.vue";
+import { useSpelling } from "~/utils/spelling";
 import {
   DASHBOARD_WIDGET_CATEGORIES,
   DASHBOARD_WIDGET_REGISTRY,
@@ -73,6 +74,7 @@ const sectionById = computed(
   () => new Map(props.widgets.map((widget) => [widget.widgetId, widget.section] as const)),
 );
 
+const { spell } = useSpelling();
 const isHybrid = computed(() => props.view === "hybrid");
 
 const baseFilteredWidgets = computed(() => {
@@ -83,7 +85,7 @@ const baseFilteredWidgets = computed(() => {
     }
     if (!query) return true;
     const category = getDashboardWidgetCategory(definition.category);
-    return [definition.title, definition.description, category.label].some((value) =>
+    return [spell(definition.title), spell(definition.description), category.label].some((value) =>
       value.toLowerCase().includes(query),
     );
   });
@@ -349,10 +351,10 @@ function categoryCount(category: DashboardWidgetCategory): number {
         >
           <div class="widget-library__info">
             <div class="widget-library__topline">
-              <p class="widget-library__name">{{ definition.title }}</p>
+              <p class="widget-library__name">{{ spell(definition.title) }}</p>
               <span class="widget-library__badge">{{ categoryLabel(definition.category) }}</span>
             </div>
-            <p class="widget-library__desc">{{ definition.description }}</p>
+            <p class="widget-library__desc">{{ spell(definition.description) }}</p>
             <div class="widget-library__meta">
               <span
                 class="widget-library__status"

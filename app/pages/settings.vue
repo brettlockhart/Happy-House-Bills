@@ -8,6 +8,7 @@ import { useDateFormat } from "~/composables/useDateFormat";
 import { useAuth } from "~/composables/useAuth";
 import { useAuthClient } from "~/composables/useAuthClient";
 import { useTwoFactorSettings } from "~/composables/useTwoFactorSettings";
+import { useSpelling } from "~/utils/spelling";
 import { fetchExportData, requestExportCode, verifyExportCode } from "~/utils/exportFlow";
 import { useMembers, useAuditLogs } from "~/composables/useTeams";
 import ImportModal from "~/components/ImportModal.vue";
@@ -18,6 +19,7 @@ import { sanitizeCsvCell } from "~/utils/splitwiseImport";
 
 const { orgCurrency, setOrgCurrency, currencies, currencyMeta } = useCurrency();
 const { signOut, emailVerified, isSignedIn, userId, user, twoFactorEnabled } = useAuth();
+const { spell } = useSpelling();
 const authClient = useAuthClient();
 const { data: members } = useMembers();
 const { data: auditLogs } = useAuditLogs();
@@ -629,7 +631,7 @@ async function handleAutoCategorise(val: boolean) {
   try {
     await updateMembershipPrefsMutation.mutate({ orgId: activeOrgId.value, autoCategorise: val, bypass });
   } catch (e: unknown) {
-    autoCategoriseError.value = (e as Error)?.message || "Failed to save auto-categorise preference";
+    autoCategoriseError.value = (e as Error)?.message || spell("Failed to save auto-categorise preference");
   } finally {
     savingAutoCategorise.value = false;
   }
@@ -830,7 +832,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
 
         <div class="hhb-setting-row">
           <div class="hhb-setting-row__label">
-            <span>Auto-categorise from receipt</span>
+            <span>{{ spell("Auto-categorise from receipt") }}</span>
             <span class="hhb-setting-row__desc">AI suggests a category when you upload a receipt.</span>
           </div>
           <div class="hhb-setting-row__control">
@@ -840,7 +842,7 @@ const splitLabel = computed(() => `You ${defaultSplit.value}% · Others ${100 - 
                 type="checkbox"
                 class="settings-toggle__input"
                 :disabled="savingAutoCategorise"
-                aria-label="Auto-categorise from receipt"
+                :aria-label="spell('Auto-categorise from receipt')"
                 @change="handleAutoCategorise(($event.target as HTMLInputElement).checked)"
               >
               <span class="settings-toggle__track" />

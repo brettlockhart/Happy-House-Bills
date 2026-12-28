@@ -1,3 +1,4 @@
+import { spellText } from "~/utils/spelling";
 export interface SplitwiseRow {
   date: string;
   description: string;
@@ -181,7 +182,7 @@ export function parseSplitwiseCsv(text: string): ParsedImport {
   if (indices.date === undefined && indices.description === undefined && indices.cost === undefined) {
     return {
       rows,
-      errors: [{ row: 0, message: "No recognised Splitwise headers found. Expected columns like Date, Description, Cost, Category." }],
+      errors: [{ row: 0, message: spellText("No recognised Splitwise headers found. Expected columns like Date, Description, Cost, Category.") }],
       currency: null,
       categories: [],
     };

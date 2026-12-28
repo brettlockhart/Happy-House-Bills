@@ -335,6 +335,14 @@ describe("convex/categories", () => {
         isDefault: true,
         subCategories: expect.any(Array),
       });
+      const names = insertCalls.map((call) => (call[1] as { name: string }).name);
+      expect(names).toContain("Diapers");
+      expect(names).not.toContain("Nappies");
+      expect(names).not.toContain("Shopping");
+      expect(names).not.toContain("Supermarket");
+      expect(names).not.toContain("Greengrocer");
+      expect(names).not.toContain("Online Grocery");
+      expect(names).not.toContain("Online Groceries");
     });
   });
 

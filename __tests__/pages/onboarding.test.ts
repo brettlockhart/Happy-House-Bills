@@ -114,7 +114,7 @@ describe("onboarding workflow", () => {
 
     selectRadio(wrapper, "flatmates");
     await nextTick();
-    expect(wrapper.find(".household-type-card.is-selected").text()).toContain("Flatmates");
+    expect(wrapper.find(".household-type-card.is-selected").text()).toContain("Roommates");
     expect(wrapper.text()).toContain("Step 1 of 2");
 
     await submitForm(wrapper);

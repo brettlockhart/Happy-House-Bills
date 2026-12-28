@@ -7,6 +7,7 @@ import { useAuthClient } from "~/composables/useAuthClient";
 import { useToast } from "~/composables/useToast";
 import { buildAuditCsv, buildUsersCsv, downloadCsv } from "~/utils/adminCsv";
 import { totpQrDataUri } from "~/utils/totpQr";
+import { useSpelling } from "~/utils/spelling";
 import ConfirmDialog from "~/components/ConfirmDialog.vue";
 import Modal from "~/components/Modal.vue";
 import ActionMenu from "~/components/ActionMenu.vue";
@@ -39,6 +40,7 @@ const convexClient = useConvexClient();
 const { isSignedIn, signOut } = useAuth();
 const authClient = useAuthClient();
 const { notify } = useToast();
+const { spell } = useSpelling();
 const refetchSession = inject<() => Promise<void> | void>("tallyduo-refetch-session", () => {});
 
 interface UserRow {
@@ -839,7 +841,7 @@ function handleRevokeAllSessions(user: UserRow) {
 function handleResetTwoFactor(user: UserRow) {
   showConfirm({
     title: "Reset Two-Factor Authentication",
-    message: `This disables 2FA for ${user.email}, revokes their sessions and deletes their authenticator setup. They will need to enrol again.`,
+    message: `This disables 2FA for ${user.email}, revokes their sessions and deletes their authenticator setup. ${spell("They will need to enrol again.")}`,
     confirmLabel: "Reset 2FA",
     variant: "danger",
     action: async () => {
@@ -1697,7 +1699,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
               <option value="active">Active</option>
               <option value="trialing">Trialing</option>
               <option value="past_due">Past due</option>
-              <option value="cancelled">Cancelled</option>
+              <option value="cancelled">{{ spell("Cancelled") }}</option>
               <option value="expired">Expired</option>
               <option value="local_test">Local test</option>
             </select>
@@ -1823,7 +1825,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
               <option value="active">Active</option>
               <option value="trialing">Trialing</option>
               <option value="past_due">Past due</option>
-              <option value="cancelled">Cancelled</option>
+              <option value="cancelled">{{ spell("Cancelled") }}</option>
               <option value="expired">Expired</option>
               <option value="local_test">Local test</option>
             </select>

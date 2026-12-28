@@ -128,7 +128,7 @@
             </div>
             <label v-if="!props.expense" class="hhb-autocat-toggle">
               <input v-model="autoCategorise" type="checkbox" class="hhb-autocat-checkbox">
-              <span class="hhb-autocat-label">Auto-categorise from receipt</span>
+              <span class="hhb-autocat-label">{{ spell("Auto-categorise from receipt") }}</span>
             </label>
           </div>
         </div>
@@ -330,6 +330,7 @@ import CategoryBadge from "~/components/CategoryBadge.vue";
 import ReceiptUploader from "~/components/ReceiptUploader.vue";
 import Icon from "~/components/Icon.vue";
 import { formatCurrency } from "~/utils/formatting";
+import { useSpelling } from "~/utils/spelling";
 import { isValidReceiptDate, isAmbiguousDate, formatDatePreference } from "~/composables/useDateFormat";
 import { useConvexClient } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
@@ -435,6 +436,7 @@ const form = reactive({
 const selectedCategory = ref<Category | null>(null);
 const categoryPickerOpen = ref(false);
 const { data: categories } = useCategories();
+const { spell } = useSpelling();
 const autoCategorise = ref(
   typeof localStorage !== "undefined" ? localStorage.getItem("hhb-auto-categorise") !== "false" : true,
 );
@@ -793,7 +795,7 @@ function matchCategoryFromHint(
     health: ["health", "pharmacy", "doctor", "dental", "gym", "medical", "optical"],
     shopping: ["shopping", "clothing", "electronics", "gift", "retail"],
     household: ["household", "cleaning", "maintenance", "garden", "furniture", "hardware"],
-    childcare: ["childcare", "child", "school", "nappies", "kids", "baby"],
+    childcare: ["childcare", "child", "school", "nappies", "diapers", "kids", "baby"],
     pet: ["pet", "vet", "animal"],
     entertainment: ["entertainment", "streaming", "game", "event", "movie", "music"],
     travel: ["travel", "flight", "hotel", "holiday", "accommodation"],

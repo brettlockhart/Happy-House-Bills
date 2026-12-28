@@ -106,7 +106,7 @@ const headingRef = ref<HTMLHeadingElement | null>(null);
 const householdTypes: Array<{ value: string; label: string; icon: string; desc: string }> = [
   { value: "couples", label: "Couple", icon: "heart", desc: "Married or partnered, sharing all expenses" },
   { value: "coparenting", label: "Co-parenting", icon: "users", desc: "Shared expenses for a child with an ex" },
-  { value: "flatmates", label: "Flatmates", icon: "home", desc: "Rent, utilities, groceries" },
+  { value: "flatmates", label: "Roommates", icon: "home", desc: "Rent, utilities, groceries" },
   { value: "family", label: "Family", icon: "users", desc: "Parents and children sharing costs" },
   { value: "business", label: "Business partners", icon: "briefcase", desc: "Business partners, shared project" },
   { value: "custom", label: "Custom", icon: "settings", desc: "Any other shared expense arrangement" },

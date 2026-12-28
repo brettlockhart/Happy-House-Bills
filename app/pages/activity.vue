@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { useConvexQuery } from "convex-vue";
 import { api } from "~~/convex/_generated/api";
 import { formatCurrency, formatRelativeDate } from "~/utils/formatting";
+import { spellText } from "~/utils/spelling";
 import AppTabs from "~/components/AppTabs.vue";
 import Icon from "~/components/Icon.vue";
 
@@ -91,7 +92,7 @@ function eventText(event: ActivityEvent): string {
     case "confirmSettlement":
       return `Confirmed a settlement${typeof meta.amount === "number" ? ` (${formatCurrency(meta.amount)})` : ""}`;
     case "cancelSettlement":
-      return "Cancelled a settlement";
+      return spellText("Cancelled a settlement");
     case "updateApprovalSettings":
       return "Updated approval rules";
     case "updateBudgetPeriod":

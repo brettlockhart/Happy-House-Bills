@@ -6,15 +6,14 @@ import { requireAuthenticatedOrg } from "./auth";
 import { assertOrgWriteAccess, assertOrgAdminAccess } from "./functions/permissions";
 
 const DEFAULT_CATEGORIES = [
-  { name: "Groceries", icon: "shopping-cart", color: "#22c55e", sortOrder: 0, subCategories: ["Supermarket", "Convenience", "Online Grocery", "Butcher", "Bakery", "Greengrocer"] },
+  { name: "Groceries", icon: "shopping-cart", color: "#22c55e", sortOrder: 0, subCategories: [] },
   { name: "Utilities", icon: "zap", color: "#f59e0b", sortOrder: 1, subCategories: ["Electricity", "Water", "Gas", "Internet", "Phone", "Streaming Services"] },
   { name: "Housing", icon: "home", color: "#8b5cf6", sortOrder: 2, subCategories: ["Rent", "Mortgage", "Body Corp", "Rates", "Insurance"] },
   { name: "Transport", icon: "car", color: "#3b82f6", sortOrder: 3, subCategories: ["Fuel", "Public Transport", "Rideshare", "Parking", "Tolls", "Vehicle Rego"] },
   { name: "Dining", icon: "utensils", color: "#ef4444", sortOrder: 4, subCategories: ["Restaurant", "Takeaway", "Coffee", "Fast Food", "Delivery"] },
   { name: "Health", icon: "heart-pulse", color: "#ec4899", sortOrder: 5, subCategories: ["Pharmacy", "Doctor", "Dental", "Optical", "Gym", "Insurance"] },
-  { name: "Shopping", icon: "shopping-bag", color: "#06b6d4", sortOrder: 6, subCategories: ["Clothing", "Electronics", "Home", "Gifts", "Online"] },
   { name: "Household", icon: "package", color: "#14b8a6", sortOrder: 7, subCategories: ["Cleaning", "Maintenance", "Garden", "Furniture", "Hardware"] },
-  { name: "Childcare", icon: "baby", color: "#f97316", sortOrder: 8, subCategories: ["Childcare Fees", "School", "Nappies", "Activities", "Toys"] },
+  { name: "Childcare", icon: "baby", color: "#f97316", sortOrder: 8, subCategories: ["Childcare Fees", "School", "Diapers", "Activities", "Toys"] },
   { name: "Pet", icon: "paw-print", color: "#a3e635", sortOrder: 9, subCategories: ["Pet Food", "Vet", "Grooming", "Pet Insurance"] },
   { name: "Entertainment", icon: "film", color: "#a855f7", sortOrder: 10, subCategories: ["Streaming", "Games", "Events", "Subscriptions", "Books"] },
   { name: "Travel", icon: "plane", color: "#0ea5e9", sortOrder: 11, subCategories: ["Flights", "Accommodation", "Holiday Activities", "Travel Insurance"] },
@@ -28,14 +27,19 @@ const DEFAULT_CATEGORIES = [
 
 const LEGACY_CATEGORY_MAP: Record<string, string> = {
   groceries: "Groceries",
+  supermarket: "Groceries",
+  greengrocer: "Groceries",
+  "online grocery": "Groceries",
+  "online groceries": "Groceries",
   utilities: "Utilities",
   housing: "Housing",
   transport: "Transport",
   dining: "Dining",
   health: "Health",
-  shopping: "Shopping",
+  shopping: "Other",
   household: "Household",
   childcare: "Childcare",
+  nappies: "Diapers",
   pet: "Pet",
   entertainment: "Entertainment",
   travel: "Travel",
@@ -379,5 +383,132 @@ export const backfillLegacyCategories = internalMutation({
     }
 
     return true;
+  },
+});
+export const migrateStreamlinedDefaults = internalMutation({
+  args: { orgId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const orgs: Array<{ _id: unknown }> = args.orgId
+      ? [{ _id: args.orgId }]
+      : await ctx.db.query("orgs").collect();
+    const summary = {
+      orgs: 0,
+      nappiesRenamed: 0,
+      groceriesChildrenRemoved: 0,
+      shoppingRemoved: 0,
+    };
+
+    for (const org of orgs) {
+      const orgId = org._id as unknown as string;
+      const categories = await ctx.db
+        .query("categories")
+        .withIndex("by_org", (q) => q.eq("orgId", orgId))
+        .collect();
+      if (categories.length === 0) continue;
+      summary.orgs += 1;
+
+      const byName = new Map(categories.map((category) => [category.name.toLowerCase(), category]));
+      const other = byName.get("other");
+      const now = Date.now();
+
+      for (const category of categories) {
+        if (category.name.toLowerCase() === "nappies" && category.isDefault) {
+          const parent = category.parentId
+            ? categories.find((item) => item._id === category.parentId)
+            : null;
+          await ctx.db.patch(category._id, { name: "Diapers", updatedAt: now });
+          if (parent) {
+            const subCategories = (parent.subCategories ?? []).map((name) =>
+              name.toLowerCase() === "nappies" ? "Diapers" : name,
+            );
+            await ctx.db.patch(parent._id, { subCategories, updatedAt: now });
+          }
+          const expenses = await ctx.db
+            .query("expenses")
+            .withIndex("by_org", (q) => q.eq("orgId", orgId))
+            .filter((q) => q.eq(q.field("category"), category.name))
+            .collect();
+          for (const expense of expenses) {
+            await ctx.db.patch(expense._id, {
+              category: "Diapers",
+              categoryId: category._id,
+              updatedAt: now,
+            });
+          }
+          summary.nappiesRenamed += 1;
+        }
+      }
+
+      const groceries = byName.get("groceries");
+      if (groceries && groceries.isDefault) {
+        const children = categories.filter(
+          (category) => category.parentId === groceries._id && category.isDefault,
+        );
+        for (const child of children) {
+          const expenses = await ctx.db
+            .query("expenses")
+            .withIndex("by_org", (q) => q.eq("orgId", orgId))
+            .filter((q) =>
+              q.or(
+                q.eq(q.field("categoryId"), child._id),
+                q.eq(q.field("category"), child.name),
+              ),
+            )
+            .collect();
+          for (const expense of expenses) {
+            await ctx.db.patch(expense._id, {
+              category: "Groceries",
+              categoryId: groceries._id,
+              updatedAt: now,
+            });
+          }
+          await ctx.db.delete(child._id);
+          summary.groceriesChildrenRemoved += 1;
+        }
+        if ((groceries.subCategories ?? []).length > 0) {
+          await ctx.db.patch(groceries._id, { subCategories: [], updatedAt: now });
+        }
+      }
+
+      const shopping = byName.get("shopping");
+      if (shopping && shopping.isDefault) {
+        const children = categories.filter(
+          (category) => category.parentId === shopping._id && category.isDefault,
+        );
+        const target = other ?? groceries;
+        for (const category of [shopping, ...children]) {
+          const expenses = await ctx.db
+            .query("expenses")
+            .withIndex("by_org", (q) => q.eq("orgId", orgId))
+            .filter((q) =>
+              q.or(
+                q.eq(q.field("categoryId"), category._id),
+                q.eq(q.field("category"), category.name),
+              ),
+            )
+            .collect();
+          for (const expense of expenses) {
+            await ctx.db.patch(expense._id, {
+              category: target?.name ?? "Other",
+              categoryId: target?._id,
+              updatedAt: now,
+            });
+          }
+          if (category._id !== shopping._id) {
+            await ctx.db.delete(category._id);
+          }
+        }
+        const customChildren = categories.filter(
+          (category) => category.parentId === shopping._id && !category.isDefault,
+        );
+        for (const child of customChildren) {
+          await ctx.db.patch(child._id, { parentId: undefined, updatedAt: now });
+        }
+        await ctx.db.delete(shopping._id);
+        summary.shoppingRemoved += 1;
+      }
+    }
+
+    return summary;
   },
 });

@@ -2,15 +2,17 @@
 import DashboardListItem from "~/components/dashboard/DashboardListItem.vue";
 import { useUncategorisedExpensesWidgetModel } from "~/composables/dashboardWidgetViewModels";
 import { formatCurrency } from "~/utils/formatting";
+import { useSpelling } from "~/utils/spelling";
 
 const props = withDefaults(defineProps<{ editMode?: boolean }>(), { editMode: false });
+const { spell } = useSpelling();
 
 const { isLoading, uncategorised, total } = useUncategorisedExpensesWidgetModel();
 </script>
 
 <template>
   <DashboardListItem
-    title="Uncategorised expenses"
+    :title="spell('Uncategorised expenses')"
     size="compact"
     link-to="/expenses"
     link-label="Review expenses"
@@ -24,7 +26,7 @@ const { isLoading, uncategorised, total } = useUncategorisedExpensesWidgetModel(
     <p v-if="!isLoading" class="dashboard-list-item__meta">
       {{
         uncategorised.length === 0
-          ? "All expenses are categorised."
+          ? spell("All expenses are categorised.")
           : `${uncategorised.length} expense${uncategorised.length === 1 ? "" : "s"} need${uncategorised.length === 1 ? "s" : ""} a category`
       }}
     </p>

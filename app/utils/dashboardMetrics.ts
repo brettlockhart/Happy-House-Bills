@@ -1,3 +1,4 @@
+import { spellText } from "~/utils/spelling";
 export interface DashboardExpenseLike {
   _id?: string;
   date: string;
@@ -79,7 +80,7 @@ export function getMonthlyCategorySpending(
   const total = monthExpenses.reduce((sum, expense) => sum + expense.amount, 0);
   const byCategory = new Map<string, number>();
   for (const expense of monthExpenses) {
-    const category = expense.category?.trim() || "Uncategorised";
+    const category = expense.category?.trim() || spellText("Uncategorised");
     byCategory.set(category, (byCategory.get(category) ?? 0) + expense.amount);
   }
   return [...byCategory.entries()]

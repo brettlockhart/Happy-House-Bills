@@ -37,7 +37,7 @@ const activeHouseholdId = ref<string | null>(
 const householdTypes: Array<{ value: string; label: string; icon: string }> = [
   { value: "couples", label: "Couple", icon: "heart" },
   { value: "coparenting", label: "Co-parenting", icon: "users" },
-  { value: "flatmates", label: "Flatmates", icon: "home" },
+  { value: "flatmates", label: "Roommates", icon: "home" },
   { value: "family", label: "Family", icon: "users" },
   { value: "business", label: "Business Partners", icon: "briefcase" },
   { value: "custom", label: "Custom", icon: "settings" },
