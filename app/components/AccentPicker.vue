@@ -624,17 +624,17 @@ function cancelCustomEdit() {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 0.95rem;
-  height: 0.95rem;
+  width: 0.82rem;
+  height: 0.82rem;
   padding: 0;
   border: 1px solid var(--hhb-color-border-strong);
   border-radius: var(--hhb-radius-full);
   background: transparent;
   color: var(--hhb-color-text-muted);
   font-family: inherit;
-  font-size: 0.55rem;
-  font-weight: var(--hhb-font-semibold);
-  line-height: 1;
+  font-size: 0.84rem;
+  font-weight: var(--hhb-font-bold);
+  line-height: 0.75;
   cursor: pointer;
 }
 
