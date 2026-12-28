@@ -1970,7 +1970,7 @@ const ocrAbuseAlertsEnriched = computed(() => {
           <div v-else-if="filteredAuditLogs.length === 0" class="admin-empty">
             No audit entries match "{{ auditSearch }}".
           </div>
-          <table v-else class="admin-table">
+          <table v-else class="admin-table admin-table--responsive admin-table--responsive-wide">
             <thead>
               <tr>
                 <th>Time</th>
@@ -1983,23 +1983,27 @@ const ocrAbuseAlertsEnriched = computed(() => {
             </thead>
             <tbody>
               <tr v-for="entry in filteredAuditLogs" :key="entry._id">
-                <td class="admin-table__date">{{ formatDate(entry.createdAt) }}</td>
-                <td class="admin-table__email"><span class="hhb-truncate" :title="entry.adminEmail">{{ entry.adminEmail }}</span></td>
-                <td>
-                  <Badge variant="muted" :label="entry.action" />
-                  <Badge
-                    v-if="entry.outcome && entry.outcome !== 'completed'"
-                    :variant="entry.outcome === 'failed' ? 'danger' : 'warn'"
-                    :label="entry.outcome"
-                  />
+                <td class="admin-table__date" data-label="Time">{{ formatDate(entry.createdAt) }}</td>
+                <td class="admin-table__email" data-label="Actor">
+                  <span class="hhb-truncate" :title="entry.adminEmail">{{ entry.adminEmail }}</span>
                 </td>
-                  <td class="admin-table__email">
-                    <span class="hhb-truncate" :title="entry.targetEmail || entry.targetUserId || ''">
-                      {{ entry.targetEmail || entry.targetUserId || "—" }}
-                    </span>
-                  </td>
-                <td>{{ entry.summary }}</td>
-                <td>
+                <td data-label="Action">
+                  <span class="admin-audit-action">
+                    <Badge variant="muted" :label="entry.action" />
+                    <Badge
+                      v-if="entry.outcome && entry.outcome !== 'completed'"
+                      :variant="entry.outcome === 'failed' ? 'danger' : 'warn'"
+                      :label="entry.outcome"
+                    />
+                  </span>
+                </td>
+                <td class="admin-table__email" data-label="Target">
+                  <span class="hhb-truncate" :title="entry.targetEmail || entry.targetUserId || ''">
+                    {{ entry.targetEmail || entry.targetUserId || "—" }}
+                  </span>
+                </td>
+                <td class="admin-audit-summary" data-label="Summary">{{ entry.summary }}</td>
+                <td data-label="Details">
                   <details v-if="entry.beforeState || entry.afterState" class="admin-audit-details">
                     <summary>View</summary>
                     <div v-if="entry.beforeState" class="admin-audit-details__block">
@@ -2929,15 +2933,40 @@ const ocrAbuseAlertsEnriched = computed(() => {
   font-size: var(--hhb-text-sm);
 }
 
+.admin-audit-details {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .admin-audit-details pre {
   margin: var(--hhb-space-1) 0 0;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
   font-size: var(--hhb-text-xs);
+  max-width: 100%;
 }
 
 .admin-audit-details__block + .admin-audit-details__block {
   margin-top: var(--hhb-space-2);
+}
+
+.admin-audit-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.admin-audit-summary {
+  overflow-wrap: anywhere;
+  min-width: 12rem;
+}
+
+.admin-audit-details summary {
+  cursor: pointer;
+  color: var(--hhb-color-primary-dark);
+  font-size: var(--hhb-text-xs);
+  font-weight: var(--hhb-font-semibold);
 }
 
 .admin-filters {
