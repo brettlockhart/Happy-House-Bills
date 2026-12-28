@@ -101,7 +101,7 @@ describe("AccentPicker", () => {
     });
   });
 
-  it("reveals four square shade suggestions from an icon with refresh, dismiss and confirm controls", async () => {
+  it("reveals four square shade suggestions from a small icon with dismiss and confirm controls", async () => {
     const wrapper = mount(AccentPicker, { props: { modelValue: "#FFFF00" } });
     expect(wrapper.find(".accent-picker__offer").exists()).toBe(false);
     const trigger = wrapper.find(".accent-picker__custom-swatch-row .accent-picker__offer-trigger");
@@ -113,13 +113,6 @@ describe("AccentPicker", () => {
     expect(suggestions.length).toBe(4);
     expect(wrapper.find(".accent-picker__offer").exists()).toBe(true);
     expect(wrapper.text()).toContain("For easier reading");
-
-    const firstBefore = suggestions.map((item) => item.attributes("title"));
-    const refresh = wrapper.find('button[aria-label="Show different shade suggestions"]');
-    refresh.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
-    await wrapper.vm.$nextTick();
-    const firstAfter = wrapper.findAll(".accent-picker__suggestion-swatch").map((item) => item.attributes("title"));
-    expect(firstAfter).not.toEqual(firstBefore);
 
     const suggestion = wrapper.findAll(".accent-picker__suggestion-swatch")[0]!;
     suggestion.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
@@ -133,7 +126,9 @@ describe("AccentPicker", () => {
     await wrapper.vm.$nextTick();
     expect(wrapper.emitted("update")?.at(-1)?.[0]).toMatchObject({ color: hex });
 
-    const dismiss = wrapper.find('button[aria-label="Keep my colour and dismiss suggestions"]');
+    expect(wrapper.find('button[aria-label="Show different shade suggestions"]').exists()).toBe(false);
+    const dismiss = wrapper.find(".accent-picker__offer-dismiss");
+    expect(dismiss.attributes("aria-label")).toBe("Keep my colour and dismiss suggestions");
     dismiss.element.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
     await wrapper.vm.$nextTick();
     expect(wrapper.find(".accent-picker__offer").exists()).toBe(false);

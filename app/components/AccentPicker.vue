@@ -82,24 +82,15 @@ const editColorInvalid = computed(() => !isValidAccentColor(draftHex.value));
 const editNameInvalid = computed(() => draftName.value.trim().length > 40);
 const accessible = computed(() => isAccessibleAccent(previewColor.value));
 const selectedSuggestion = ref<string | null>(null);
-const suggestionBatch = ref(0);
 const suggestionsDismissed = ref(false);
 const offerOpen = ref(false);
-const suggestionPool = computed(() => {
-  if (!previewColor.value || accessible.value) return [];
-  return findAccessibleShades(previewColor.value, 40);
-});
 const contrastSuggestions = computed(() => {
-  const pool = suggestionPool.value;
-  if (pool.length === 0) return [];
-  if (pool.length <= 4) return pool;
-  const start = (suggestionBatch.value * 4) % pool.length;
-  return Array.from({ length: 4 }, (_, index) => pool[(start + index) % pool.length]!);
+  if (!previewColor.value || accessible.value) return [];
+  return findAccessibleShades(previewColor.value, 4);
 });
 
 watch(previewColor, () => {
   selectedSuggestion.value = null;
-  suggestionBatch.value = 0;
   suggestionsDismissed.value = false;
   offerOpen.value = false;
 });
@@ -162,12 +153,6 @@ function selectContrastSuggestion(hex: string) {
 
 function openSuggestions() {
   offerOpen.value = true;
-  selectedSuggestion.value = null;
-}
-
-function refreshSuggestions() {
-  if (suggestionPool.value.length <= 4) return;
-  suggestionBatch.value += 1;
   selectedSuggestion.value = null;
 }
 
@@ -436,28 +421,16 @@ function cancelCustomEdit() {
             @click="selectContrastSuggestion(hex)"
           />
         </div>
-        <div class="accent-picker__offer-actions">
-          <button
-            type="button"
-            class="accent-picker__icon-btn"
-            title="Show different shades"
-            aria-label="Show different shade suggestions"
-            :disabled="props.disabled"
-            @click="refreshSuggestions"
-          >
-            <Icon name="repeat" :size="16" />
-          </button>
-          <button
-            type="button"
-            class="accent-picker__icon-btn"
-            title="Keep my colour"
-            aria-label="Keep my colour and dismiss suggestions"
-            :disabled="props.disabled"
-            @click="dismissSuggestions"
-          >
-            <Icon name="x" :size="16" />
-          </button>
-        </div>
+        <button
+          type="button"
+          class="accent-picker__offer-dismiss"
+          title="Keep my colour"
+          aria-label="Keep my colour and dismiss suggestions"
+          :disabled="props.disabled"
+          @click="dismissSuggestions"
+        >
+          <Icon name="x" :size="10" />
+        </button>
       </div>
       <div v-if="selectedSuggestion" class="accent-picker__suggestion-selected">
         <span
@@ -645,31 +618,34 @@ function cancelCustomEdit() {
   gap: var(--hhb-space-2);
 }
 
-.accent-picker__offer-trigger {
+.accent-picker__offer-trigger,
+.accent-picker__offer-dismiss {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 1.2rem;
-  height: 1.2rem;
+  width: 0.95rem;
+  height: 0.95rem;
   padding: 0;
   border: 1px solid var(--hhb-color-border-strong);
   border-radius: var(--hhb-radius-full);
   background: transparent;
-  color: var(--hhb-color-text-secondary);
+  color: var(--hhb-color-text-muted);
   font-family: inherit;
-  font-size: 0.68rem;
-  font-weight: var(--hhb-font-bold);
+  font-size: 0.55rem;
+  font-weight: var(--hhb-font-semibold);
   line-height: 1;
   cursor: pointer;
 }
 
-.accent-picker__offer-trigger:hover {
-  background: var(--hhb-color-primary-subtle);
-  border-color: var(--hhb-color-primary);
+.accent-picker__offer-trigger:hover,
+.accent-picker__offer-dismiss:hover {
+  background: var(--hhb-color-bg-sunken);
+  color: var(--hhb-color-text-secondary);
 }
 
-.accent-picker__offer-trigger:focus-visible {
+.accent-picker__offer-trigger:focus-visible,
+.accent-picker__offer-dismiss:focus-visible {
   outline: 2px solid var(--hhb-color-primary);
   outline-offset: 2px;
 }
@@ -685,7 +661,7 @@ function cancelCustomEdit() {
 
 .accent-picker__offer-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--hhb-space-2);
   flex-wrap: wrap;
